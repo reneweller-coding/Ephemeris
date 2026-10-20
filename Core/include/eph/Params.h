@@ -194,6 +194,8 @@ enum : int
     SUB_CEILING,
     // 25.09.2026: the resonance suppressor on the rows' bus (0 off .. 1 a third of what sticks out stays).
     TAME,
+    // 20.10.2026: the image (fx/Image.h): the width per band into the Berlin School references' range, the mono guard.
+    IMAGE,
     COUNT
 };
 }

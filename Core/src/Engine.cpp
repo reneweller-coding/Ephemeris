@@ -231,6 +231,12 @@ void Engine::load( const Score &score, bool sounds )
     m_spring.prepare( m_sampleRate );
     m_comp.prepare( m_sampleRate );
     m_limiter.prepare( m_sampleRate );
+    // The image's ranges (20.10.2026): the width per band of the Berlin School references, first and third quartile -- side over mid in
+    // dB, 414 recordings (Family/tools/mix_audit.py --image-ranges berlinschool).
+    static const float ImageLo[ImageMatch::Bands] = { -12.3f, -7.1f, -5.7f, -6.2f, -7.4f };
+    static const float ImageHi[ImageMatch::Bands] = { -3.7f, -2.6f, -2.1f, -2.3f, -1.6f };
+    m_image.prepare( m_sampleRate );
+    m_image.setRanges( ImageLo, ImageHi );
     for ( Strip &s : m_strips ) s.m_running = false;
     updateCell();
 }
@@ -722,6 +728,7 @@ void Engine::updateCell()
     m_echoDuckDb = knob( ModuleE::ECHO, echo::DUCK );
     m_hallDuckDb = knob( ModuleE::REVERB, reverb::DUCK );
     m_width = dbToGain( knob( ModuleE::MASTER, master::WIDTH ) );
+    m_image.set( knob( ModuleE::MASTER, master::IMAGE ) );
     m_mono = knob( ModuleE::MASTER, master::MONO ) >= 0.5f;
     m_subSolo = knob( ModuleE::MASTER, master::SUB_SOLO ) >= 0.5f;
     const float cascade = knob( ModuleE::MASTER, master::CASCADE );
@@ -1210,6 +1217,7 @@ void Engine::renderSpan( float *L, float *R, int n )
         R[i] = hr[1] + g * lowR;
         (void)hp;
     }
+    m_image.process( L, R, n );   // the width per band (fx/Image.h, 20.10.2026)
     m_comp.process( L, R, n );
     // The soft clipper (the production guide's 7.4): peaks above the limiter's ceiling are rounded into at most m_clipDb
     // above it, so short ratchet and percussion peaks do not make the limiter work; first-order antiderivative

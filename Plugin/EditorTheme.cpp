@@ -157,7 +157,7 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
         { "Shimmer", F::SPACE, { "*decay", "*amount", "low_cut", "high_cut", "return" } }
     };
     static const std::vector<GroupSpec> master = { { "Output", F::SPACE, { "*level", "compress", "ceiling", "clip" } },
-                                                   { "Stereo", F::SPACE, { "width", "mono" } },
+                                                   { "Stereo", F::SPACE, { "width", "image", "mono" } },
                                                    { "Low End", F::FILTER, { "sub_ceiling", "sub_solo" } },
                                                    { "Mix Bus", F::MOTION, { "cascade", "tame", "motion" } } };
     static const std::vector<GroupSpec> compose = {

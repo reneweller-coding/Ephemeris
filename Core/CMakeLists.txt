@@ -15,6 +15,7 @@ add_library(EphemerisCore STATIC
     src/compose/Pads.cpp
     src/synth/Atmos.cpp
     src/fx/Dynamics.cpp
+    src/fx/Image.cpp
     src/synth/StringMachine.cpp
     src/fx/Spring.cpp
     src/compose/Style.cpp

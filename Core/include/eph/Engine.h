@@ -27,6 +27,7 @@
 #include "eph/synth/Atmos.h"
 #include "eph/synth/Drums.h"
 #include "eph/fx/Dynamics.h"
+#include "eph/fx/Image.h"
 #include "eph/synth/ModVoice.h"
 #include "eph/NoteTap.h"
 #include "eph/Params.h"
@@ -485,6 +486,7 @@ private:
     Reverb          m_reverb;                ///< the hall
     BusCompressor   m_comp;                  ///< the bus compressor
     TruePeakLimiter m_limiter;               ///< the true-peak limiter (master.ceiling)
+    ImageMatch      m_image;                 ///< the width per band (master.image, fx/Image.h)
     float           m_echoReturn = 0.0f;     ///< the echo's return level
     float           m_springReturn = 0.0f;   ///< the springs' return level
     float           m_reverbReturn = 0.0f;   ///< the hall's return level
