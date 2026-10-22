@@ -942,7 +942,7 @@ enum class RowDirectionE : int
 extern const char *const KeyNames[12];          ///< names of compose.key, C .. B
 extern const char *const ScaleNames[];          ///< names of compose.scale
 extern const char *const StyleNames[];          ///< names of compose.style
-extern const char *const MorphNames[];          ///< names of compose.morph_to: "None", then the styles
+extern const char *const MorphNames[];          ///< names of compose.morph_to: "None", the styles, "Journey" (all)
 extern const char *const ReverbTypeNames[];     ///< names of reverb.type: "Hall", "Plate"
 extern const char *const EchoTypeNames[];       ///< names of echo.type: "Tape", "BBD"
 extern const char *const EnsembleTypeNames[];   ///< names of strings.ensemble_type: "Solina", "Chorus", "Wide"

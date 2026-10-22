@@ -52,6 +52,7 @@ struct Saved
 struct Row
 {
     int   m_style = -1;     ///< the style (StyleE), -1 for a set
+    bool  m_mix = false;    ///< a concert through all five styles (compose.morph_to Journey, 22.10.2026)
     int   m_factory = -1;   ///< the factory concert (eph/FactorySets.h), -1 for none
     Saved m_saved;          ///< the saved set
 };
@@ -86,6 +87,12 @@ bool knobsOf( eph::ParamStore &p, const Row &row, const renderkit::Request &r, s
         out.m_seed = seed;
         out.m_minutes = PieceMinutes[std::clamp( r.option( "piece", 1 ), 0, 5 )];
         out.m_concert = ConcertMinutes[std::clamp( r.option( "what" ), 0, 5 )];
+        if ( row.m_mix )
+        {
+            // A mix of the styles is a concert (an hour where the panel says a piece) that walks all five along its arc.
+            if ( out.m_concert <= 0.0 ) out.m_concert = 60.0;
+            p.set( p.id( ModuleE::COMPOSE, 0, compose::MORPH_TO ), 6.0f );
+        }
         return true;
     }
     SetFile     sf;
@@ -304,6 +311,21 @@ public:
             row.m_style = s;
             add( std::move( item ), std::move( row ) );
         }
+        {
+            // A mix of the styles (22.10.2026): a concert from Drift up to Melodic where it is densest, and back.
+            renderkit::Item item;
+            item.m_name = "All five styles";
+            item.m_kind = "Mix";
+            item.m_cells.add( "Mix" );
+            item.m_cells.add( "Drift .. Melodic" );
+            item.m_cells.add( "92 .. 132 BPM" );
+            item.m_keys = { std::nan( "" ), std::nan( "" ), 92.0 };
+            item.m_detail = "mix all styles journey concert";
+            Row row;
+            row.m_style = static_cast<int>( StyleE::DRIFT );
+            row.m_mix = true;
+            add( std::move( item ), std::move( row ) );
+        }
         // the factory's concerts (eph/FactorySets.h): played as they are, the dice their own
         for ( int i = 0; i < numFactorySets(); ++i )
         {
@@ -369,8 +391,8 @@ public:
     }
     bool applies( const renderkit::Item &item, const juce::String &key ) const override
     {
-        juce::ignoreUnused( key );
-        return row( item )->m_style >= 0;   // a saved set brings its own
+        const std::shared_ptr<const Row> rw = row( item );
+        return rw->m_style >= 0 && !( rw->m_mix && key == "piece" );   // a saved set brings its own; a mix is a concert
     }
     double length( const renderkit::Item &item, const renderkit::Request &r ) override
     {
@@ -399,6 +421,14 @@ public:
                                        : juce::String( "piece" ) ) +
                    ", " + juce::String( s.m_style ) + "\nseed " + juce::String( static_cast<juce::int64>( s.m_seed ) ) +
                    ", played as you saved it";
+        }
+        if ( rw->m_mix )
+        {
+            const int what = std::clamp( r.option( "what" ), 0, 5 );
+            return juce::String( "A mix of all five styles: a concert of " ) +
+                   juce::String( what > 0 ? ConcertMinutes[what] : 60.0, 0 ) +
+                   " minutes along its arc, from Drift over Doom, Cosmic and Modern up to Melodic where it is "
+                   "densest, and back (Morph To Journey)";
         }
         const eph::StyleProfile &prof = eph::styleProfile( static_cast<eph::StyleE>( rw->m_style ) );
         const int                what = std::clamp( r.option( "what" ), 0, 5 );

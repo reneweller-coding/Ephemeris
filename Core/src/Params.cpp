@@ -40,7 +40,7 @@ const char *const FilterNames[] = { "Moog Ladder",        "Prophet (SSM2040/CEM3
                                     "Korg35 (MS-20)",     "Polivoks",
                                     "EDP Wasp",           "Comb" };
 const char *const StyleNames[] = { "Cosmic", "Doom", "Melodic", "Modern", "Drift" };
-const char *const MorphNames[] = { "None", "Cosmic", "Doom", "Melodic", "Modern", "Drift" };
+const char *const MorphNames[] = { "None", "Cosmic", "Doom", "Melodic", "Modern", "Drift", "Journey" };
 const char *const ReverbTypeNames[] = { "Hall", "Plate" };
 const char *const EchoTypeNames[] = { "Tape", "BBD" };
 const char *const EnsembleTypeNames[] = { "Solina", "Chorus", "Wide" };
@@ -88,7 +88,7 @@ const ParamDesc ComposeParams[compose::COUNT] = {
     { "style_tempo", "Style Tempo", "", 0.0f, 1.0f, 1.0f, CurveE::TOGGLE },
     { "concert_minutes", "Concert Length", "min", 0.0f, 720.0f, 0.0f,
       CurveE::LINEAR },   // up to a night of twelve hours
-    { "morph_to", "Morph To", "", 0.0f, 5.0f, 0.0f, CurveE::CHOICE, MorphNames },
+    { "morph_to", "Morph To", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, MorphNames },
     { "concert_arc", "Concert Arc", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
     { "album", "Album Form", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
     { "night_set", "Night Set", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
@@ -666,7 +666,7 @@ const ParamDesc MasterParams[master::COUNT] = {
       CurveE::LINEAR },   // a limiter on the band under 80 Hz
     { "tame", "Resonance Tamer", "", 0.0f, 1.0f, 0.6f,
       CurveE::LINEAR },   // the rows' bus: what sticks out 6 dB over the rest
-    { "image", "Image", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 20.10.2026: the width per band toward the references
+    { "image", "Image", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 20.10.2026: the width per band toward the refs
     { "balance", "Balance", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 21.10.2026: the tonal balance toward them
 };
 

@@ -2064,8 +2064,12 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
     const StyleE from = static_cast<StyleE>( p.getInt( styleId ) );
     const int    morph = p.getInt( p.id( ModuleE::COMPOSE, 0, compose::MORPH_TO ) ) - 1;
     const bool  morphing = morph >= 0 && morph < static_cast<int>( StyleE::COUNT ) && morph != static_cast<int>( from );
+    // Journey (22.10.2026, a mix of the styles rather than one of them): the concert walks the night set's ladder from
+    // the calmest to the most driving along its own arc -- Drift at its ends, Melodic where it is densest (60 %),
+    // morphed between neighbours.
+    const bool  journey = morph == static_cast<int>( StyleE::COUNT );
     const float arc = p.get( p.id( ModuleE::COMPOSE, 0, compose::CONCERT_ARC ) );
-    const bool  shaped = morphing || arc > 0.0f;
+    const bool  shaped = morphing || journey || arc > 0.0f;
     ParamStore  q;   // the concert's own copy: a morphing concert changes compose.style from piece to piece
     q.copyValuesFrom( p );
     // The user's own style, where it is on, is where the concert starts (and what it morphs from).
@@ -2092,6 +2096,17 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
             const float t = static_cast<float>( elapsed / ( minutes * 60.0 ) );
             prof = morphing ? morphProfile( start, styleProfile( static_cast<StyleE>( morph ) ), t ) : start;
             if ( morphing ) q.set( styleId, static_cast<float>( t < 0.5f ? static_cast<int>( from ) : morph ) );
+            if ( journey )
+            {
+                static const StyleE Ladder[5] = { StyleE::DRIFT, StyleE::DOOM, StyleE::COSMIC, StyleE::MODERN,
+                                                  StyleE::MELODIC };
+                const float         x = std::clamp( 4.0f * concertArc( t ), 0.0f, 4.0f );
+                const int           i = std::min( 3, static_cast<int>( x ) );
+                prof = morphProfile( styleProfile( Ladder[i] ), styleProfile( Ladder[i + 1] ),
+                                     x - static_cast<float>( i ) );
+                q.set( styleId, static_cast<float>(
+                                    static_cast<int>( Ladder[x - static_cast<float>( i ) < 0.5f ? i : i + 1] ) ) );
+            }
             prof = arcProfile( prof, concertArc( t ) - 0.5f, arc );
         }
         const double left = minutes - elapsed / 60.0;
