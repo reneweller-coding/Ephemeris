@@ -196,6 +196,8 @@ enum : int
     TAME,
     // 20.10.2026: the image (fx/Image.h): the width per band into the Berlin School references' range, the mono guard.
     IMAGE,
+    // 21.10.2026: the tonal balance (fx/Balance.h): six bands' shares into the Berlin School references' range.
+    BALANCE,
     COUNT
 };
 }

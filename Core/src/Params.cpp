@@ -667,6 +667,7 @@ const ParamDesc MasterParams[master::COUNT] = {
     { "tame", "Resonance Tamer", "", 0.0f, 1.0f, 0.6f,
       CurveE::LINEAR },   // the rows' bus: what sticks out 6 dB over the rest
     { "image", "Image", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 20.10.2026: the width per band toward the references
+    { "balance", "Balance", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 21.10.2026: the tonal balance toward them
 };
 
 /** @brief One module: its prefix, table, how many instances exist, and optionally their names. */

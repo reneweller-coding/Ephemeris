@@ -159,7 +159,7 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
     static const std::vector<GroupSpec> master = { { "Output", F::SPACE, { "*level", "compress", "ceiling", "clip" } },
                                                    { "Stereo", F::SPACE, { "width", "image", "mono" } },
                                                    { "Low End", F::FILTER, { "sub_ceiling", "sub_solo" } },
-                                                   { "Mix Bus", F::MOTION, { "cascade", "tame", "motion" } } };
+                                                   { "Mix Bus", F::MOTION, { "cascade", "tame", "balance", "motion" } } };
     static const std::vector<GroupSpec> compose = {
         { "Composer", F::SOURCE, { "style", "key", "scale", "bpm", "style_tempo", "piece_minutes", "pick_sounds" } },
         { "Concert", F::MOTION, { "concert_minutes", "night_set", "morph_to", "concert_arc", "album" } }

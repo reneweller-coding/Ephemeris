@@ -27,6 +27,7 @@
 #include "eph/synth/Atmos.h"
 #include "eph/synth/Drums.h"
 #include "eph/fx/Dynamics.h"
+#include "eph/fx/Balance.h"
 #include "eph/fx/Image.h"
 #include "eph/synth/ModVoice.h"
 #include "eph/NoteTap.h"
@@ -333,7 +334,7 @@ private:
         float m_blend = 0.0f;      ///< send into the blend room (the addon's serial far space)
         float m_early = 0.0f;      ///< send into the early reflections (send A)
         float m_shimmer = 0.0f;    ///< send into the effect hall (send D)
-        Svf   m_band[2][6];        ///< the six bands a spectral duck works in (the addon's 4)
+        Svf   m_band[6];           ///< the six bands a spectral duck works in, on the mid (the addon's 4)
         float m_punch = 0.0f;      ///< the transient shaper's amount (rows)
         float m_envFast = 0.0f;    ///< the transient shaper's fast follower
         float m_envSlow = 0.0f;    ///< ... and its slow one
@@ -487,6 +488,7 @@ private:
     BusCompressor   m_comp;                  ///< the bus compressor
     TruePeakLimiter m_limiter;               ///< the true-peak limiter (master.ceiling)
     ImageMatch      m_image;                 ///< the width per band (master.image, fx/Image.h)
+    BalanceMatch    m_balance;               ///< the tonal balance (master.balance, fx/Balance.h)
     float           m_echoReturn = 0.0f;     ///< the echo's return level
     float           m_springReturn = 0.0f;   ///< the springs' return level
     float           m_reverbReturn = 0.0f;   ///< the hall's return level

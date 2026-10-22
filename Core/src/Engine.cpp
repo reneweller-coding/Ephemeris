@@ -213,11 +213,10 @@ void Engine::load( const Score &score, bool sounds )
                 f->reset();
             }
             for ( Strip &st : m_strips )
-                for ( int c = 0; c < 2; ++c )
-                {
-                    st.m_band[c][k].setQ( Centre[k], 2.0f, sr );
-                    st.m_band[c][k].reset();
-                }
+            {
+                st.m_band[k].setQ( Centre[k], 2.0f, sr );
+                st.m_band[k].reset();
+            }
             m_rowBandEnv[k] = m_padBandEnv[k] = 0.0f;
         }
         m_tamer.prepare( m_sampleRate );
@@ -237,6 +236,15 @@ void Engine::load( const Score &score, bool sounds )
     static const float ImageHi[ImageMatch::Bands] = { -3.7f, -2.6f, -2.1f, -2.3f, -1.6f };
     m_image.prepare( m_sampleRate );
     m_image.setRanges( ImageLo, ImageHi );
+    // The tonal balance's range (21.10.2026): each band's share of the whole in dB, the first and third quartile of 414
+    // Berlin School recordings (Family/tools/mix_audit.py, their third-octave curves folded).
+    static const float BalanceLo[BalanceMatch::Bands] = { -30.1f, -8.7f, -7.6f, -8.3f, -13.3f, -26.9f };
+    static const float BalanceHi[BalanceMatch::Bands] = { -16.4f, -3.9f, -4.6f, -4.6f, -7.6f, -15.2f };
+    m_balance.prepare( m_sampleRate );
+    m_balance.setRanges( BalanceLo, BalanceHi );
+    m_balance.setTiming( 30.0f, 0.1f, 3.0f, 1.0f, 3.0f );   // a composed piece: learnt on its loudest passages and held
+    m_balance.setNeutral( true );                   // and the whole's power kept: the stems keep their place
+    m_balance.setLowEdge( 35.6f );                  // the sub as the references measure it (from 35.6 Hz)
     for ( Strip &s : m_strips ) s.m_running = false;
     updateCell();
 }
@@ -729,6 +737,7 @@ void Engine::updateCell()
     m_hallDuckDb = knob( ModuleE::REVERB, reverb::DUCK );
     m_width = dbToGain( knob( ModuleE::MASTER, master::WIDTH ) );
     m_image.set( knob( ModuleE::MASTER, master::IMAGE ) );
+    m_balance.set( knob( ModuleE::MASTER, master::BALANCE ) );
     m_mono = knob( ModuleE::MASTER, master::MONO ) >= 0.5f;
     m_subSolo = knob( ModuleE::MASTER, master::SUB_SOLO ) >= 0.5f;
     const float cascade = knob( ModuleE::MASTER, master::CASCADE );
@@ -873,27 +882,24 @@ void Engine::mix( int source, const float *xl, const float *xr, int n, const Bus
         xr = fr;
     }
     // The cascaded, spectral duck (the addon's 4): six bands between 350 Hz and 4.8 kHz, each stepping back by its own
-    // gain (midGain holds Bands rows of Cell): only where the side chain has energy; the body and the air stay.
+    // gain (midGain holds Bands rows of Cell): only where the side chain has energy; the body and the air stay. On the
+    // mid alone (21.10.2026, as Ultimae's engineers duck a pad under a melody): the part that leads stands in a gap in
+    // the centre, and what steps back keeps its width.
     if ( midGain != nullptr )
     {
-        float       *out[2] = { fl, fr };
-        const float *in[2] = { xl, xr };
-        for ( int c = 0; c < ( mono ? 1 : 2 ); ++c )
+        for ( int i = 0; i < n; ++i )
         {
-            for ( int i = 0; i < n; ++i )
+            const float m = mono ? xl[i] : 0.5f * ( xl[i] + xr[i] ), sd = mono ? 0.0f : 0.5f * ( xl[i] - xr[i] );
+            float       y = m;
+            for ( int k = 0; k < Bands; ++k )
             {
-                const float x = in[c][i];
-                float       y = x;
-                for ( int k = 0; k < Bands; ++k )
-                {
-                    float lo, bp, hp;
-                    strip.m_band[c][k].tick( x, lo, bp, hp );
-                    y += ( midGain[k * Cell + i] - 1.0f ) * bp * strip.m_band[c][k].m_k;
-                }
-                out[c][i] = y;
+                float lo, bp, hp;
+                strip.m_band[k].tick( m, lo, bp, hp );
+                y += ( midGain[k * Cell + i] - 1.0f ) * bp * strip.m_band[k].m_k;
             }
+            fl[i] = y + sd;
+            fr[i] = y - sd;
         }
-        if ( mono ) std::copy( fl, fl + n, fr );
         xl = fl;
         xr = fr;
     }
@@ -1217,7 +1223,8 @@ void Engine::renderSpan( float *L, float *R, int n )
         R[i] = hr[1] + g * lowR;
         (void)hp;
     }
-    m_image.process( L, R, n );   // the width per band (fx/Image.h, 20.10.2026)
+    m_image.process( L, R, n );     // the width per band (fx/Image.h, 20.10.2026)
+    m_balance.process( L, R, n );   // the tonal balance (fx/Balance.h, 21.10.2026)
     m_comp.process( L, R, n );
     // The soft clipper (the production guide's 7.4): peaks above the limiter's ceiling are rounded into at most m_clipDb
     // above it, so short ratchet and percussion peaks do not make the limiter work; first-order antiderivative
