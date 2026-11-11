@@ -18,6 +18,13 @@ kbit/s (MP3 through Windows' own encoder). The same samples as eph_render: compo
 rooms' twenty seconds after the end, faded as eph_render fades. The family's render app (Tools/renderapp, the same in
 all six instruments); `--list`, `--render`, and a self-test of every format and the queue (ctest `renderapp`).
 
+**The tonal balance, corrected** (11.11.2026). The master's Balance had aimed at ranges worked out from the reference
+recordings' third-octave curves read two thirds of an octave too high: a sub far under the recordings' (-30 to -16 dB of
+the whole where 414 Berlin School recordings keep -15 to -6), the presence and the air over them. The table now comes
+from the tool that measures the recordings (Family/tools/mix_audit.py --balance-ranges), and the sub counts from 22 Hz
+as theirs does (35.6 Hz before). In the five demos the sub stands 1 to 3 dB higher, the presence and the air up to 1 dB
+lower; loudness and peaks are as they were.
+
 ## 1.3.0 (15.10.2026): the family plays together
 
 **The family jam** (Settings > Family jam: Off, Lead or Follow; in the plugin and in the standalone). The five

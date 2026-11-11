@@ -236,15 +236,19 @@ void Engine::load( const Score &score, bool sounds )
     static const float ImageHi[ImageMatch::Bands] = { -3.7f, -2.6f, -2.1f, -2.3f, -1.6f };
     m_image.prepare( m_sampleRate );
     m_image.setRanges( ImageLo, ImageHi );
-    // The tonal balance's range (21.10.2026): each band's share of the whole in dB, the first and third quartile of 414
-    // Berlin School recordings (Family/tools/mix_audit.py, their third-octave curves folded).
-    static const float BalanceLo[BalanceMatch::Bands] = { -30.1f, -8.7f, -7.6f, -8.3f, -13.3f, -26.9f };
-    static const float BalanceHi[BalanceMatch::Bands] = { -16.4f, -3.9f, -4.6f, -4.6f, -7.6f, -15.2f };
+    // The tonal balance's range (21.10.2026): each band's share of the whole in dB, the first and third quartile of
+    // 414 Berlin School recordings (Family/tools/mix_audit.py --balance-ranges berlinschool).
+    // Corrected 11.11.2026: the first table (-30.1 .. -16.4, -8.7 .. -3.9, -7.6 .. -4.6, -8.3 .. -4.6,
+    // -13.3 .. -7.6, -26.9 .. -15.2) was worked out with the recordings' third-octave curve read as if it began
+    // at 40 Hz; it begins at 24.8 Hz, so every band stood two thirds of an octave too low -- the sub's aim far under
+    // the recordings', the bands above it over them.
+    static const float BalanceLo[BalanceMatch::Bands] = { -15.0f, -7.9f, -8.2f, -9.5f, -16.9f, -33.7f };
+    static const float BalanceHi[BalanceMatch::Bands] = { -6.4f, -4.3f, -4.6f, -5.0f, -10.6f, -18.5f };
     m_balance.prepare( m_sampleRate );
     m_balance.setRanges( BalanceLo, BalanceHi );
     m_balance.setTiming( 30.0f, 0.1f, 3.0f, 1.0f, 3.0f );   // a composed piece: learnt on its loudest passages and held
     m_balance.setNeutral( true );                   // and the whole's power kept: the stems keep their place
-    m_balance.setLowEdge( 35.6f );                  // the sub as the references measure it (from 35.6 Hz)
+    m_balance.setLowEdge( 22.1f );                  // the sub as the references measure it (from 22.1 Hz)
     for ( Strip &s : m_strips ) s.m_running = false;
     updateCell();
 }
