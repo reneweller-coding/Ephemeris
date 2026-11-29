@@ -34,6 +34,48 @@ namespace eph
 constexpr int Lfos = 4;       ///< LFOs per voice
 constexpr int ModSlots = 8;   ///< slots of the modulation matrix
 
+/** @brief The share of a cycle a hard LFO edge is spread over (29.11.2026): a step on a cutoff or a level clicks. */
+constexpr float LfoEdge = 0.04f;
+
+/**
+ * @brief A cubic from 0 to 1 with no corner at either end.
+ * @param[in] t  0 .. 1, clamped
+ * @return 0 .. 1
+ */
+inline float lfoSmooth( float t )
+{
+    t = t < 0.0f ? 0.0f : ( t > 1.0f ? 1.0f : t );
+    return t * t * ( 3.0f - 2.0f * t );
+}
+
+/**
+ * @brief The rising saw, its way back over LfoEdge of the cycle centred on the wrap (29.11.2026).
+ * @param[in] p  the phase, 0 .. 1
+ * @return -1 .. 1
+ */
+inline float lfoSoftSaw( float p )
+{
+    const float w = 0.5f * LfoEdge;
+    if ( p >= 1.0f - w ) return 1.0f - 2.0f * lfoSmooth( ( p - ( 1.0f - w ) ) / LfoEdge );
+    if ( p < w ) return 1.0f - 2.0f * lfoSmooth( ( p + w ) / LfoEdge );
+    return -1.0f + 2.0f * ( p - w ) / ( 1.0f - LfoEdge );
+}
+
+/**
+ * @brief The square, high in the first half, its flanks over LfoEdge of the cycle centred on 0 and 0.5 (29.11.2026).
+ * @param[in] p  the phase, 0 .. 1
+ * @return -1 .. 1
+ */
+inline float lfoSoftSquare( float p )
+{
+    const float w = 0.5f * LfoEdge;
+    if ( p < w ) return -1.0f + 2.0f * lfoSmooth( ( p + w ) / LfoEdge );
+    if ( p < 0.5f - w ) return 1.0f;
+    if ( p < 0.5f + w ) return 1.0f - 2.0f * lfoSmooth( ( p - ( 0.5f - w ) ) / LfoEdge );
+    if ( p < 1.0f - w ) return -1.0f;
+    return -1.0f + 2.0f * lfoSmooth( ( p - ( 1.0f - w ) ) / LfoEdge );
+}
+
 /** @brief The LFOs' shapes (LfoShapeNames). */
 enum class LfoShapeE : int
 {
@@ -349,10 +391,11 @@ private:
         {
         case LfoShapeE::SINE: v = sin01( p ); break;
         case LfoShapeE::TRIANGLE: v = p < 0.25f ? 4.0f * p : ( p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f ); break;
-        case LfoShapeE::SAW_UP: v = 2.0f * p - 1.0f; break;
-        case LfoShapeE::SAW_DOWN: v = 1.0f - 2.0f * p; break;
-        case LfoShapeE::SQUARE: v = p < 0.5f ? 1.0f : -1.0f; break;
-        case LfoShapeE::SAMPLE_HOLD: v = s.m_to; break;
+        // No edge steps (29.11.2026): the saw's way back, the square's flanks and a new held value take LfoEdge
+        case LfoShapeE::SAW_UP: v = lfoSoftSaw( p ); break;
+        case LfoShapeE::SAW_DOWN: v = -lfoSoftSaw( p ); break;
+        case LfoShapeE::SQUARE: v = lfoSoftSquare( p ); break;
+        case LfoShapeE::SAMPLE_HOLD: v = s.m_from + ( s.m_to - s.m_from ) * lfoSmooth( p / LfoEdge ); break;
         case LfoShapeE::SMOOTH_RANDOM: v = s.m_from + ( s.m_to - s.m_from ) * p * p * ( 3.0f - 2.0f * p ); break;
         default: break;
         }

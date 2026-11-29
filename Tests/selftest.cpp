@@ -3113,7 +3113,8 @@ void testModulation()
         const float b = out[wave];
         m.evaluate( 72000, 7.0, ext, out );
         const float c = out[wave];
-        check( std::fabs( a + 1.0f ) < 1e-5f && std::fabs( b ) < 1e-5f && std::fabs( c - 0.5f ) < 1e-5f,
+        check( std::fabs( a - lfoSoftSaw( 0.0f ) ) < 1e-5f && std::fabs( b - lfoSoftSaw( 0.5f ) ) < 1e-5f &&
+                   std::fabs( c - lfoSoftSaw( 0.75f ) ) < 1e-5f,   // the saw with its soft way back (29.11.2026)
                "a synced LFO reads its phase off the beat",
                fmt( "%.4f %.4f %.4f", static_cast<double>( a ), static_cast<double>( b ), static_cast<double>( c ) ) );
         // A free square of 2 Hz, retriggered, fading in over a second: half its swing half a second after the note.
