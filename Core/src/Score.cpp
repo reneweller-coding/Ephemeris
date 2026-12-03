@@ -9,9 +9,11 @@
 namespace eph
 {
 
+// 03.12.2026: the pad synth's track is "poly", as its strip, its stem and its knobs are named; as "pad" a check that
+// pairs the stems with the tracks (harmony_check) could not find its notes.
 const char *const PartNames[NumParts] = {
     "row1", "row2", "row3",    "row4", "row5",  "row6",  "row7",  "row8",
-    "lead", "tape", "strings", "pad",  "drone", "atmos", "drums",
+    "lead", "tape", "strings", "poly", "drone", "atmos", "drums",
 };
 
 double gestureShape( GestureShapeE shape, double t )
