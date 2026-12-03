@@ -672,9 +672,11 @@ void Engine::updateCell()
     as.m_bleepGain = gain( knob( ModuleE::ATMOS, atmos::BLEEP_LEVEL ) );
     as.m_grainGain = gain( knob( ModuleE::ATMOS, atmos::GRAINS ) );
     as.m_grainsPerSecond = knob( ModuleE::ATMOS, atmos::GRAIN_DENSITY );
-    // The bleeps take their notes from the root the rows are in.
-    as.m_rootPc = pitchClass( m_score.m_keyRoot + m_score.rootAt( beat ) );
-    as.m_scale = m_params.getInt( m_params.id( ModuleE::COMPOSE, 0, compose::SCALE ) );
+    // The bleeps and the grains take their notes from the root and the mode the rows are in. 03.12.2026: they read
+    // compose.scale throughout and missed the parallel changes of mode (the peak's Dorian, the breakdown's Phrygian,
+    // a later phase's own mode, Score::scaleAt) and the transposition the notes are played with.
+    as.m_rootPc = pitchClass( m_score.m_keyRoot + m_score.rootAt( beat ) + m_transpose );
+    as.m_scale = m_score.scaleAt( beat, m_params.getInt( m_params.id( ModuleE::COMPOSE, 0, compose::SCALE ) ) );
     if ( changed( m_cache.m_atmos, as, m_cache.m_valid ) ) m_atmos.set( as );
     {
         // Stereo already: the strip only sets the level; the echo takes the bleeps (renderSpan).
