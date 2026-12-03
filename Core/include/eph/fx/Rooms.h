@@ -9,6 +9,7 @@
 #pragma once
 #include "eph/Dsp.h"
 #include "eph/fx/Plate.h"
+#include "eph/fx/Shifter.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -108,9 +109,12 @@ private:
 };
 
 /**
- * @brief The effect hall: a long plate whose output, shifted an octave up (two crossfaded taps running at twice the
- *        speed through a delay of its past, 43 ms windows), is fed back into it -- each round of the tail an octave
- *        brighter and fainter. An exact octave: it adds to the harmony, it never detunes it.
+ * @brief The effect hall: a long plate whose output, shifted an octave up, is fed back into it -- each round of the
+ *        tail an octave brighter and fainter. An exact octave: it adds to the harmony, it never detunes it.
+ *
+ * 03.12.2026: the octave was two crossfaded taps running at twice the speed (43 ms windows), which put out the lines
+ * f + 2k / window beside the octave instead of it (440 Hz came back as 858.7 and 905.0 Hz, 42 cents under and 48 over
+ * A5); it is now the spectral shifter of Shifter.h, which keeps a partial a partial on every pass.
  */
 class Shimmer
 {
@@ -125,8 +129,7 @@ public:
         m_plate.prepare( sampleRate );
         m_shift.assign( 8192, 0.0f );
         m_write = 0;
-        m_phase = 0.0;
-        m_window = std::max( 256.0, 0.043 * sampleRate );
+        m_octave.prepare( 2.0 );
         for ( Svf *f : { &m_hpL, &m_hpR, &m_lpL, &m_lpR } ) f->reset();
         m_quiet = 0;
         set( 8.0f, 0.35f, 400.0f, 4000.0f );
@@ -164,21 +167,16 @@ public:
         for ( int i = 0; i < n && silent; ++i ) silent = inL[i] == 0.0f && inR[i] == 0.0f;
         m_quiet = silent ? m_quiet + n : 0;
         if ( m_quiet > m_idleAfter ) return;
-        float        xl[64], xr[64], yl[64] = {}, yr[64] = {};
+        float        xl[64], xr[64], yl[64] = {}, yr[64] = {}, up[64];
         const size_t mask = m_shift.size() - 1;
+        // The octave up: the plate's output of 64 samples before, through the spectral shifter (N samples late).
+        // 64 samples back, so the shifter never reads what this block has not written yet.
+        for ( int i = 0; i < n; ++i ) up[i] = m_shift[( m_write + static_cast<size_t>( i ) - 64 ) & mask];
+        m_octave.process( up, up, n );
         for ( int i = 0; i < n; ++i )
         {
-            // The octave up: the delay shrinks by a sample a sample; two taps half a window apart, sin^2 windows.
-            // The shortest delay is 64 samples, so a tap never reads what this block has not written yet.
-            m_phase -= 1.0 / m_window;
-            if ( m_phase < 0.0 ) m_phase += 1.0;
-            const double p2 = m_phase + 0.5 >= 1.0 ? m_phase - 0.5 : m_phase + 0.5;
-            const size_t d1 = 64 + static_cast<size_t>( m_phase * m_window ),
-                         d2 = 64 + static_cast<size_t>( p2 * m_window );
-            const float  w1 = sin01( 0.5 * m_phase ), w2 = sin01( 0.5 * p2 );   // sin(pi p) from the table
-            const float  up = w1 * w1 * m_shift[( m_write - d1 ) & mask] + w2 * w2 * m_shift[( m_write - d2 ) & mask];
-            xl[i] = inL[i] + m_amount * up;
-            xr[i] = inR[i] + m_amount * up;
+            xl[i] = inL[i] + m_amount * up[i];
+            xr[i] = inR[i] + m_amount * up[i];
             m_write = ( m_write + 1 ) & mask;
         }
         m_plate.process( xl, xr, yl, yr, n );
@@ -198,9 +196,8 @@ public:
 
 private:
     double             m_sr = 48000.0;          ///< the sample rate, Hz
-    double             m_phase = 0.0;           ///< the shifter's phase, 0..1
-    double             m_window = 2048.0;       ///< the shifter's window, samples (43 ms)
     Plate              m_plate;                 ///< the long plate
+    SpectralShifter    m_octave;                ///< the octave up (Shifter.h, 03.12.2026)
     std::vector<float> m_shift;                 ///< the plate's output, a ring: what the octave reads
     size_t             m_write = 0;             ///< where the next sample goes
     float              m_amount = 0.35f;        ///< the octave's share fed back

@@ -32,6 +32,7 @@ add_library(EphemerisCore STATIC
     src/Leveler.cpp
     src/Presets.cpp
     src/fx/Plate.cpp
+    src/fx/Shifter.cpp
     src/fx/Bbd.cpp
     src/synth/Wavetable.cpp
     src/synth/WavetableData.cpp
