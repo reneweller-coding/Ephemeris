@@ -16,7 +16,9 @@
 #include "eph/Presets.h"
 #include "eph/Cue.h"
 #include "eph/fx/Plate.h"
+#include "eph/fx/Shifter.h"
 #include "eph/synth/Atmos.h"
+#include "eph/synth/Drums.h"
 #include "eph/synth/Modulation.h"
 #include "eph/synth/Vco.h"
 #include "eph/synth/VoiceKernel.h"
@@ -4037,6 +4039,44 @@ void testFactorySets()
            fmt( "%d composed, %d off their length (the farthest %s)", composed, offLength, worst.c_str() ) );
 }
 
+/**
+ * The tunings of the sounds no note asks for (03.12.2026, harmony_check): the kick ends on the root in the octave
+ * nearest its knob, and the shimmer's octave is the octave -- a 440 Hz sine comes out at 880 Hz, not as the two lines
+ * at 858.7 and 905.0 Hz the two-tap shifter made of it.
+ */
+void testTunings()
+{
+    section( "tunings: the kick on the root, the shimmer's octave" );
+    const float a = DrumKit::kickOnRoot( 44.3f, 9 ), c = DrumKit::kickOnRoot( 50.0f, 0 ),
+                off = DrumKit::kickOnRoot( 44.3f, -1 );
+    check( std::fabs( a - 55.0f ) < 0.01f && std::fabs( c - 65.406f ) < 0.01f && off == 44.3f,
+           "the kick ends on the root nearest its knob (A for 44.3 Hz, C for 50 Hz; the knob without a root)",
+           fmt( "%.2f, %.2f, %.2f Hz", a, c, off ) );
+    SpectralShifter sh;
+    sh.prepare( 2.0 );
+    std::vector<float> x( 96000 ), y( 96000 );
+    for ( size_t i = 0; i < x.size(); ++i )
+        x[i] =
+            static_cast<float>( 0.5 * std::sin( 2.0 * 3.14159265358979 * 440.0 * static_cast<double>( i ) / 48000.0 ) );
+    for ( size_t i = 0; i < x.size(); i += 64 ) sh.process( x.data() + i, y.data() + i, 64 );
+    // The amplitude of y's component at f over its last second.
+    auto at = [&]( double f )
+    {
+        double s = 0.0, co = 0.0;
+        for ( size_t i = 48000; i < y.size(); ++i )
+        {
+            const double ph = 2.0 * 3.14159265358979 * f * static_cast<double>( i ) / 48000.0;
+            s += y[i] * std::sin( ph );
+            co += y[i] * std::cos( ph );
+        }
+        return 2.0 * std::sqrt( s * s + co * co ) / 48000.0;
+    };
+    const double oct = at( 880.0 ), lo = at( 858.7 ), hi = at( 905.0 );
+    check( oct > 0.4 && lo < 0.02 * oct && hi < 0.02 * oct,
+           "the shimmer's shifter: 440 Hz comes out at 880 Hz, nothing beside it",
+           fmt( "880 Hz %.3f, 858.7 Hz %.4f, 905 Hz %.4f (of 0.5 in)", oct, lo, hi ) );
+}
+
 /** @brief Every section, in the order they run. */
 const TestSection Sections[] = {
     { "testTempoMap", testTempoMap },
@@ -4072,6 +4112,7 @@ const TestSection Sections[] = {
     { "testPresets", testPresets },
     { "testBlendAndBus", testBlendAndBus },
     { "testSendsAD", testSendsAD },
+    { "testTunings", testTunings },
     { "testModLane", testModLane },
     { "testNightSet", testNightSet },
     { "testVariations", testVariations },

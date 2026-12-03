@@ -27,7 +27,7 @@ namespace eph
 /** @brief Settings for the following samples. */
 struct DrumSettings
 {
-    float m_kickHz = 50.0f;   ///< where the kick's pitch ends
+    float m_kickHz = 50.0f;   ///< the register the kick's pitch ends in (on the root nearest it: DrumKit::kickOnRoot)
     float m_decay = 1.0f;     ///< scales every decay
     float m_tone = 0.5f;      ///< 0 dark .. 1 bright (hats, snare noise)
 };
@@ -48,12 +48,26 @@ public:
      */
     void set( const DrumSettings &s );
     /**
-     * @brief Strikes the instrument of General MIDI note @p note; toms take @p tomHz as their pitch.
+     * @brief Strikes the instrument of General MIDI note @p note; toms take @p tomHz as their pitch, and the kick ends
+     *        on the root @p rootPc (kickOnRoot).
+     *
+     * 03.12.2026: the kick ended on its knob's Hz, a note of its own -- 44.3 Hz, F1 +26 cents, under a piece in A
+     * minor, a minor sixth or second against the bass and a quarter of a semitone off the grid (harmony_check). It now
+     * ends on the root of the moment, as the toms do; the knob keeps the register.
      * @param[in] note      the General MIDI note
      * @param[in] velocity  the velocity, 0..1
      * @param[in] tomHz     the toms' pitch in Hz
+     * @param[in] rootPc    the pitch class of the root of the moment (0 = C); negative: the kick on the knob's Hz
      */
-    void hit( int note, float velocity, float tomHz );
+    void hit( int note, float velocity, float tomHz, int rootPc = -1 );
+    /**
+     * @brief The kick's end pitch: the root @p rootPc in the octave nearest to the Kick Pitch knob @p knobHz -- at most
+     *        a tritone from it, so the knob still sets how deep the kick is.
+     * @param[in] knobHz  the Kick Pitch knob, Hz
+     * @param[in] rootPc  the pitch class of the root (0 = C); negative: none
+     * @return the end pitch in Hz; @p knobHz for a negative root
+     */
+    static float kickOnRoot( float knobHz, int rootPc );
     /**
      * whether anything still rings
      * @return true while anything rings
@@ -88,7 +102,7 @@ private:
         float  m_velocity = 0.0f;   ///< its velocity, 0..1
         double m_phase = 0.0;       ///< its tone's phase
         double m_phase2 = 0.0;      ///< its second tone's phase
-        float  m_hz = 100.0f;       ///< its pitch, Hz
+        float  m_hz = 100.0f;       ///< its pitch, Hz (the kick: where it ends, set at the hit)
         Svf    m_bp;                ///< its noise's band pass
     };
     /**

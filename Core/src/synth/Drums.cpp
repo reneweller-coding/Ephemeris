@@ -37,7 +37,17 @@ void DrumKit::set( const DrumSettings &s )
     m_v[SHAKER].m_bp.setQ( std::min( 0.45f * sr, 6000.0f ), 1.5f, sr );
 }
 
-void DrumKit::hit( int note, float velocity, float tomHz )
+float DrumKit::kickOnRoot( float knobHz, int rootPc )
+{
+    if ( rootPc < 0 || knobHz <= 0.0f ) return knobHz;
+    // The knob as a (fractional) MIDI note, and the root's octave nearest to it.
+    const double knob = 69.0 + 12.0 * std::log2( static_cast<double>( knobHz ) / 440.0 );
+    const int    pc = rootPc % 12;
+    const double octave = std::round( ( knob - static_cast<double>( pc ) ) / 12.0 );
+    return static_cast<float>( midiToHz( static_cast<double>( pc ) + 12.0 * octave ) );
+}
+
+void DrumKit::hit( int note, float velocity, float tomHz, int rootPc )
 {
     InstE i;
     switch ( note )
@@ -64,6 +74,7 @@ void DrumKit::hit( int note, float velocity, float tomHz )
     v.m_velocity = velocity;
     v.m_phase = v.m_phase2 = 0.0;
     if ( i == TOM_LOW || i == TOM_HIGH ) v.m_hz = tomHz;
+    if ( i == KICK ) v.m_hz = kickOnRoot( m_s.m_kickHz, rootPc );   // held for the hit: no step in a ringing kick
     if ( i == CLOSED ) m_v[OPEN].m_age = 1e9;   // the closed hat chokes the open one
 }
 
@@ -84,7 +95,7 @@ void DrumKit::process( float *L, float *R, int n )
         // Kick: falling sine, click, drive.
         if ( Voice &k = m_v[KICK]; k.m_age < 1.5 )
         {
-            const double f = m_s.m_kickHz + ( 170.0 - m_s.m_kickHz ) * std::exp( -k.m_age / 0.035 );
+            const double f = k.m_hz + ( 170.0 - k.m_hz ) * std::exp( -k.m_age / 0.035 );
             k.m_phase += f * dt;
             const float env = static_cast<float>( std::exp( -k.m_age / ( 0.28 * dk ) ) );
             const float click = k.m_age < 0.002 ? 0.6f * noise() : 0.0f;

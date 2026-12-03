@@ -1364,11 +1364,13 @@ void Engine::dispatch( const Ev &e )
     case SRC_DRUMS:
         if ( e.m_on )
         {
-            // The toms are tuned to the root of the moment, the high one a fifth above.
-            const float low =
-                static_cast<float>( midiToHz( 43 + pitchClass( m_score.m_keyRoot + m_score.rootAt( beat() ) - 7 ) ) );
+            // The toms are tuned to the root of the moment, the high one a fifth above; the kick ends on that root
+            // (03.12.2026, Drums.h). The root as it is heard: perform.transpose and the jam's transposition move it
+            // with the notes. A millibeat on, so a hit on the beat of a transposition takes the new root.
+            const int   root = pitchClass( m_score.m_keyRoot + m_score.rootAt( beat() + 1e-3 ) + m_transpose );
+            const float low = static_cast<float>( midiToHz( 43 + pitchClass( root - 7 ) ) );
             m_drums.hit( e.m_pitch, e.m_velocity,
-                         e.m_pitch == 48 || e.m_pitch == 47 || e.m_pitch == 50 ? low * 1.5f : low );
+                         e.m_pitch == 48 || e.m_pitch == 47 || e.m_pitch == 50 ? low * 1.5f : low, root );
         }
         break;
     case SRC_STRINGS:
