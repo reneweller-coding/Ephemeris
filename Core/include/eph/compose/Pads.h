@@ -36,6 +36,9 @@ struct PadPlan
     std::vector<std::pair<double, int>> m_shifts;   ///< the transposer's roots over time
     std::vector<std::pair<double, int>> m_chords;   ///< the chord track's degrees over time (empty: the tonic)
     std::vector<std::pair<double, int>> m_scales;   ///< the scale over time (Score::scaleShifts; empty: @p scale)
+    /** The drone's keys over time, as writeDrone holds them (03.12.2026): a chord drops the tones besides its root
+     *  that stand a semitone or a tritone from the drone. Empty: no drone to mind. */
+    std::vector<std::pair<double, int>> m_drone;
 };
 
 /**

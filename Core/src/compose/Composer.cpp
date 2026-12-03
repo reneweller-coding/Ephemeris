@@ -615,6 +615,7 @@ void writeLayers( Piece &c )
     pp.m_shifts = s.m_rootShifts;
     pp.m_chords = c.m_chords;
     pp.m_scales = s.m_scaleShifts;
+    pp.m_drone = c.m_keys;   // the chords mind the drone (Pads.h)
     PadPlan sp = pp;
     sp.m_part = PartE::STRINGS;
     sp.m_low = 62;
@@ -1678,6 +1679,7 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     pp.m_scale = scale;
     pp.m_shifts = s.m_rootShifts;
     pp.m_scales = s.m_scaleShifts;
+    pp.m_drone = c.m_keys;   // the chords mind the drone (Pads.h)
     if ( pads.uniform() < 0.5f )
     {
         pp.m_part = PartE::STRINGS;

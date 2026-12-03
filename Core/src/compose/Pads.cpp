@@ -53,6 +53,19 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
             plan.m_openFifth ? ChordKindE::FIFTH : drawChordKind( scale, degree, plan.m_choir, rng );
         std::vector<int> tones;
         for ( int t : chordTones( scale, degree, kind ) ) tones.push_back( pitchClass( base + t ) );
+        // 03.12.2026: the drone holds the centre while the transposer and the chord track move (writeDrone), and a
+        // chord tone a semitone or a tritone from it rubbed it for the whole chord -- Db of Bb minor over a C drone,
+        // A# of F# major over E, a sus2's D# over E (harmony_check: up to 1.4 s a minute against the bass outside
+        // Doom). Such a tone goes; the root stays, so Doom's bII over the centre keeps its edge.
+        if ( !plan.m_drone.empty() )
+        {
+            const int drone = pitchClass( plan.m_keyRoot + rootShiftAt( plan.m_drone, s0 ) );
+            for ( size_t a = 1; a < tones.size(); ++a )
+            {
+                const int iv = pitchClass( tones[a] - drone );
+                if ( iv == 1 || iv == 11 || iv == 6 ) tones.erase( tones.begin() + static_cast<std::ptrdiff_t>( a-- ) );
+            }
+        }
         // A doubled tone (the open fifth's octave) only where the register holds two of it.
         for ( size_t a = 1; a < tones.size(); ++a )
         {
