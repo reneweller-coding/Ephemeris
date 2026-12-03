@@ -386,15 +386,19 @@ std::vector<int> chordTones( int scale, int degree, ChordKindE kind )
     case ChordKindE::SUS4:
         if ( fifthOk && st( 3 ) - root == 5 ) return { root, st( 3 ), st( 4 ) };
         break;
-    case ChordKindE::ADD9: triad.push_back( st( 8 ) ); return triad;
+    case ChordKindE::ADD9:
+        // 03.12.2026: only a major ninth. On a degree with a minor second above its root (v in Aeolian, i in Phrygian)
+        // the ninth was a minor ninth against the root, held the whole chord; there the triad stays plain.
+        if ( st( 8 ) - root == 14 ) triad.push_back( st( 8 ) );
+        return triad;
     case ChordKindE::QUARTAL:
         // Fourths stacked from the root (D G C F): only where all three are perfect.
         if ( st( 3 ) - root == 5 && st( 6 ) - st( 3 ) == 5 && st( 9 ) - st( 6 ) == 5 )
             return { root, st( 3 ), st( 6 ), st( 9 ) };
         break;
     case ChordKindE::STACK:
-        // The triad and the triad a fifth up (Dm + Am = Dm9).
-        if ( fifthOk ) return { root, st( 2 ), st( 4 ), st( 6 ), st( 8 ) };
+        // The triad and the triad a fifth up (Dm + Am = Dm9) -- with a major ninth only (03.12.2026, as ADD9).
+        if ( fifthOk && st( 8 ) - root == 14 ) return { root, st( 2 ), st( 4 ), st( 6 ), st( 8 ) };
         break;
     case ChordKindE::SEVENTH: triad.push_back( st( 6 ) ); return triad;
     default: break;
