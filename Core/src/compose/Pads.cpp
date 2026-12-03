@@ -109,6 +109,11 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 }
                 mean /= static_cast<double>( v.size() );
                 cost += 0.15 * std::fabs( mean - mid ) + ( v.back() - v.front() > 16 ? 4.0 : 0.0 );
+                // 03.12.2026: no two neighbouring voices a semitone apart. The least movement laid a minor chord's
+                // ninth beside its third (A4 B4 C5 E5) -- a cluster that rubbed for the whole chord (harmony_check:
+                // 2 to 4 s a minute in five of eight pieces). The chord keeps its ninth, an octave away from the third.
+                for ( size_t k = 1; k < v.size(); ++k )
+                    if ( v[k] - v[k - 1] == 1 ) cost += 12.0;
                 if ( cost < bestCost )
                 {
                     bestCost = cost;
