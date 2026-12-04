@@ -5,6 +5,7 @@
  */
 #include "eph/Engine.h"
 #include "eph/Dsp.h"
+#include "eph/Rack.h"
 #include <algorithm>
 #include <limits>
 #include <cstring>
@@ -1369,7 +1370,14 @@ void Engine::dispatch( const Ev &e )
             // The toms are tuned to the root of the moment, the high one a fifth above; the kick ends on that root
             // (03.12.2026, Drums.h). The root as it is heard: perform.transpose and the jam's transposition move it
             // with the notes. A millibeat on, so a hit on the beat of a transposition takes the new root.
-            const int   root = pitchClass( m_score.m_keyRoot + m_score.rootAt( beat() + 1e-3 ) + m_transpose );
+            // 04.12.2026 (the user): the root of the bass's chord, not the transposer's alone -- the first row's
+            // RackOp::Chord moves the bass by scale degrees under the sequence, and a kick on the transposer's root
+            // stood a whole tone off the bass (seed 1: B under A, 83 % of the hits).
+            const double at = beat() + 1e-3;
+            const int    scale =
+                m_score.scaleAt( at, m_params.getInt( m_params.id( ModuleE::COMPOSE, 0, compose::SCALE ) ) );
+            const int root = pitchClass( m_score.m_keyRoot + m_score.rootAt( at ) + m_transpose +
+                                         scaleSemitones( scale, m_score.chordAt( at ) ) );
             const float low = static_cast<float>( midiToHz( 43 + pitchClass( root - 7 ) ) );
             m_drums.hit( e.m_pitch, e.m_velocity,
                          e.m_pitch == 48 || e.m_pitch == 47 || e.m_pitch == 50 ? low * 1.5f : low, root );

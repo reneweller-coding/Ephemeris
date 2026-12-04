@@ -64,6 +64,7 @@ void Rack::setup( const ParamStore &p, uint64_t seed )
     m_shift = m_base = m_degree = 0;
     m_shiftLog.assign( 1, { 0.0, 0 } );
     m_scaleLog.assign( 1, { 0.0, m_scale } );
+    m_chordLog.assign( 1, { 0.0, 0 } );
     for ( int i = 0; i < Rows; ++i )
     {
         Row &r = m_rows[i];
@@ -596,7 +597,12 @@ void Rack::run( Score &score, double endBeat )
                     }
                     break;
                 case RackOpE::TRANSPOSE: r.m_transpose = e.m_value; break;
-                case RackOpE::CHORD: r.m_chord = e.m_value; break;
+                case RackOpE::CHORD:
+                    r.m_chord = e.m_value;
+                    // The bass's chord as the kick and the toms hear it (Score::m_chordShifts, 04.12.2026).
+                    if ( i == 0 && m_chordLog.back().second != r.m_chord )
+                        m_chordLog.push_back( { e.m_beat, r.m_chord } );
+                    break;
                 case RackOpE::RATCHET:
                 {
                     // Steps drawn anew from the row's dice: two triggers mostly, three or four now and then.

@@ -226,6 +226,10 @@ struct Score
     /** The scale (compose.scale order) over time as (beat, scale), written by whoever ran the rack (Rack::scales):
      *  a parallel change of mode (RackOp::Scale) shows here. Empty: compose.scale throughout. */
     std::vector<std::pair<double, int>> m_scaleShifts;
+    /** The first row's chord degree over time as (beat, scale degrees), written by whoever ran the rack (Rack::chords):
+     *  the bass wandering under the sequence (RackOp::Chord). The kick and the toms end on that chord's root
+     *  (04.12.2026). Empty: 0 throughout. */
+    std::vector<std::pair<double, int>> m_chordShifts;
 
     /** @brief Sorts every list by beat (stable, so equal beats keep the order they were written in). */
     void sort();
@@ -261,6 +265,12 @@ struct Score
     {
         return m_scaleShifts.empty() ? fallback : rootShiftAt( m_scaleShifts, beat );
     }
+    /**
+     * @brief The first row's chord degree at @p beat (chordShifts), 0 where the score has none.
+     * @param[in] beat  the position in beats
+     * @return the chord degree in scale degrees
+     */
+    int chordAt( double beat ) const { return m_chordShifts.empty() ? 0 : rootShiftAt( m_chordShifts, beat ); }
 };
 
 }   // namespace eph

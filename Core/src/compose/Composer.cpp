@@ -568,6 +568,7 @@ void writeRack( Piece &c )
     rack.run( s, form.m_lengthBeats );
     s.m_rootShifts = rack.shifts();
     s.m_scaleShifts = rack.scales();
+    s.m_chordShifts = rack.chords();
     // The rows' shapes for a display, as the rack read them (Rack::setup).
     for ( int r = 0; r < Rows; ++r )
     {
@@ -1669,6 +1670,7 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     s.m_markers.front().m_text = "Zwischenspiel";
     s.m_rootShifts = { { 0.0, 0 } };
     s.m_scaleShifts = { { 0.0, scale } };
+    s.m_chordShifts = { { 0.0, 0 } };
     const Section &atmo = form.m_sections[0];
     const Section &coda = form.m_sections[1];
     writeDrone( s, key, 0.0, coda.m_beat + coda.m_length * 0.9, &c.m_keys );
@@ -1892,6 +1894,7 @@ void mixInto( Score &dst, const Score &src, double overlap, int rootOffset, int 
         };
         cut( dst.m_rootShifts );
         cut( dst.m_scaleShifts );
+        cut( dst.m_chordShifts );
     }
     // Where dst leaves each of src's knobs: its latest move (in the order the engine reads them).
     std::vector<int> lastOf( static_cast<size_t>( n ), -1 );
@@ -2023,6 +2026,7 @@ void mixInto( Score &dst, const Score &src, double overlap, int rootOffset, int 
     }
     for ( const auto &r : src.m_rootShifts ) dst.m_rootShifts.push_back( { at + r.first, r.second + rootOffset } );
     for ( const auto &r : src.m_scaleShifts ) dst.m_scaleShifts.push_back( { at + r.first, r.second } );
+    for ( const auto &r : src.m_chordShifts ) dst.m_chordShifts.push_back( { at + r.first, r.second } );
     for ( RowShape r : src.m_rowShapes )
     {
         // src's transposer lies in dst's bank: a display shows it there from dst's end.
@@ -2148,6 +2152,7 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
             out = piece;
             out.m_rootShifts.clear();
             out.m_scaleShifts.clear();
+            out.m_chordShifts.clear();
             out.m_lengthBeats = 0.0;
             out.m_notes.clear();
             out.m_gestures.clear();
@@ -2270,6 +2275,7 @@ Score composeNightSet( const ParamStore &p, uint64_t seed, double minutes, const
             out = piece;
             out.m_rootShifts.clear();
             out.m_scaleShifts.clear();
+            out.m_chordShifts.clear();
             out.m_lengthBeats = 0.0;
             out.m_notes.clear();
             out.m_gestures.clear();

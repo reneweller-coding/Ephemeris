@@ -198,6 +198,12 @@ public:
      * @return the changes as (beat, scale)
      */
     const std::vector<std::pair<double, int>> &scales() const { return m_scaleLog; }
+    /**
+     * @brief Every change of the first row's chord degree (RackOp::Chord: the bass wandering under the sequence) so far,
+     *        as (beat, scale degrees), starting with 0 at beat 0 (04.12.2026: the kick and the toms follow it).
+     * @return the changes as (beat, scale degrees)
+     */
+    const std::vector<std::pair<double, int>> &chords() const { return m_chordLog; }
     /** @brief The key's pitch class and the scale (compose.scale order) the rack plays in. */
     /**
      * the key's pitch class
@@ -311,6 +317,7 @@ private:
     int    m_degree = 0;               ///< the transposer's own offset
     std::vector<std::pair<double, int>> m_shiftLog;   ///< every change of the transposer's offset, as (beat, semitones)
     std::vector<std::pair<double, int>> m_scaleLog;   ///< every change of the scale, as (beat, scale)
+    std::vector<std::pair<double, int>> m_chordLog;   ///< every change of the first row's chord, as (beat, degrees)
     double                              m_position = 0.0;   ///< beat up to which the rack has run
 };
 

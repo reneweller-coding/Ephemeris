@@ -44,7 +44,10 @@ float DrumKit::kickOnRoot( float knobHz, int rootPc )
     const double knob = 69.0 + 12.0 * std::log2( static_cast<double>( knobHz ) / 440.0 );
     const int    pc = rootPc % 12;
     const double octave = std::round( ( knob - static_cast<double>( pc ) ) / 12.0 );
-    return static_cast<float>( midiToHz( static_cast<double>( pc ) + 12.0 * octave ) );
+    double       note = static_cast<double>( pc ) + 12.0 * octave;
+    // Not under 30 Hz (04.12.2026): a knob under ~39 Hz in A landed on A0, 27.5 Hz -- a pressure more than a tone.
+    if ( midiToHz( note ) < 30.0 ) note += 12.0;
+    return static_cast<float>( midiToHz( note ) );
 }
 
 void DrumKit::hit( int note, float velocity, float tomHz, int rootPc )

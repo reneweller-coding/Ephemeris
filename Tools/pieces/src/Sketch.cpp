@@ -68,6 +68,7 @@ Score buildSketch( const ParamStore &params, uint64_t seed, double minutes )
     s.sort();
     rack.run( s, s.m_lengthBeats );
     s.m_rootShifts = rack.shifts();
+    s.m_chordShifts = rack.chords();
 
     // The drone: the root in the second octave, held through each root, from the first bar to the end.
     writeDrone( s, rack.keyRoot(), 0.0, at( 0.97 ) );
