@@ -12,6 +12,7 @@
 #include "eph/Rack.h"
 #include "eph/compose/Style.h"
 #include "eph/Presets.h"
+#include "eph/synth/Filters.h"
 #include "eph/synth/Wavetable.h"
 #include <algorithm>
 #include <cmath>
@@ -969,6 +970,18 @@ void writeSounds( Piece &c )
         for ( auto &e : v )
             if ( e.first == k ) e.second = f( e.second );
     };
+    // A deeper filter envelope, but not on a high pass: there it cuts the onset away (23.12.2026).
+    auto deepen = [&]( ValuesT &v, float least )
+    {
+        float model = 0.0f, mode = 0.0f;
+        for ( const auto &e : v )
+        {
+            if ( e.first == voice::FILTER ) model = e.second;
+            if ( e.first == voice::FILTER_MODE ) mode = e.second;
+        }
+        if ( !filterPassesHighs( static_cast<int>( model ), mode ) )
+            change( v, voice::ENV_AMOUNT, [least]( float x ) { return std::max( x, least ); } );
+    };
     auto pick = [&]( ModuleE m, int inst, std::initializer_list<const char *> groups,
                      const std::function<bool( const SoundPreset & )> &fits,
                      const std::function<void( ValuesT & )>           &nudge )
@@ -983,8 +996,18 @@ void writeSounds( Piece &c )
             if ( named && ( !fits || fits( first ) ) ) starts.push_back( static_cast<int>( g * 64 ) );
         }
         if ( starts.empty() ) return;
+        // No two rows from one group (23.12.2026: two sequences with nearly one sound do not stand apart).
+        std::vector<int> fresh;
+        for ( const int start : starts )
+        {
+            bool taken = false;
+            for ( const SoundPick &s : c.m_s.m_sounds )
+                taken = taken || ( s.m_module == static_cast<int>( m ) && s.m_preset / 64 == start / 64 );
+            if ( !taken ) fresh.push_back( start );
+        }
+        if ( !fresh.empty() ) starts = fresh;
         const int bright =
-            std::clamp( static_cast<int>( std::lround( centre + 3.0f * ( r.uniform() - 0.5f ) ) ), 0, 7 );
+            std::clamp( static_cast<int>( std::lround( centre + 5.0f * ( r.uniform() - 0.5f ) ) ), 0, 7 );
         const int index =
             starts[static_cast<size_t>( r.below( static_cast<int>( starts.size() ) ) )] + 8 * bright + r.below( 8 );
         const SoundPreset &preset = list[static_cast<size_t>( index )];
@@ -1015,12 +1038,12 @@ void writeSounds( Piece &c )
         {
             pick( ModuleE::VOICE, 1,
                   { "Squelch Arp", "Resonant Sweep", "Pluck Sequence", "Tape Sequence", "Staccato Pulse",
-                    "Accent Ratchet" },
+                    "Accent Ratchet", "Bright Stab", "Hollow Pulse", "Cosmic Drip" },
                   nullptr,
                   [&]( ValuesT &v )
                   {
                       change( v, voice::RESONANCE, []( float x ) { return std::max( x, 0.45f ); } );
-                      change( v, voice::ENV_AMOUNT, []( float x ) { return std::max( x, 3.0f ); } );
+                      deepen( v, 3.0f );
                       change( v, voice::ACCENT, []( float x ) { return std::max( x, 0.6f ); } );
                       change( v, voice::DECAY, []( float x ) { return std::clamp( x, 120.0f, 320.0f ); } );
                   } );
@@ -1029,9 +1052,8 @@ void writeSounds( Piece &c )
         {
             pick( ModuleE::VOICE, k + 1,
                   { "Glass Arp", "Hollow Pulse", "Pluck Sequence", "Cosmic Drip", "Bright Stab", "Legato Glide",
-                    "Tape Sequence" },
-                  nullptr, [&]( ValuesT &v )
-                  { change( v, voice::ENV_AMOUNT, []( float x ) { return std::max( x, 2.0f ); } ); } );
+                    "Tape Sequence", "Squelch Arp", "Staccato Pulse", "Soft Pad Voice" },
+                  nullptr, [&]( ValuesT &v ) { deepen( v, 2.0f ); } );
         }
     }
     // The lead and the kit by style (Cosmic, Doom, Melodic, Modern, Drift).
@@ -1039,25 +1061,33 @@ void writeSounds( Piece &c )
     {
     case StyleE::COSMIC:
         pick( ModuleE::LEAD, 0,
-              { "Solo Saw", "Cosmic Siren", "Theremin", "Portamento", "Glass Whistle", "Twin Oscillator" }, nullptr,
-              nullptr );
+              { "Solo Saw", "Cosmic Siren", "Theremin", "Portamento", "Glass Whistle", "Twin Oscillator",
+                "Singing Pulse", "Ethereal Sine", "Hollow Oboe" },
+              nullptr, nullptr );
         break;
     case StyleE::DOOM:
-        pick( ModuleE::LEAD, 0, { "Dusty Solo", "Warm Mono", "Hollow Oboe", "Theremin", "Soft Horn" }, nullptr,
-              nullptr );
+        pick( ModuleE::LEAD, 0,
+              { "Dusty Solo", "Warm Mono", "Hollow Oboe", "Theremin", "Soft Horn", "Ethereal Sine", "Portamento",
+                "Brass Lead" },
+              nullptr, nullptr );
         break;
     case StyleE::MELODIC:
-        pick( ModuleE::LEAD, 0, { "Singing Pulse", "Solo Saw", "Flute Lead", "Brass Lead", "Bell Lead", "Portamento" },
+        pick( ModuleE::LEAD, 0,
+              { "Singing Pulse", "Solo Saw", "Flute Lead", "Brass Lead", "Bell Lead", "Portamento", "Warm Mono",
+                "Soft Horn", "Twin Oscillator" },
               nullptr, nullptr );
         break;
     case StyleE::MODERN:
         pick( ModuleE::LEAD, 0,
-              { "Screaming Filter", "Twin Oscillator", "Glass Whistle", "Singing Pulse", "Bell Lead" }, nullptr,
-              nullptr );
+              { "Screaming Filter", "Twin Oscillator", "Glass Whistle", "Singing Pulse", "Bell Lead", "Solo Saw",
+                "Cosmic Siren", "Portamento" },
+              nullptr, nullptr );
         break;
     default:
-        pick( ModuleE::LEAD, 0, { "Ethereal Sine", "Soft Horn", "Flute Lead", "Bell Lead", "Hollow Oboe" }, nullptr,
-              nullptr );
+        pick( ModuleE::LEAD, 0,
+              { "Ethereal Sine", "Soft Horn", "Flute Lead", "Bell Lead", "Hollow Oboe", "Glass Whistle", "Theremin",
+                "Warm Mono" },
+              nullptr, nullptr );
         break;
     }
     pick( ModuleE::DRONE, 0, {}, nullptr, nullptr );
@@ -1120,25 +1150,34 @@ void writeSounds( Piece &c )
     switch ( c.m_style )
     {
     case StyleE::COSMIC:
-        pick( ModuleE::POLY, 0, { "Analog Pad", "PPG Choir", "Formant Pad", "Sync Sweep", "Glass Pad", "Overtone Pad" },
+        pick( ModuleE::POLY, 0,
+              { "Analog Pad", "PPG Choir", "Formant Pad", "Sync Sweep", "Glass Pad", "Overtone Pad", "Juno Strings",
+                "Morph Pad", "Oberheim Brass" },
               nullptr, nullptr );
         break;
     case StyleE::DOOM:
-        pick( ModuleE::POLY, 0, { "Dark Drone Pad", "Tube Pad", "Bowed Pad", "Analog Pad", "Vocal Pad" }, nullptr,
-              nullptr );
+        pick( ModuleE::POLY, 0,
+              { "Dark Drone Pad", "Tube Pad", "Bowed Pad", "Analog Pad", "Vocal Pad", "Formant Pad", "Single Cycle Pad",
+                "Overtone Pad" },
+              nullptr, nullptr );
         break;
     case StyleE::MELODIC:
-        pick( ModuleE::POLY, 0, { "Analog Pad", "Juno Strings", "Oberheim Brass", "Vocal Pad", "PPG Choir" }, nullptr,
-              nullptr );
+        pick( ModuleE::POLY, 0,
+              { "Analog Pad", "Juno Strings", "Oberheim Brass", "Vocal Pad", "PPG Choir", "Glass Pad", "Tube Pad",
+                "Single Cycle Pad" },
+              nullptr, nullptr );
         break;
     case StyleE::MODERN:
-        pick( ModuleE::POLY, 0, { "PPG Choir", "PPG Upper", "Sync Sweep", "Morph Pad", "Glass Pad", "Formant Pad" },
+        pick( ModuleE::POLY, 0,
+              { "PPG Choir", "PPG Upper", "Sync Sweep", "Morph Pad", "Glass Pad", "Formant Pad", "Analog Pad",
+                "Overtone Pad", "Vocal Pad" },
               nullptr, nullptr );
         break;
     default:
         pick( ModuleE::POLY, 0,
-              { "Sampled Air", "Overtone Pad", "Morph Pad", "Glass Pad", "Bowed Pad", "Single Cycle Pad" }, nullptr,
-              nullptr );
+              { "Sampled Air", "Overtone Pad", "Morph Pad", "Glass Pad", "Bowed Pad", "Single Cycle Pad", "Analog Pad",
+                "PPG Upper", "Vocal Pad" },
+              nullptr, nullptr );
         break;
     }
 }
@@ -1513,6 +1552,17 @@ void writeHands( Piece &c )
     ParamStore                &p = c.m_p;
     const StyleProfile        &prof = c.m_prof;
     const std::vector<double> &rowFrom = c.m_rowFrom;
+    // The style's darkness once (23.12.2026): where the composer picked the sounds it chose dark ones already, and taking
+    // it off their cutoffs again left Doom's lead at 149 Hz under notes of 440.
+    const float dark = p.getBool( p.id( ModuleE::COMPOSE, 0, compose::PICK_SOUNDS ) ) ? 0.0f : prof.m_darkness;
+    // No filter comes to rest under its part's fundamental: the lowest offset of a cutoff, by module (or the preset's own
+    // cutoff where that lies lower: its envelope opens it).
+    auto lowest = [&]( ModuleE m, int inst, int index )
+    {
+        const int   id = p.id( m, inst, index );
+        const float hz = m == ModuleE::LEAD ? 600.0f : ( m == ModuleE::DRONE ? 90.0f : ( inst == 0 ? 75.0f : 140.0f ) );
+        return std::min( c.m_s.gestureOffset( id, 0.0 ), p.toNormalised( id, hz ) - p.toNormalised( id, p.get( id ) ) );
+    };
     // A hand moves a knob around where the settings left it (a preset's cutoff, the main sequence's), not around the
     // bare knob: its range and centres are offsets from there.
     auto knob =
@@ -1523,20 +1573,32 @@ void writeHands( Piece &c )
         const float base = c.m_s.gestureOffset( k.m_param, 0.0 );
         k.m_low = base + low;
         k.m_high = base + high;
-        k.m_atRest = base + rest + prof.m_darkness;
-        k.m_atPeak = base + peak + prof.m_darkness;
+        k.m_atRest = base + rest + dark;
+        k.m_atPeak = base + peak + dark;
+        if ( ( m == ModuleE::VOICE && index == voice::CUTOFF ) || ( m == ModuleE::LEAD && index == lead::CUTOFF ) ||
+             ( m == ModuleE::DRONE && index == drone::CUTOFF ) )
+            k.m_low = std::max( k.m_low, lowest( m, inst, index ) );
         k.m_weight = weight;
         k.m_from = std::max( 0.0, from );
         return k;
     };
     std::vector<HandKnob> knobs;
-    knobs.push_back( knob( ModuleE::VOICE, 0, voice::CUTOFF, -0.35f, 0.35f, -0.22f, 0.22f, 3.0f, rowFrom[0] ) );
+    knobs.push_back( knob( ModuleE::VOICE, 0, voice::CUTOFF, -0.35f, 0.35f, -0.22f, 0.22f,
+                           c.m_counters > 0 ? 1.8f : 3.0f, rowFrom[0] ) );
     knobs.push_back( knob( ModuleE::VOICE, 0, voice::DECAY, -0.10f, 0.30f, 0.0f, 0.18f, 1.0f, rowFrom[0] ) );
     knobs.push_back( knob( ModuleE::VOICE, 0, voice::RESONANCE, -0.10f, 0.30f, 0.0f, 0.2f, 1.0f, rowFrom[0] ) );
+    // The main sequence is the one the player turns most (23.12.2026: the hands were on the bass row twice as often, and
+    // on no other row's resonance or decay).
     for ( int k = 0; k < c.m_counters; ++k )
-        if ( rowFrom[static_cast<size_t>( k + 1 )] >= 0.0 )
-            knobs.push_back( knob( ModuleE::VOICE, k + 1, voice::CUTOFF, -0.40f, 0.30f, -0.28f, 0.15f, 1.5f,
-                                   rowFrom[static_cast<size_t>( k + 1 )] ) );
+    {
+        const double from = rowFrom[static_cast<size_t>( k + 1 )];
+        if ( from < 0.0 ) continue;
+        knobs.push_back(
+            knob( ModuleE::VOICE, k + 1, voice::CUTOFF, -0.40f, 0.30f, -0.28f, 0.15f, k == 0 ? 3.0f : 1.5f, from ) );
+        if ( k > 0 ) continue;
+        knobs.push_back( knob( ModuleE::VOICE, 1, voice::RESONANCE, -0.10f, 0.22f, 0.0f, 0.12f, 1.0f, from ) );
+        knobs.push_back( knob( ModuleE::VOICE, 1, voice::DECAY, -0.10f, 0.28f, 0.0f, 0.15f, 1.0f, from ) );
+    }
     if ( c.m_firstLead >= 0.0 )
         knobs.push_back( knob( ModuleE::LEAD, 0, lead::CUTOFF, -0.30f, 0.30f, -0.10f, 0.20f, 1.0f, c.m_firstLead ) );
     knobs.push_back( knob( ModuleE::DRONE, 0, drone::CUTOFF, -0.20f, 0.30f, -0.10f, 0.15f, 0.8f, 0.0 ) );
@@ -1555,8 +1617,74 @@ void writeHands( Piece &c )
     knobs.push_back( throwKnob );
     Rng              hands = c.stream( S_HANDS );
     const PieceForm &form = c.m_form;
+    // Where the settings left the knobs of the runs below, before a hand touches them.
+    const int          rows = c.m_counters + 1, phaser = p.id( ModuleE::STRINGS, 0, strings::PHASER );
+    const float        phaserAt = c.m_s.gestureOffset( phaser, 0.0 );
+    std::vector<float> floorAt;
+    std::vector<float> cutoffAt, resonanceAt, opens;   // opens: 1, on a high pass -1 (turned down it fills out)
+    for ( int r = 0; r < rows; ++r )
+    {
+        cutoffAt.push_back( c.m_s.gestureOffset( p.id( ModuleE::VOICE, r, voice::CUTOFF ), 0.0 ) + dark );
+        floorAt.push_back( lowest( ModuleE::VOICE, r, voice::CUTOFF ) );
+        resonanceAt.push_back( c.m_s.gestureOffset( p.id( ModuleE::VOICE, r, voice::RESONANCE ), 0.0 ) );
+        opens.push_back( filterPassesHighs( p.getInt( p.id( ModuleE::VOICE, r, voice::FILTER ) ),
+                                            p.get( p.id( ModuleE::VOICE, r, voice::FILTER_MODE ) ) )
+                             ? -1.0f
+                             : 1.0f );
+    }
     playHands(
         c.m_s, knobs, prof.m_hands, [&]( double b ) { return form.energy( b ); }, 0.0, form.m_lengthBeats, hands );
+
+    // The long runs (23.12.2026), over what the hands did: into every peak the main sequence's filter opens over 16 to 64
+    // bars, three octaves and more, the resonance rising over the last third; it stands open for eight bars and closes
+    // in the breakdown. The next row follows eight bars later. The form carries them, not chance: until now no filter
+    // movement knew where the peak was.
+    const int main = c.m_counters > 0 ? 1 : 0;
+    for ( const Section &sec : form.m_sections )
+    {
+        if ( sec.m_type == SectionTypeE::PEAK )
+        {
+            for ( int r = main; r < std::min( rows, main + 2 ); ++r )
+            {
+                const double from = rowFrom[static_cast<size_t>( r )], late = r == main ? 0.0 : 32.0;
+                const double top = sec.m_beat + std::min( late, 0.5 * sec.m_length );
+                if ( from < 0.0 || top - from < 64.0 ) continue;
+                const double length = std::min( 256.0, top - from ), dip = std::min( 16.0, 0.125 * length );
+                const float  base = cutoffAt[static_cast<size_t>( r )],
+                             reach = ( r == main ? 1.0f : 0.7f ) * opens[static_cast<size_t>( r )];
+                const double hold = std::min( 32.0, 0.5 * ( sec.m_beat + sec.m_length - top ) );
+                // Where the floor cuts the closed end short the open end goes higher: a run keeps its three octaves.
+                const float closed = std::max( base - 0.28f * reach, floorAt[static_cast<size_t>( r )] );
+                const float open =
+                    reach > 0.0f ? std::max( base + 0.13f * reach, closed + 0.38f * reach ) : base + 0.13f * reach;
+                playRun( c.m_s, p.id( ModuleE::VOICE, r, voice::CUTOFF ), top - length,
+                         { { dip, closed }, { length - dip, open }, { hold, open - 0.03f * reach } } );
+                if ( r != main ) continue;
+                const int   res = p.id( ModuleE::VOICE, r, voice::RESONANCE );
+                const float at = resonanceAt[static_cast<size_t>( r )], knobAt = p.toNormalised( res, p.get( res ) );
+                const float up = std::clamp( 0.85f - ( knobAt + at ), 0.0f, 0.16f );
+                playRun( c.m_s, res, top - length / 3.0,
+                         { { length / 3.0, at + up }, { std::max( 4.0, hold ), at, GestureShapeE::EASE_OUT } } );
+            }
+        }
+        else if ( sec.m_type == SectionTypeE::BREAKDOWN )
+        {
+            const double from = rowFrom[static_cast<size_t>( main )];
+            if ( from >= 0.0 && from < sec.m_beat )
+                playRun( c.m_s, p.id( ModuleE::VOICE, main, voice::CUTOFF ), sec.m_beat,
+                         { { std::min( 128.0, sec.m_length ), std::max( cutoffAt[static_cast<size_t>( main )] -
+                                                                            0.26f * opens[static_cast<size_t>( main )],
+                                                                        floorAt[static_cast<size_t>( main )] ) } } );
+        }
+        else if ( ( sec.m_type == SectionTypeE::BRIDGE || sec.m_type == SectionTypeE::CODA ) &&
+                  c.m_stringsFrom >= 0.0 && c.m_stringsFrom < sec.m_beat + sec.m_length )
+        {
+            // The strings through the phaser, in and out again.
+            const float at = p.toNormalised( phaser, p.get( phaser ) ) + phaserAt;
+            const float up = phaserAt + std::max( 0.0f, 0.55f - at );
+            playRun( c.m_s, phaser, sec.m_beat, { { 0.5 * sec.m_length, up }, { 0.5 * sec.m_length, phaserAt } } );
+        }
+    }
 }
 
 }   // namespace

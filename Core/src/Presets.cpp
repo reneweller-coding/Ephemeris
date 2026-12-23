@@ -1242,6 +1242,8 @@ const Synth *synthOf( ModuleE m )
 }
 
 // --- The filters of the groups (26.09.2026, Filters.h) -------------------------------------------------------------
+constexpr int XpanderModel = static_cast<int>( FilterModelE::XPANDER );   ///< the pole-mixing filter's number
+
 /** @brief A filter a group's presets may take: the model, the range of its mode, and how much filter FM. */
 struct FilterChoice
 {
@@ -1491,10 +1493,10 @@ const std::vector<ModRecipe> &modRecipes( ModuleE m, const std::string &group )
                 { "mod#_amt", 0.1f, 0.2f } } },
             { 0.8f,
               { { "mod_attack", 0.5f, 2.0f },
-                { "mod_decay", 30.0f, 90.0f },
+                { "mod_decay", 12.0f, 35.0f },   // the drop falls in the attack, not over half the note
                 { "mod#_src", 5, 5 },
                 { "mod#_dst", 1, 1 },
-                { "mod#_amt", 0.25f, 0.4f } } } } },
+                { "mod#_amt", 0.2f, 0.3f } } } } },
     };
     static const std::vector<std::pair<std::string, RT>> lead = {
         { "Solo Saw",
@@ -1550,7 +1552,7 @@ const std::vector<ModRecipe> &modRecipes( ModuleE m, const std::string &group )
               { { "lfo@_rate", 0.1f, 0.4f },
                 { "mod#_src", -1, -1 },
                 { "mod#_dst", 1, 1 },
-                { "mod#_amt", 0.25f, 0.4f } } } } },
+                { "mod#_amt", 0.09f, 0.14f } } } } },   // 10 to 24 cents: at 75 to 190 the siren left the chords
         { "Bell Lead", { { 0.85f, { { "amp_sustain", 0.2f, 0.5f }, { "amp_decay2", 400.0f, 1200.0f } } } } },
         { "Dusty Solo",
           { { 0.8f,
@@ -2275,6 +2277,22 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
                 for ( auto &e : p.m_values )
                     if ( e.first == cutoff )
                         e.second = std::clamp( e.second * CutoffBy[fc.m_model], cd.m_minValue, cd.m_maxValue );
+                // A low-pass cutoff on the Xpander's high and band passes left nothing of a sound with few overtones
+                // (23.12.2026: Glass Pad down to -78 LUFS). They start near the fundamental (the pad's lower still, its
+                // tables have the fewest), and the high pass keeps a shallow envelope, or every onset is cut away.
+                const int pole = fc.m_model == XpanderModel ? static_cast<int>( std::lround( 7.0f * mode ) ) : 0;
+                if ( pole >= 2 && pole <= 5 )
+                {
+                    const bool high = pole >= 4;
+                    const int  env = voice ? voice::ENV_AMOUNT : ( isPoly ? poly::ENV_AMOUNT : lead::ENV_AMOUNT );
+                    for ( auto &e : p.m_values )
+                    {
+                        if ( e.first == cutoff )
+                            e.second = std::max( cd.m_minValue,
+                                                 ( high ? 0.12f : 0.3f ) * ( isPoly ? 0.4f : 1.0f ) * e.second );
+                        if ( e.first == env && high ) e.second = std::min( e.second, 1.0f );
+                    }
+                }
             }
             // The modulation (26.09.2026): drawn after the filter, so the knobs above keep their values. The group's own
             // first, then one to three of the synth's pool; every atom gets the next free LFO and slot of the matrix (the

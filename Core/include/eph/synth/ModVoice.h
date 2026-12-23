@@ -254,20 +254,25 @@ private:
         float     m_mo[ModDests] = {};   ///< the matrix's last sums per destination
         /** @brief What the lanes get per sample: blend, pulse width, feedback, makeup, mode, FM depth; the level
          *         factor and the place in the table (the knobs', moved by the matrix). */
-        float     m_wv = 0.0f;       ///< what the lanes get: the blend
-        float     m_pwv = 0.5f;      ///< ... the pulse width
-        float     m_kv = 0.0f;       ///< ... the feedback
-        float     m_mkv = 1.0f;      ///< ... the makeup
-        float     m_modev = 0.0f;    ///< ... the filter's mode
-        float     m_ffmv = 0.0f;     ///< ... the filter FM depth
-        float     m_levelv = 1.0f;   ///< ... the level factor
-        float     m_tposv = 0.0f;    ///< ... the place in the table
-        bool      m_model = false;   ///< a VCO model, sync or cross mod: the oscillators of Vco.h play
-        VcoOsc    m_osc1;            ///< the first VCO model
-        VcoOsc    m_osc2;            ///< the second
-        OuProcess m_jitter1;         ///< the first model's fast pitch jitter, cents
-        OuProcess m_jitter2;         ///< the second's
-        Rng       m_jrng;            ///< its own stream (the drift's stays as it was)
+        float     m_wv = 0.0f;           ///< what the lanes get: the blend
+        float     m_pwv = 0.5f;          ///< ... the pulse width
+        float     m_kv = 0.0f;           ///< ... the feedback
+        float     m_mkv = 1.0f;          ///< ... the makeup
+        float     m_modev = 0.0f;        ///< ... the filter's mode
+        float     m_ffmv = 0.0f;         ///< ... the filter FM depth
+        float     m_levelv = 1.0f;       ///< ... the level factor
+        float     m_tposv = 0.0f;        ///< ... the place in the table
+        bool      m_model = false;       ///< a VCO model, sync or cross mod: the oscillators of Vco.h play
+        VcoOsc    m_osc1;                ///< the first VCO model
+        VcoOsc    m_osc2;                ///< the second
+        int       m_crossModel = -1;     ///< cross mod: VCO 1's model ...
+        float     m_crossWave = -1.0f;   ///< ... the blend ...
+        float     m_crossPw = -1.0f;     ///< ... the pulse width ...
+        double    m_crossDepth = -1.0;   ///< ... the depth in octaves ...
+        double    m_crossScale = 1.0;    ///< ... and VCO 2's step scale for them (one over crossModMean)
+        OuProcess m_jitter1;             ///< the first model's fast pitch jitter, cents
+        OuProcess m_jitter2;             ///< the second's
+        Rng       m_jrng;                ///< its own stream (the drift's stays as it was)
     };
     /**
      * @brief Voice @p v's scalar side for sample @p i of the span, written into the lanes.

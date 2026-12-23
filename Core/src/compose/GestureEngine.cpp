@@ -115,4 +115,35 @@ void playHands( Score &score, const std::vector<HandKnob> &knobs, const HandStyl
     }
 }
 
+void playRun( Score &score, int param, double start, const std::vector<RunLeg> &legs )
+{
+    double end = start;
+    for ( const RunLeg &l : legs ) end += l.m_beats;
+    if ( end <= start ) return;
+    float value = score.gestureOffset( param, start );
+    // The movement running into the run ends where it begins.
+    for ( Gesture &g : score.m_gestures )
+    {
+        if ( g.m_param != param || g.m_beat >= start || g.m_beat + g.m_length <= start ) continue;
+        g.m_length = start - g.m_beat;
+        g.m_to = value;
+    }
+    score.m_gestures.erase( std::remove_if( score.m_gestures.begin(), score.m_gestures.end(), [&]( const Gesture &g )
+                                            { return g.m_param == param && g.m_beat >= start && g.m_beat < end; } ),
+                            score.m_gestures.end() );
+    double beat = start;
+    for ( const RunLeg &l : legs )
+    {
+        if ( l.m_beats <= 0.0 ) continue;
+        score.m_gestures.push_back( { param, beat, l.m_beats, value, l.m_to, l.m_shape, 2 } );
+        value = l.m_to;
+        beat += l.m_beats;
+    }
+    // The next movement starts from here.
+    Gesture *next = nullptr;
+    for ( Gesture &g : score.m_gestures )
+        if ( g.m_param == param && g.m_beat >= end && ( next == nullptr || g.m_beat < next->m_beat ) ) next = &g;
+    if ( next != nullptr ) next->m_from = value;
+}
+
 }   // namespace eph

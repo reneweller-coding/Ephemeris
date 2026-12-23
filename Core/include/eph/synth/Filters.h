@@ -70,6 +70,22 @@ enum class FilterModelE : int
 };
 constexpr int FilterModels = static_cast<int>( FilterModelE::COUNT );   ///< how many filter models there are
 
+/**
+ * @brief Whether a filter passes the highs: opening it thins the sound out instead of brightening it (the composer's runs
+ *        turn it the other way, 23.12.2026).
+ * @param[in] model  the filter model
+ * @param[in] mode   its mode, 0..1
+ * @return true for the Xpander's two high passes and the upper third of the state-variable filters
+ */
+constexpr bool filterPassesHighs( int model, float mode )
+{
+    if ( model == static_cast<int>( FilterModelE::XPANDER ) ) return mode > 3.5f / 7.0f && mode < 5.5f / 7.0f;
+    const bool stateVariable = model == static_cast<int>( FilterModelE::SEM ) ||
+                               model == static_cast<int>( FilterModelE::POLIVOKS ) ||
+                               model == static_cast<int>( FilterModelE::WASP );
+    return stateVariable && mode > 0.66f;
+}
+
 #ifndef EPH_FILTER_NEWTON
   /** @brief Newton steps per sample of the nonlinear models, unless the build sets another number. */
   #define EPH_FILTER_NEWTON 3
@@ -208,6 +224,13 @@ EPH_FORCE_INLINE VT otaCascade( VT *v, VT *s, VT x, VT g, VT k, float d, float r
 }
 
 /**
+ * @brief The highest integrator gain of the slew-limited state-variable filters (Polivoks, Wasp): 28 kHz at the voices'
+ *        96 kHz. Above 30 kHz the trapezoidal rule let them run away to thirty times their input (23.12.2026: a Wasp
+ *        swept open at 40 kHz screamed at 6.6 kHz, 36 dB over its place in the mix).
+ */
+constexpr float SvfMaxGain = 1.3f;
+
+/**
  * @brief A state-variable filter with nonlinear integrators: v0 = band pass, v1 = low pass, h = x - 2 R v0 - v1,
  *        v0' = w N(h), v1' = w N(v0), N(e) = L tanh(e / L + a) - L tanh(a). The SEM's OTAs (L large, a = 0), the
  *        Polivoks' slew-limited op-amps (L small), the Wasp's CMOS inverters (asymmetric: a > 0). The damping grows with
@@ -229,6 +252,7 @@ EPH_FORCE_INLINE VT otaCascade( VT *v, VT *s, VT x, VT g, VT k, float d, float r
 template <class VT>
 EPH_FORCE_INLINE VT svfNonlinear( VT *v, VT *s, VT x, VT g, VT R, float L, float a, VT morph, bool toBand = false )
 {
+    if ( L < 1.0f ) g = vmin( g, lanes<VT>( SvfMaxGain ) );
     const VT one = lanes<VT>( 1.0f ), Lv = lanes<VT>( L ), Li = lanes<VT>( 1.0f / L ), A = lanes<VT>( a );
     const VT off = Lv * ftanh( A );
     const VT two = lanes<VT>( 2.0f );

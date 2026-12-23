@@ -409,6 +409,25 @@ void testHands()
     const double perMinute = moves / 10.0;
     check( perMinute > 3.5 && perMinute < 6.5, "4 to 6 movements a minute (references: about 5)",
            fmt( "%.1f per minute", perMinute ) );
+    // A planned run over a knob the hands were on (23.12.2026): its legs alone in its stretch, and no jump into it, in it
+    // or out of it.
+    playRun( s, knobs[1].m_param, 400.0, { { 128.0, 0.3f }, { 32.0, 0.25f } } );
+    s.sort();
+    int   within = 0, seams = 0;
+    float at = 0.0f;
+    bool  first = true;
+    for ( const Gesture &g : s.m_gestures )
+    {
+        if ( g.m_param != knobs[1].m_param ) continue;
+        within += g.m_beat >= 400.0 && g.m_beat < 560.0;
+        seams += !first && std::fabs( g.m_from - at ) > 1e-6f;
+        at = g.m_to;
+        first = false;
+    }
+    check( within == 2 && seams == 0 && std::fabs( s.gestureOffset( knobs[1].m_param, 528.0 ) - 0.3f ) < 1e-5f &&
+               std::fabs( s.gestureOffset( knobs[1].m_param, 560.0 ) - 0.25f ) < 1e-5f,
+           "a planned run has its stretch of the knob to itself, without a jump",
+           fmt( "%d movements in it, %d jumps", within, seams ) );
 }
 
 /**
@@ -720,6 +739,84 @@ void testComposer()
     }
     // The hands' two, plus the composer's own slow moves of the wind on the atmosphere (hand 1's knob).
     check( most <= 3, "the hands and the wind: never more than three movements at once", fmt( "%d", most ) );
+    // No filter rests under its part's fundamental (23.12.2026: the darkness was taken off twice, Doom's lead lay at
+    // 149 Hz): the cutoff along the piece against the part's lowest, or the preset's own where that is lower.
+    {
+        struct Part
+        {
+            ModuleE m_module;
+            int     m_inst, m_index;
+            float   m_hz;
+        };
+        const Part parts[] = { { ModuleE::VOICE, 0, voice::CUTOFF, 75.0f },
+                               { ModuleE::VOICE, 1, voice::CUTOFF, 140.0f },
+                               { ModuleE::LEAD, 0, lead::CUTOFF, 600.0f },
+                               { ModuleE::DRONE, 0, drone::CUTOFF, 90.0f } };
+        int        under = 0, looked = 0;
+        for ( int st = 0; st < 5; ++st )
+            for ( uint64_t seed = 1; seed <= 6; ++seed )
+            {
+                ParamStore q;
+                q.set( q.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( st ) );
+                const Score sc = composePiece( q, seed, 8.0 );
+                for ( const Part &pt : parts )
+                {
+                    const int id = q.id( pt.m_module, pt.m_inst, pt.m_index );
+                    float     own = q.get( id );
+                    for ( const KnobSet &k : sc.m_knobs )
+                        if ( k.m_param == id && k.m_beat <= 1e-9 ) own = k.m_value;
+                    const float at = q.toNormalised( id, own );
+                    const float least = std::min( at, q.toNormalised( id, pt.m_hz ) );
+                    for ( double b = 0.0; b < sc.m_lengthBeats; b += 16.0 )
+                    {
+                        ++looked;
+                        under += at + sc.gestureOffset( id, b ) < least - 0.002f;
+                    }
+                }
+            }
+        check( under == 0 && looked > 1000, "no filter rests under its part's fundamental",
+               fmt( "%d of %d places", under, looked ) );
+    }
+    // Into every peak the main sequence's filter opens (23.12.2026): two octaves and a half at the least from its lowest
+    // point in the 64 bars before.
+    {
+        int   peaks = 0, open = 0;
+        float least = 9.0f;
+        for ( int st = 0; st < 5; ++st )
+            for ( uint64_t seed = 1; seed <= 4; ++seed )
+            {
+                ParamStore q;
+                q.set( q.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( st ) );
+                const Score sc = composePiece( q, seed, 12.0 );
+                const int   cut = q.id( ModuleE::VOICE, 1, voice::CUTOFF );
+                // A high pass opens downwards.
+                float model = 0.0f, mode = 0.0f;
+                for ( const KnobSet &k : sc.m_knobs )
+                {
+                    if ( k.m_param == q.id( ModuleE::VOICE, 1, voice::FILTER ) ) model = k.m_value;
+                    if ( k.m_param == q.id( ModuleE::VOICE, 1, voice::FILTER_MODE ) ) mode = k.m_value;
+                }
+                const float sign = filterPassesHighs( static_cast<int>( model ), mode ) ? -1.0f : 1.0f;
+                double      from = 1e9;
+                for ( const NoteEvent &n : sc.m_notes )
+                    if ( n.m_part == PartE::ROW2 ) from = std::min( from, n.m_beat );
+                for ( const Marker &m : sc.m_markers )
+                {
+                    if ( m.m_text.find( sectionName( SectionTypeE::PEAK ) ) == std::string::npos ||
+                         m.m_beat - from < 64.0 )
+                        continue;
+                    ++peaks;
+                    float low = 9.0f;
+                    for ( double at = std::max( from, m.m_beat - 256.0 ); at < m.m_beat; at += 4.0 )
+                        low = std::min( low, sign * sc.gestureOffset( cut, at ) );
+                    const float up = sign * sc.gestureOffset( cut, m.m_beat ) - low;
+                    least = std::min( least, up );
+                    open += up > 0.28f;
+                }
+            }
+        check( peaks > 10 && open == peaks, "the main sequence's filter opens into every peak",
+               fmt( "%d of %d, the least run %.2f of the knob", open, peaks, least ) );
+    }
     const Score c = composeConcert( p, 5, 40.0 );
     int         pieces = 0;
     for ( const Marker &m : c.m_markers ) pieces += m.m_text.find( ": Atmo" ) != std::string::npos;
@@ -2611,6 +2708,23 @@ void testSounds()
                                     mainGroup = main >= 0 ? voices[static_cast<size_t>( main )].m_group : "";
     const bool bassFits = bassGroup == "Ladder Bass" || bassGroup == "Deep Ostinato" || bassGroup == "Dark Throb" ||
                           bassGroup == "Warm Unison";
+    {
+        // Within a piece no two rows from one group (23.12.2026).
+        int pieces = 0, twice = 0;
+        for ( const char *style : { "Cosmic", "Doom", "Melodic", "Modern", "Drift" } )
+            for ( uint64_t seed = 1; seed <= 12; ++seed )
+            {
+                ParamStore q;
+                q.parseText( std::string( "compose.style=" ) + style );
+                std::vector<int> groups;
+                for ( const SoundPick &k : composePiece( q, seed, 6.0 ).m_sounds )
+                    if ( k.m_module == static_cast<int>( ModuleE::VOICE ) ) groups.push_back( k.m_preset / 64 );
+                std::sort( groups.begin(), groups.end() );
+                ++pieces;
+                twice += std::adjacent_find( groups.begin(), groups.end() ) != groups.end();
+            }
+        check( twice == 0, "every row of a piece from a group of its own", fmt( "%d of %d pieces", twice, pieces ) );
+    }
     check( synths == 6 && bassFits && main >= 0, "a preset for every synth, the bass from a bass group",
            fmt( "%d synths; bass \"%s\" (%s), main sequence \"%s\" (%s)", synths,
                 bass >= 0 ? voices[static_cast<size_t>( bass )].m_name.c_str() : "-", bassGroup.c_str(),
@@ -3173,6 +3287,39 @@ void testFilterVoices()
     }
     check( ok, "every model sounds and stays finite in a voice", "rms" + info );
     check( distinct >= 8, "and each is a sound of its own", fmt( "%d of %d distinct", distinct, FilterModels ) );
+    // Wide open none runs away (23.12.2026): the cutoff at its top, the envelope and the filter FM over it, resonance in.
+    // Heard 40 dB down, under the limiter, which would hide it.
+    double      loudest = 0.0;
+    std::string peaks;
+    for ( int m = 0; m < FilterModels; ++m )
+    {
+        double peak = 0.0;
+        for ( const float res : { 0.35f, 0.6f, 0.9f } )
+        {
+            Score one;
+            one.clear( 120.0 );
+            for ( int k = 0; k < 4; ++k )
+                one.m_notes.push_back( { 0.5 * k, 0.4, PartE::ROW2, 56 + 12 * ( k % 2 ), 0.9f, true, false } );
+            one.m_lengthBeats = 2.0;
+            Engine e;
+            e.params().parseText( fmt( "master.level=-40 master.motion=0 row2.echo=0 row2.reverb=0 voice2.cutoff=16000 "
+                                       "voice2.env_amount=4 voice2.decay=1500 voice2.keytrack=1 voice2.filter_fm=0.3 "
+                                       "voice2.resonance=%.2f voice2.filter=%d voice2.filter_mode=0.45",
+                                       static_cast<double>( res ), m ) );
+            e.prepare( 48000.0, 256 );
+            e.load( one );
+            std::vector<float> l( 256 ), r( 256 );
+            for ( int done = 0; done < 48000; done += 256 )
+            {
+                e.process( l.data(), r.data(), 256 );
+                for ( const float v : l )
+                    peak = std::max( peak, std::isfinite( v ) ? 100.0 * std::fabs( static_cast<double>( v ) ) : 1e9 );
+            }
+        }
+        loudest = std::max( loudest, peak );
+        peaks += fmt( " %d:%.2f", m, peak );
+    }
+    check( loudest < 3.0, "wide open, no filter model runs away", "peak" + peaks );
     // The presets carry the filters of their instruments: the voices' use every model, the pad synth's several.
     auto modelsIn = []( ModuleE m, int index )
     {
@@ -3184,6 +3331,29 @@ void testFilterVoices()
                     seen.push_back( static_cast<int>( v.second ) );
         return seen.size();
     };
+    // No high pass of the Xpander starts where a low pass would stand open (23.12.2026: Glass Pad was next to silent).
+    float highest = 0.0f;
+    auto  highPasses = [&]( ModuleE m, int filter, int mode, int cutoff )
+    {
+        for ( const SoundPreset &pr : factoryPresets( m ) )
+        {
+            float model = 0.0f, at = 0.0f, hz = 0.0f;
+            for ( const auto &v : pr.m_values )
+            {
+                if ( v.first == filter ) model = v.second;
+                if ( v.first == mode ) at = v.second;
+                if ( v.first == cutoff ) hz = v.second;
+            }
+            if ( static_cast<int>( model ) == static_cast<int>( FilterModelE::XPANDER ) &&
+                 filterPassesHighs( static_cast<int>( model ), at ) )
+                highest = std::max( highest, hz );
+        }
+    };
+    highPasses( ModuleE::VOICE, voice::FILTER, voice::FILTER_MODE, voice::CUTOFF );
+    highPasses( ModuleE::LEAD, lead::FILTER, lead::FILTER_MODE, lead::CUTOFF );
+    highPasses( ModuleE::POLY, poly::FILTER, poly::FILTER_MODE, poly::CUTOFF );
+    check( highest > 100.0f && highest < 1500.0f, "the presets' high passes leave the fundamental's neighbours",
+           fmt( "the highest at %.0f Hz", static_cast<double>( highest ) ) );
     const size_t voiceModels = modelsIn( ModuleE::VOICE, voice::FILTER ),
                  polyModels = modelsIn( ModuleE::POLY, poly::FILTER );
     check( voiceModels == static_cast<size_t>( FilterModels ) && polyModels >= 6,
@@ -3569,6 +3739,31 @@ void testVcos()
                fmt( "%.1f dB between the harmonics, %.1f dB naive", band, naive ) );
     }
     {
+        // Cross mod leaves VCO 2 on its note (23.12.2026): its cycles counted over eight seconds, every model, three
+        // blends, two widths, two depths.
+        double worst = 0.0, without = 0.0;
+        for ( int model = 0; model < VcoModels; ++model )
+            for ( const float wave : { 0.0f, 0.5f, 1.0f } )
+                for ( const float pw : { 0.5f, 0.2f } )
+                    for ( const double depth : { 0.45, 0.9 } )
+                    {
+                        const double fs = 96000.0, d1 = 220.0 / fs, d2 = 220.3 / fs;
+                        const double mean = crossModMean( vcoProfile( model ), depth, wave, pw );
+                        VcoOsc       one;
+                        double       turns = 0.0;
+                        for ( int n = 0; n < 768000; ++n )
+                        {
+                            const double y = one.step( d1, vcoProfile( model ), wave, pw, -1.0, nullptr );
+                            turns += d2 / mean * std::exp2( depth * y );
+                        }
+                        const double cents = 1200.0 * std::log2( turns / ( 768000.0 * d2 ) );
+                        worst = std::max( worst, std::fabs( cents ) );
+                        without = std::max( without, cents + 1200.0 * std::log2( mean ) );
+                    }
+        check( worst < 2.0, "cross mod leaves VCO 2 on its note",
+               fmt( "at most %.2f cents beside it, %.0f without the correction", worst, without ) );
+    }
+    {
         // Voices on the models, one synced with its filter envelope sweeping VCO 2 (the Prophet's Poly-Mod), one
         // cross-modulated with the pulse in: blocks of 37 equal blocks of 512.
         auto render = []( int block )
@@ -3858,7 +4053,8 @@ struct TestSection
     std::function<void()> m_fn;     ///< the section
 };
 
-/** The keyboard (01.10.2026, Engine::queueLive): with the composer off nothing generated sounds; a played key sounds on
+/** The keyboard (01.10.2026, Engine::queueLive): with the composer off no generated note sounds (the atmosphere's wind is
+ *  a knob, not a note, and stays; the silent run turns it down, 23.12.2026); a played key sounds on
  *  the voice the keyboard plays, from its sample; without live play the keys and the switch do nothing. */
 void testKeyboard()
 {
@@ -3889,11 +4085,11 @@ void testKeyboard()
         return sum;
     };
     const double composed = run( true, "", false );
-    const double silent = run( true, "perform.composer=0", false );
+    const double silent = run( true, "perform.composer=0 atmos.level=-60", false );
     const double played = run( true, "perform.composer=0 perform.keyboard_part=1", true );
     const double offline = run( false, "perform.composer=0 perform.keyboard_part=1", true );
     const double plainOffline = run( false, "", false );
-    check( silent < 1e-3 * composed, "the composer off: nothing generated sounds (the rooms' tails die away)",
+    check( silent < 1e-3 * composed, "the composer off: no generated note sounds (the rooms' tails die away)",
            fmt( "%.3g of %.3g", silent, composed ) );
     check( played > 10.0 * std::max( silent, 1e-9 ), "a played key sounds on the lead",
            fmt( "energy %.3g, silence %.3g", played, silent ) );

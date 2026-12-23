@@ -9,6 +9,22 @@ theme -- a head, an open and a closed ending, a contrast -- that returns through
 scale of its own; Keep Key on the Set page holds them. Pieces and concerts saved before sound different with this
 version: their seeds and knobs are kept, the notes are composed anew.
 
+**Filters that know the form** (23.12.2026). Into every peak the main sequence's filter opens over sixteen to sixty-four
+bars, more than three octaves, its resonance rising with it; it closes in the breakdown. The next row follows a little
+later, and in a bridge the strings pass through the phaser. The player's hands are on the main sequence most of the
+time. Rows, lead and pad choose from more groups of sounds, so two pieces of a style share fewer of them, and no two
+rows of a piece take theirs from one group.
+
+**Voices that had gone under** (23.12.2026). In the darker styles the filters were darkened twice, by the choice of the
+sound and again by the hands: leads, basses and drones spent long stretches under their own fundamental. Now once, and no
+filter comes to rest below the note it plays.
+
+**In tune** (23.12.2026). Cross modulation pushed the second oscillator a semitone or more above its note; it now keeps
+the note and leaves the timbre. Bell Lead, Cosmic Siren and Cosmic Drip, which use it, sit on the chords, and the siren's
+slow sway is a matter of cents. Pads and leads on a high pass, some of them next to silent, are back in the mix. The
+Wasp and the Polivoks filter no longer run away into a scream when they are swept wide open. A patch of your own with
+Cross Mod turned up sounds lower than before: at the pitch played.
+
 **256 concerts to begin with.** The Concerts button in the header opens the browser on the factory's concerts and on
 your own `.ephset` files; the one taken is composed and plays. Each of the five styles in every form a concert takes:
 pieces flowing into each other, along an arc of tension, as an album (the interludes, the darkest piece in the middle),

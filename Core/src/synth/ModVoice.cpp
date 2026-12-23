@@ -353,12 +353,22 @@ void ModVoiceBank::process( const bool *run, int n )
                 const int    j = i * BankLanes + v;
                 const double d1 = m_lanes.m_dt1[j], d2 = m_lanes.m_dt2[j];
                 const float  wave = m_lanes.m_wave[j], pw = m_lanes.m_pw[j];
+                if ( xm > 0.0 && ( wave != c.m_crossWave || pw != c.m_crossPw || xm != c.m_crossDepth ||
+                                   c.m_s.m_vco != c.m_crossModel ) )
+                {
+                    c.m_crossWave = wave;
+                    c.m_crossPw = pw;
+                    c.m_crossDepth = xm;
+                    c.m_crossModel = c.m_s.m_vco;
+                    c.m_crossScale = 1.0 / crossModMean( vp, xm, wave, pw );
+                }
                 for ( int h = 0; h < 2; ++h )
                 {
                     double       wrap = -1.0;
                     const float  y1 = c.m_osc1.step( d1, vp, wave, pw, -1.0, sync ? &wrap : nullptr );
                     const double d2x =
-                        xm > 0.0 ? std::min( 0.45, d2 * std::exp2( xm * static_cast<double>( y1 ) ) ) : d2;
+                        xm > 0.0 ? std::min( 0.45, d2 * c.m_crossScale * std::exp2( xm * static_cast<double>( y1 ) ) )
+                                 : d2;
                     const float y2 = c.m_osc2.step( d2x, vp, wave, pw, sync ? wrap : -1.0, nullptr );
                     const int   w = ( 2 * i + h ) * BankLanes + v;
                     m_lanes.m_wt1[w] = y1;

@@ -188,4 +188,33 @@ struct VcoOsc
     }
 };
 
+/**
+ * @brief The mean of 2^(depth y) over a cycle of a waveform y: by so much cross modulation speeds VCO 2 up.
+ *
+ * VCO 1 on an exponential input swings VCO 2 as far up as down in octaves, which is further up than down in Hz: its mean
+ * frequency rose (23.12.2026: 100 to 165 cents in the presets that use it, every note with it). Divided by this mean VCO 2
+ * stays on its note and only the timbre is left, as on an instrument tuned with the cross mod on. Three-point Gauss on
+ * either side of the pulse's edge.
+ * @param[in] p      the profile of VCO 1's model
+ * @param[in] depth  the swing in octaves at full level
+ * @param[in] wave   VCO 1's blend of ramp and pulse, 0..1
+ * @param[in] pw     its pulse width
+ * @return the mean, 1 or more for a waveform without an offset
+ */
+inline double crossModMean( const VcoProfile &p, double depth, float wave, float pw )
+{
+    static const double At[3] = { 0.1127016653792583, 0.5, 0.8872983346207417 },
+                        By[3] = { 5.0 / 18, 8.0 / 18, 5.0 / 18 };
+    const double        edge = std::clamp( static_cast<double>( pw ), 0.0, 1.0 );
+    double              mean = 0.0;
+    for ( int k = 0; k < 3; ++k )
+    {
+        const double low = edge * At[k], high = edge + ( 1.0 - edge ) * At[k];
+        mean +=
+            By[k] * ( edge * std::exp2( depth * static_cast<double>( VcoOsc::value( p, wave, pw, low ) ) ) +
+                      ( 1.0 - edge ) * std::exp2( depth * static_cast<double>( VcoOsc::value( p, wave, pw, high ) ) ) );
+    }
+    return mean;
+}
+
 }   // namespace eph

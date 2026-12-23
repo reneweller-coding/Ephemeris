@@ -67,4 +67,24 @@ struct HandStyle
 void playHands( Score &score, const std::vector<HandKnob> &knobs, const HandStyle &style,
                 const std::function<float( double )> &energy, double start, double end, Rng &rng );
 
+/** @brief One leg of a run: from where the knob stands to a value, over some beats. */
+struct RunLeg
+{
+    double        m_beats = 0.0;                           ///< its length
+    float         m_to = 0.0f;                             ///< where it goes, an offset of the normalised knob
+    GestureShapeE m_shape = GestureShapeE::MINIMUM_JERK;   ///< its shape
+};
+
+/**
+ * @brief Writes a planned run over one knob (23.12.2026): a long filter opening the form asks for, which the hands' own
+ *        movements would otherwise cut short -- of two gestures on a knob the one begun last counts. What the hands
+ *        did to the knob in that stretch is taken out, the movement running into it ends where the run begins, and the
+ *        next one after it starts from where the run left the knob. No jump anywhere.
+ * @param[in,out] score  the score, its gestures so far
+ * @param[in]     param  the knob
+ * @param[in]     start  the run's first beat
+ * @param[in]     legs   its legs, one after the other
+ */
+void playRun( Score &score, int param, double start, const std::vector<RunLeg> &legs );
+
 }   // namespace eph

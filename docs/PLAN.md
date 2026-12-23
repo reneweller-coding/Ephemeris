@@ -9,6 +9,59 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Filterläufe, die die Form tragen, und mehr Klänge zur Wahl (23.12.2026)
+
+Nutzer, dieselbe Runde: „auch die Sounds wiederholen sich teils, da wäre mehr Varianz drin (auch Soundänderungen während
+der Stücke, z.B. coole Filterläufe)“.
+- **Lange Läufe** (`playRun`, GestureEngine; `writeHands`): In jeden Höhepunkt öffnet sich das Filter der Hauptsequenz über
+  16 bis 64 Takte, gut dreieinhalb Oktaven, die Resonanz steigt im letzten Drittel mit. Es steht acht Takte offen und
+  schließt im Breakdown. Die nächste Reihe folgt acht Takte später. In Bridge und Coda gehen die Streicher durch den
+  Phaser und wieder heraus. Vorher wusste keine Filterbewegung, wo der Höhepunkt liegt.
+- Auf einem Knopf gilt die zuletzt begonnene Geste. `playRun` nimmt deshalb die Griffe der Hände in seiner Strecke heraus
+  und schließt an beiden Enden ohne Sprung an.
+- **Die Hände** drehen am häufigsten an der Hauptsequenz (vorher an der Bassreihe), dort auch an Resonanz und Decay.
+- **Mehr Gruppen** für Hauptsequenz, Gegenreihen, Lead und Pad (7 bis 10 statt 4 bis 7), die Helligkeit über fünf Zeilen
+  statt drei. Der Bass behält seine vier: Nur bei ihnen bewegt keine Modulation die Tonhöhe.
+  Innerhalb eines Stücks spielen keine zwei Reihen aus derselben Gruppe. Zwei
+  Stücke eines Stils hatten vorher in rund der Hälfte der Fälle Lead, Bass oder Pad aus derselben Gruppe.
+- Tests: `testHands` (der Lauf hat seine Strecke für sich, kein Sprung), `testComposer` (das Filter öffnet in jeden
+  Höhepunkt).
+
+*Die Dunkelheit eines Stils, einmal.* Der Komponist wählt für einen dunklen Stil dunkle Presets, und die Hände zogen
+dieselbe Dunkelheit danach noch einmal von jeder Grenzfrequenz ab (seit den Presets vom 25.09.2026). In Doom lag der Lead so
+bei 149 Hz unter Noten von 440 Hz: −47 dB, unhörbar; der Bordun bei 37 Hz. Jetzt zählt sie einmal, und kein Filter ruht unter
+dem Grundton seiner Stimme (Bass 75, Reihen 140, Lead 600, Bordun 90 Hz; darunter nur, wenn das Preset selbst dort liegt).
+`testComposer` prüft das über 30 Stücke.
+
+Der Klangvergleich ist neu aufgenommen. Die Mischung bleibt in allen fünf Fällen innerhalb von 1 LU, die einzelnen Stimmen
+liegen anders, weil andere Klänge spielen und die Filter offener stehen. An 15 Stücken (fünf Stile, drei Seeds) gemessen
+sitzt jede Stimme hörbar im Mix, der Lead 4 bis 9 dB unter der Summe (eine ausklingende Glocke 15).
+
+**Die Stimmung der Presets** (Frage des Nutzers: „kann das auch an Verstimmungen der Presets liegen?“). Jedes achte Preset
+von Reihe, Lead, Bordun, Pad, Bandtasten und Streichern gerendert, eine kurze und eine lange Note, die Energie neben den
+Teiltönen der Note gemessen. Drei Gruppen lagen daneben, der Rest steht auf wenige Cent genau:
+
+| Gruppe | Energie neben dem Ton | nachher |
+|---|---|---|
+| Cosmic Siren (Lead) | 81 % | 3,9 % |
+| Bell Lead (Lead) | 47 % | 0,0 % |
+| Cosmic Drip (Reihe) | 42 % | 0,4 % |
+
+- **Cross Mod** (`crossModMean`, Vco.h): VCO 1 schwingt VCO 2 in Oktaven gleich weit nach oben und unten, in Hertz also
+  weiter nach oben. Seine mittlere Frequenz lag 100 bis 165 Cent zu hoch, mit jeder Note. Sie wird jetzt durch den
+  Mittelwert geteilt: Die Klangfarbe bleibt, der Ton stimmt. Test in `testVcos` (alle Modelle, höchstens 1,3 Cent daneben).
+- **Wasp und Polivoks** liefen davon, sobald Hüllkurve, Tastatur und Filter-FM die Grenzfrequenz über 30 kHz trugen: Spitzen
+  vom Zwanzigfachen, ein Pfeifen bei 6,6 kHz, 36 dB über dem Platz im Mix. Der Limiter hat es bis dahin verdeckt. Ihr
+  Integrator geht jetzt nur bis 28 kHz (`SvfMaxGain`, Filters.h); `testFilterVoices` misst alle zehn Modelle weit offen und
+  vor dem Limiter. Gefunden hat es der Klangvergleich.
+- **Hoch- und Bandpässe des Xpander** (Glass Pad, Bell Lead, Bright Stab, Vocal Pad, PPG Upper …) trugen die
+  Grenzfrequenz eines offenen Tiefpasses: Von einem Klang mit wenigen Obertönen blieb nichts, Glass Pad lag bei bis zu
+  −78 LUFS statt −28. Sie setzen jetzt nahe am Grundton an (leisestes Pad −38), und der Hochpass behält eine flache
+  Hüllkurve. Die langen Filterläufe drehen einen Hochpass andersherum (`filterPassesHighs`): dünn vor dem Höhepunkt, voll auf
+  ihm.
+- **Cosmic Siren** schwankte zusätzlich langsam um 75 bis 190 Cent, jetzt um 10 bis 24. **Cosmic Drip** fällt nur noch im
+  Anschlag, nicht mehr über die halbe Note.
+
 ## Harmonie und Melodie: ein Akkordplan für alle, ein Thema, das wiederkehrt (23.12.2026)
 
 *Anlass.* Der Nutzer: "Es kommt immer wieder zu Reibungen, die Melodien sind nicht wirklich catchy und einprägsam."
