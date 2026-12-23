@@ -159,7 +159,7 @@ def main():
     ap.add_argument("--work", default=os.path.join(ROOT, "work", "soundcheck"))
     ap.add_argument("--update", action="store_true", help="record the present state as the golden one")
     ap.add_argument("--only", action="append", help="this case only (repeatable)")
-    ap.add_argument("--jobs", type=int, default=max(1, min(4, (os.cpu_count() or 2) // 2)))
+    ap.add_argument("--jobs", type=int, default=max(1, min(len(CASES), (os.cpu_count() or 2) // 2)))
     a = ap.parse_args()
     a.exe = os.path.abspath(a.exe)   # the render runs in the repository's root
     try:

@@ -1,9 +1,10 @@
 /**
  * @file Lead.cpp
- * @brief Lead phrases by rule.
+ * @brief The lead: a theme drawn once for the piece, and the phrases that state and answer it.
  * @author Rene Weller
  */
 #include "eph/compose/Lead.h"
+#include "eph/compose/Harmony.h"
 #include "eph/Rack.h"
 #include <algorithm>
 #include <cmath>
@@ -14,123 +15,249 @@ namespace eph
 namespace
 {
 
+constexpr double UnitBeats = 2.0 * BeatsPerBar;   ///< a unit of the theme: two bars
+
+/** @brief One bar's rhythm: (onset, length) in beats. */
+using Cell = std::vector<std::pair<double, double>>;
+
 /**
- * @brief Pitch classes (relative to the root) of the scale, and of the pentatonic within it.
- * @param[in]  scale       the scale
- * @param[out] inScaleSet  twelve flags, true for the scale's pitch classes
- * @param[out] pentatonic  twelve flags, true for the pentatonic's
+ * @brief The rhythms a theme is made of, from calm to busy: figures of one bar that carry a tune.
+ * @return the cells
  */
-void pitchSets( int scale, bool *inScaleSet, bool *pentatonic )
+const std::vector<Cell> &cells()
 {
-    for ( int i = 0; i < 12; ++i ) inScaleSet[i] = pentatonic[i] = false;
+    static const std::vector<Cell> List = {
+        { { 0.0, 3.0 }, { 3.0, 1.0 } },
+        { { 0.0, 2.0 }, { 2.0, 2.0 } },
+        { { 0.0, 2.0 }, { 2.0, 1.0 }, { 3.0, 1.0 } },
+        { { 0.0, 1.0 }, { 1.0, 1.0 }, { 2.0, 2.0 } },
+        { { 0.0, 1.5 }, { 1.5, 0.5 }, { 2.0, 2.0 } },
+        { { 0.0, 1.5 }, { 1.5, 1.5 }, { 3.0, 1.0 } },
+        { { 0.0, 3.0 }, { 3.0, 0.5 }, { 3.5, 0.5 } },
+        { { 0.0, 0.5 }, { 0.5, 0.5 }, { 1.0, 1.0 }, { 2.0, 2.0 } },
+        { { 0.0, 1.5 }, { 1.5, 0.5 }, { 2.0, 1.0 }, { 3.0, 1.0 } },
+        { { 0.5, 0.5 }, { 1.0, 1.0 }, { 2.0, 1.5 }, { 3.5, 0.5 } },
+        { { 0.0, 0.75 }, { 0.75, 0.75 }, { 1.5, 0.5 }, { 2.0, 2.0 } },
+        { { 0.0, 1.0 }, { 1.0, 0.5 }, { 1.5, 1.5 }, { 3.0, 0.5 }, { 3.5, 0.5 } },
+    };
+    return List;
+}
+
+/**
+ * @brief The five notes of the octave a theme walks on: the minor pentatonic, or the major one in a major mode, each
+ *        tone replaced by its neighbour where the scale has not got it.
+ * @param[in]  scale   the scale
+ * @param[out] ladder  the five semitones above the tonic, rising
+ */
+void ladderOf( int scale, int *ladder )
+{
+    bool      in[12] = {};
     const int n = scaleSize( scale );
-    for ( int d = 0; d < n; ++d ) inScaleSet[scaleSemitones( scale, d ) % 12] = true;
-    for ( int pc : { 0, 3, 5, 7, 10 } ) pentatonic[pc] = inScaleSet[pc] || pc == 0;
-    // Where the scale has no minor third or seventh, the pentatonic keeps what it has; where it has the major
-    // sixth (Dorian), the sixth joins it as a colour (the style guide's 3.8).
-    if ( inScaleSet[9] ) pentatonic[9] = true;
+    for ( int d = 0; d < n; ++d ) in[scaleSemitones( scale, d ) % 12] = true;
+    const bool minor = in[3];
+    ladder[0] = 0;
+    ladder[1] = minor ? 3 : ( in[2] ? 2 : 1 );
+    ladder[2] = minor ? ( in[5] ? 5 : 6 ) : 4;
+    ladder[3] = in[7] ? 7 : 6;
+    ladder[4] = minor ? ( in[10] ? 10 : ( in[11] ? 11 : 9 ) ) : ( in[9] ? 9 : 10 );
 }
 
 /**
- * @brief The allowed pitches in the register, under a root.
- * @param[in] low     the register's lowest note
- * @param[in] high    its highest note
- * @param[in] rootPc  the root's pitch class
- * @param[in] set     twelve flags of the allowed pitch classes above the root
- * @return the allowed notes, rising
+ * @brief The semitones above the tonic of a step on the ladder.
+ * @param[in] ladder  the five semitones of the octave
+ * @param[in] step    the step, negative below the tonic
+ * @return its semitones
  */
-std::vector<int> allowed( int low, int high, int rootPc, const bool *set )
+int semitonesOf( const int *ladder, int step )
 {
-    std::vector<int> out;
-    for ( int p = low; p <= high; ++p )
-        if ( set[pitchClass( p - rootPc )] ) out.push_back( p );
-    return out;
+    const int octave = step >= 0 ? step / 5 : -( ( 4 - step ) / 5 );
+    return 12 * octave + ladder[step - 5 * octave];
 }
 
 /**
- * @brief The index of the pitch in @p v nearest @p pitch.
- * @param[in] v      the pitches
- * @param[in] pitch  the pitch
- * @return the index of the nearest
+ * @brief How well a figure sticks: a range of a fifth to an octave, one highest note, mostly steps with a leap or
+ *        two that turn back, rests on chord tones, few repeated notes.
+ * @param[in] notes   the figure
+ * @param[in] ladder  the five semitones of the octave
+ * @return the score, higher is better
  */
-int nearestIndex( const std::vector<int> &v, int pitch )
+float catchiness( const std::vector<ThemeNote> &notes, const int *ladder )
 {
-    int best = 0;
-    for ( int i = 1; i < static_cast<int>( v.size() ); ++i )
-        if ( std::abs( v[static_cast<size_t>( i )] - pitch ) < std::abs( v[static_cast<size_t>( best )] - pitch ) )
-            best = i;
+    std::vector<int> p;
+    for ( const ThemeNote &n : notes ) p.push_back( semitonesOf( ladder, n.m_step ) );
+    const int top = *std::max_element( p.begin(), p.end() ), low = *std::min_element( p.begin(), p.end() );
+    float     s = 0.0f;
+    const int range = top - low;
+    s -= 0.35f * static_cast<float>( std::max( 0, 5 - range ) + std::max( 0, range - 12 ) );
+    s += std::count( p.begin(), p.end(), top ) == 1 ? 1.0f : -0.5f;
+    int leaps = 0, same = 0, turns = 0, dir = 0;
+    for ( size_t i = 1; i < p.size(); ++i )
+    {
+        const int d = p[i] - p[i - 1], a = std::abs( d );
+        same += d == 0 ? 1 : 0;
+        if ( a >= 5 )
+        {
+            ++leaps;
+            if ( i + 1 < p.size() ) s += ( p[i + 1] - p[i] ) * d < 0 ? 0.5f : -0.5f;
+        }
+        if ( d != 0 )
+        {
+            const int now = d > 0 ? 1 : -1;
+            turns += dir != 0 && now != dir ? 1 : 0;
+            dir = now;
+        }
+    }
+    s += leaps == 0 ? -0.7f : ( leaps <= 2 ? 0.8f : 0.8f - static_cast<float>( leaps - 2 ) );
+    s -= 0.6f * static_cast<float>( std::max( 0, same - 1 ) );
+    s -= 0.4f * static_cast<float>( std::max( 0, turns - static_cast<int>( p.size() ) / 2 ) );
+    for ( size_t i = 0; i < p.size(); ++i )
+    {
+        const int pc = pitchClass( p[i] );
+        if ( notes[i].m_length >= 1.5 ) s += pc == 0 || pc == ladder[3] || pc == 3 || pc == 4 ? 0.4f : -0.6f;
+    }
+    std::sort( p.begin(), p.end() );
+    const int distinct = static_cast<int>( std::unique( p.begin(), p.end() ) - p.begin() );
+    s += distinct >= 3 && distinct <= 5 ? 0.6f : -0.4f;
+    return s;
+}
+
+/**
+ * @brief One step of a tune: mostly to the next note of the ladder, now and then a leap or the same note again.
+ * @param[in,out] rng  the random stream
+ * @return the step
+ */
+int drawStep( Rng &rng )
+{
+    const float u = rng.uniform();
+    const int   size = u < 0.10f ? 0 : ( u < 0.66f ? 1 : ( u < 0.86f ? 2 : 3 ) );
+    return rng.uniform() < 0.5f ? -size : size;
+}
+
+/**
+ * @brief Two bars of a tune on two given rhythms: the best of a few dozen drawn (catchiness). Where both bars share
+ *        the rhythm, the second mostly repeats the first a step or two away (a sequence).
+ * @param[in]     a       the first bar's rhythm
+ * @param[in]     b       the second bar's
+ * @param[in]     start   the step it starts around
+ * @param[in]     ladder  the five semitones of the octave
+ * @param[in,out] rng     the random stream
+ * @return the notes
+ */
+std::vector<ThemeNote> drawFigure( const Cell &a, const Cell &b, int start, const int *ladder, Rng &rng )
+{
+    std::vector<ThemeNote> best;
+    float                  bestScore = -1e9f;
+    for ( int trial = 0; trial < 48; ++trial )
+    {
+        std::vector<ThemeNote> v;
+        int                    step = start + ( rng.below( 3 ) - 1 ) * ( rng.uniform() < 0.5f ? 1 : 0 );
+        for ( const auto &c : a )
+        {
+            if ( !v.empty() ) step += drawStep( rng );
+            step = std::clamp( step, -3, 7 );
+            v.push_back( { c.first, c.second, step } );
+        }
+        const bool sequence = a == b && rng.uniform() < 0.75f;
+        const int  shift = ( rng.uniform() < 0.5f ? 1 : 2 ) * ( rng.uniform() < 0.5f ? 1 : -1 );
+        for ( size_t k = 0; k < b.size(); ++k )
+        {
+            step = sequence && k + 1 < b.size() ? v[k].m_step + shift : step + drawStep( rng );
+            step = std::clamp( step, -3, 7 );
+            v.push_back( { BeatsPerBar + b[k].first, b[k].second, step } );
+        }
+        const float score = catchiness( v, ladder ) + ( sequence ? 0.6f : 0.0f );
+        if ( score > bestScore )
+        {
+            bestScore = score;
+            best = v;
+        }
+    }
     return best;
 }
 
 /**
- * @brief A phrase's rhythm over @p span beats: lengths in beats, a negative entry a rest; the last note is held to the
- *        end.
- * @param[in]     span       the phrase's length in beats
- * @param[in]     intensity  how dense, 0..1
- * @param[in,out] rng        the random stream
- * @return the lengths in beats, negative for rests
+ * @brief The answer to a head: its first bar again, then a long note on one of two steps, the nearer one.
+ * @param[in] head     the head
+ * @param[in] one      the first step it may rest on, in any octave
+ * @param[in] other    the second
+ * @param[in] length   the long note's length in beats
+ * @return the notes
  */
-std::vector<double> drawRhythm( double span, float intensity, Rng &rng )
+std::vector<ThemeNote> answerTo( const std::vector<ThemeNote> &head, int one, int other, double length )
 {
-    std::vector<double> rhythm;
-    double              pos = rng.uniform() < 0.3f ? 0.5 : 0.0;   // sometimes in on the "and"
-    if ( pos > 0.0 ) rhythm.push_back( -pos );
-    while ( pos < span - 2.0 )
-    {
-        const float u = rng.uniform();
-        double      len;
-        if ( u < 0.25f - 0.15f * intensity )
-            len = 2.0;
-        else if ( u < 0.5f - 0.1f * intensity )
-            len = 1.5;
-        else if ( u < 0.8f )
-            len = 1.0;
-        else
-            len = 0.5;
-        if ( len == 0.5 )
+    std::vector<ThemeNote> v;
+    for ( const ThemeNote &n : head )
+        if ( n.m_beat < BeatsPerBar ) v.push_back( n );
+    const int from = v.empty() ? 0 : v.back().m_step;
+    int       rest = one;
+    for ( int octave = -5; octave <= 5; octave += 5 )
+        for ( int step : { one + octave, other + octave } )
+            if ( step >= -3 && step <= 7 && std::abs( step - from ) < std::abs( rest - from ) ) rest = step;
+    v.push_back( { BeatsPerBar, length, rest } );
+    return v;
+}
+
+/** @brief What a note of the lead has to fit at its beat. */
+struct Ground
+{
+    int  m_root = 0;          ///< pitch class of the transposer's root
+    int  m_shift = 0;         ///< its semitones from the key
+    int  m_scale = 0;         ///< the scale
+    bool m_in[12] = {};       ///< the scale's pitch classes above the root
+    bool m_chord[12] = {};    ///< the chord's pitch classes above the root
+    bool m_ending[12] = {};   ///< where a phrase may end: the chord's third and fifth
+};
+
+/**
+ * @brief The scale and the chord at a beat.
+ * @param[in] plan  the lead's plan
+ * @param[in] beat  the beat
+ * @return what a note there has to fit
+ */
+Ground groundAt( const LeadPlan &plan, double beat )
+{
+    Ground g;
+    g.m_shift = rootShiftAt( plan.m_shifts, beat );
+    g.m_root = pitchClass( plan.m_keyRoot + g.m_shift );
+    g.m_scale = plan.m_scales.empty() ? plan.m_scale : rootShiftAt( plan.m_scales, beat );
+    const int degree = plan.m_chords.empty() ? 0 : rootShiftAt( plan.m_chords, beat );
+    const int n = scaleSize( g.m_scale );
+    for ( int d = 0; d < n; ++d ) g.m_in[scaleSemitones( g.m_scale, d ) % 12] = true;
+    const ChordKindE kind =
+        plan.m_kinds.empty() ? ChordKindE::TRIAD : static_cast<ChordKindE>( rootShiftAt( plan.m_kinds, beat ) );
+    for ( int t : chordTones( g.m_scale, degree, kind ) ) g.m_chord[pitchClass( t )] = true;
+    for ( int k : { 2, 4 } ) g.m_ending[pitchClass( scaleSemitones( g.m_scale, degree + k ) )] = true;
+    return g;
+}
+
+/**
+ * @brief True where a note stands a semitone (in any octave) from a tone of the chord.
+ * @param[in] g   the scale and the chord
+ * @param[in] pc  the note's pitch class above the root
+ * @return true where it rubs
+ */
+bool rubsChord( const Ground &g, int pc )
+{
+    return !g.m_chord[pc] && ( g.m_chord[( pc + 1 ) % 12] || g.m_chord[( pc + 11 ) % 12] );
+}
+
+/**
+ * @brief The nearest pitch the test accepts, inside the register; the pitch itself if there is none within a fifth.
+ * @param[in] pitch  the note
+ * @param[in] up     true to try upwards first
+ * @param[in] plan   the lead's plan (its register)
+ * @param[in] test   whether a pitch will do
+ * @return the pitch
+ */
+template <typename Test>
+int nearestPitch( int pitch, bool up, const LeadPlan &plan, Test test )
+{
+    for ( int d = 0; d < 8; ++d )
+        for ( int sign : { up ? 1 : -1, up ? -1 : 1 } )
         {
-            rhythm.push_back( 0.5 );
-            rhythm.push_back( 0.5 );
-            pos += 1.0;
-            continue;
+            const int p = pitch + sign * d;
+            if ( p >= plan.m_low && p <= plan.m_high && test( p ) ) return p;
         }
-        rhythm.push_back( len );
-        pos += len;
-    }
-    rhythm.push_back( std::max( 1.0, span - pos ) );
-    return rhythm;
-}
-
-/**
- * @brief A step on the pentatonic: mostly up in the first half of a phrase, mostly down in the second, the odd leap.
- * @param[in]     rising  true in the first half of a phrase
- * @param[in,out] rng     the random stream
- * @return the step in degrees of the pentatonic
- */
-int drawStep( bool rising, Rng &rng )
-{
-    const float u = rng.uniform();
-    int         step = u < 0.15f ? 0 : ( u < 0.75f ? 1 : ( u < 0.92f ? 2 : 3 ) );
-    if ( !rising ) step = -step;
-    if ( rng.uniform() < 0.2f ) step = -step;
-    return step;
-}
-
-/**
- * @brief The nearest chord tone within four semitones, inside the register (@p pitch itself if there is none).
- * @param[in] pitch   the note
- * @param[in] rootPc  the root's pitch class
- * @param[in] chord   twelve flags of the chord's pitch classes above the root
- * @param[in] plan    the lead's plan (its register)
- * @return the chord tone, or the note itself
- */
-int toChordTone( int pitch, int rootPc, const bool *chord, const LeadPlan &plan )
-{
-    for ( int d = 1; d < 5; ++d )
-    {
-        if ( pitch + d <= plan.m_high && chord[pitchClass( pitch + d - rootPc )] ) return pitch + d;
-        if ( pitch - d >= plan.m_low && chord[pitchClass( pitch - d - rootPc )] ) return pitch - d;
-    }
     return pitch;
 }
 
@@ -139,37 +266,40 @@ int toChordTone( int pitch, int rootPc, const bool *chord, const LeadPlan &plan 
  *        from the scale tone below (a whole tone, or a half where the scale has no whole).
  * @param[in,out] score      the score written to
  * @param[in]     plan       the lead's plan
- * @param[in]     sc         twelve flags of the scale's pitch classes above the root
- * @param[in]     rootPc     the root's pitch class
+ * @param[in]     g          the scale and the chord at the note
  * @param[in]     pitch      the note
  * @param[in]     beat       its start in beats
- * @param[in]     len        the length of its slot in beats
- * @param[in]     noteLen    the note's own length in beats
+ * @param[in]     len        its length in beats
  * @param[in]     glideSpot  true where a glide may come
  * @param[in,out] rng        the random stream
  */
-void writeNote( Score &score, const LeadPlan &plan, const bool *sc, int rootPc, int pitch, double beat, double len,
-                double noteLen, bool glideSpot, Rng &rng )
+void writeNote( Score &score, const LeadPlan &plan, const Ground &g, int pitch, double beat, double len, bool glideSpot,
+                Rng &rng )
 {
     // A little behind the beat, as a player over a machine (the style guide's 5.4): 8 to 23 ms at 120 BPM.
     const double lag = 0.015 + 0.03 * static_cast<double>( rng.uniform() );
     beat += lag;
-    noteLen -= lag;
-    const int grace =
-        sc[pitchClass( pitch - 2 - rootPc )] ? pitch - 2 : ( sc[pitchClass( pitch - 1 - rootPc )] ? pitch - 1 : -1 );
+    const double noteLen = len - lag;
+    // The glide's start: a scale tone below that does not rub the chord.
+    int grace = -1;
+    for ( int d : { 1, 2 } )
+    {
+        const int pc = pitchClass( pitch - d - g.m_root );
+        if ( g.m_in[pc] && !rubsChord( g, pc ) ) grace = pitch - d;
+    }
     NoteEvent e;
     e.m_part = PartE::LEAD;
     e.m_pitch = pitch;
     if ( glideSpot && rng.uniform() < 0.3f && grace >= plan.m_low && len >= 1.0 )
     {
-        NoteEvent g;
-        g.m_beat = beat;
-        g.m_length = 0.3;   // overlaps the target, so the voice glides
-        g.m_part = PartE::LEAD;
-        g.m_pitch = grace;
-        g.m_velocity = 0.75f;
-        g.m_slide = true;
-        score.m_notes.push_back( g );
+        NoteEvent s;
+        s.m_beat = beat;
+        s.m_length = 0.3;   // overlaps the target, so the voice glides
+        s.m_part = PartE::LEAD;
+        s.m_pitch = grace;
+        s.m_velocity = 0.75f;
+        s.m_slide = true;
+        score.m_notes.push_back( s );
         e.m_beat = beat + 0.25;
         e.m_length = std::max( 0.2, noteLen - 0.25 - 0.05 );
         e.m_velocity = 0.8f;
@@ -183,109 +313,171 @@ void writeNote( Score &score, const LeadPlan &plan, const bool *sc, int rootPc, 
     score.m_notes.push_back( e );
 }
 
+/**
+ * @brief The beat up to which a note may sound: the next change of the chord or the root it would rub, or its end.
+ * @param[in] plan   the lead's plan
+ * @param[in] beat   the note's start
+ * @param[in] end    its end
+ * @param[in] pitch  the note
+ * @return the end it keeps
+ */
+double holdsUntil( const LeadPlan &plan, double beat, double end, int pitch )
+{
+    double until = end;
+    for ( const auto *list : { &plan.m_shifts, &plan.m_chords, &plan.m_scales } )
+        for ( const auto &e : *list )
+        {
+            if ( e.first <= beat + 0.5 || e.first >= until ) continue;
+            const Ground g = groundAt( plan, e.first );
+            const int    pc = pitchClass( pitch - g.m_root );
+            if ( !g.m_in[pc] || rubsChord( g, pc ) ) until = e.first;
+        }
+    return until;
+}
+
+/**
+ * @brief Writes two bars of the theme, each note fitted to the chord under it: chord tones on the strong beats and
+ *        for the long notes, no semitone against the chord anywhere, the contour kept.
+ * @param[in,out] score   the score written to
+ * @param[in]     plan    the lead's plan
+ * @param[in]     unit    the two bars
+ * @param[in]     beat    their first beat
+ * @param[in]     to      no note starts at or sounds past it
+ * @param[in]     tonic   the pitch of step 0 in the home key
+ * @param[in]     last    true for a phrase's last two bars: they end on the chord's third or fifth
+ * @param[in]     adorn   true to turn the first long note into a note and its neighbour
+ * @param[in,out] rng     the random stream
+ */
+void writeUnit( Score &score, const LeadPlan &plan, const std::vector<ThemeNote> &unit, double beat, double to,
+                int tonic, bool last, bool adorn, Rng &rng )
+{
+    int before = -1, stepBefore = 0;
+    for ( size_t k = 0; k < unit.size(); ++k )
+    {
+        const ThemeNote &n = unit[k];
+        const double     b = beat + n.m_beat;
+        if ( b >= to - 0.05 ) return;
+        const Ground g = groundAt( plan, b );
+        int          ladder[5];
+        ladderOf( g.m_scale, ladder );
+        const int  shift = pitchClass( g.m_shift + 6 ) - 6;
+        const int  want = tonic + shift + semitonesOf( ladder, n.m_step );
+        const bool up = before < 0 || n.m_step >= stepBefore;
+        const bool strong = std::fmod( b, 2.0 ) < 1e-6 || n.m_length >= 1.5;
+        const bool ends = last && k + 1 == unit.size();
+        auto       pcOf = [&]( int p ) { return pitchClass( p - g.m_root ); };
+        // A step of the theme stays a step: the note before is no candidate unless the theme repeats it.
+        auto         moves = [&]( int p ) { return before < 0 || n.m_step == stepBefore || p != before; };
+        int          pitch = nearestPitch( want, up, plan,
+                                           [&]( int p )
+                                           {
+                                      if ( ends ) return g.m_ending[pcOf( p )];
+                                      if ( strong ) return g.m_chord[pcOf( p )] && moves( p );
+                                      return g.m_in[pcOf( p )] && !rubsChord( g, pcOf( p ) ) && moves( p );
+                                           } );
+        const double end = holdsUntil( plan, b, std::min( to, b + n.m_length ), pitch );
+        const double len = end - b;
+        if ( adorn && n.m_length >= 1.5 && len >= 1.5 && !ends )
+        {
+            // The long note, then its upper neighbour on the way to the next.
+            const int turn = nearestPitch( pitch + 2, true, plan, [&]( int p )
+                                           { return p != pitch && g.m_in[pcOf( p )] && !rubsChord( g, pcOf( p ) ); } );
+            writeNote( score, plan, g, pitch, b, len - 0.5, k == 0, rng );
+            writeNote( score, plan, g, turn, b + len - 0.5, 0.5, false, rng );
+            adorn = false;
+        }
+        else
+            writeNote( score, plan, g, pitch, b, len, k == 0 || n.m_length >= 2.0, rng );
+        before = pitch;
+        stepBefore = n.m_step;
+    }
+}
+
 }   // namespace
 
 bool inScale( int pitch, int rootPc, int scale )
 {
-    bool sc[12], pent[12];
-    pitchSets( scale, sc, pent );
-    return sc[pitchClass( pitch - rootPc )];
+    const int n = scaleSize( scale );
+    for ( int d = 0; d < n; ++d )
+        if ( scaleSemitones( scale, d ) % 12 == pitchClass( pitch - rootPc ) ) return true;
+    return false;
+}
+
+int themePitch( const LeadTheme &theme, size_t note, int scale, int tonic )
+{
+    int ladder[5];
+    ladderOf( scale, ladder );
+    return theme.m_head.empty() ? tonic
+                                : tonic + semitonesOf( ladder, theme.m_head[note % theme.m_head.size()].m_step );
+}
+
+LeadTheme drawTheme( int scale, float intensity, Rng &rng )
+{
+    LeadTheme theme;
+    int       ladder[5];
+    ladderOf( scale, ladder );
+    // The rhythm first: a cell from the calm or the busy end by the intensity, and in the second bar the same cell
+    // (the tune is its rhythm), a long note, or another cell.
+    const int  count = static_cast<int>( cells().size() );
+    const auto at = [&]( int k ) -> const Cell &
+    { return cells()[static_cast<size_t>( std::clamp( k, 0, count - 1 ) )]; };
+    const float      centre = 2.0f + 7.0f * intensity;
+    const int        pick = static_cast<int>( std::lround( centre + 4.5f * ( rng.uniform() - rng.uniform() ) ) );
+    const Cell      &a = at( pick );
+    const float      u = rng.uniform();
+    const Cell      &b = u < 0.55f ? a : ( u < 0.8f ? at( rng.below( 2 ) ) : at( pick - 1 - rng.below( 3 ) ) );
+    static const int Starts[] = { 0, 1, 3, 3, 5 };
+    theme.m_head = drawFigure( a, b, Starts[rng.below( 5 )], ladder, rng );
+    theme.m_open = answerTo( theme.m_head, 3, 2, 3.0 );    // the fifth or the fourth: it asks
+    theme.m_close = answerTo( theme.m_head, 1, 3, 4.0 );   // the third or the fifth: it rests
+    // The contrast: another rhythm, starting where the head has its top.
+    int top = -3;
+    for ( const ThemeNote &n : theme.m_head ) top = std::max( top, n.m_step );
+    const Cell &c = at( pick + ( pick > count / 2 ? -3 : 3 ) - rng.below( 2 ) );
+    theme.m_contrast = drawFigure( c, c, std::min( 6, top ), ladder, rng );
+    return theme;
 }
 
 void writeLead( Score &score, const LeadPlan &plan, double from, double to, Rng &rng )
 {
-    bool sc[12], pent[12], chord[12], ending[12];
-    int  setsFor = -1;
-    // The pitch sets of the scale at a beat (a parallel change of mode moves them).
-    auto setsAt = [&]( double beat )
-    {
-        const int scale = plan.m_scales.empty() ? plan.m_scale : rootShiftAt( plan.m_scales, beat );
-        if ( scale == setsFor ) return;
-        setsFor = scale;
-        pitchSets( scale, sc, pent );
-        for ( bool &c : chord ) c = false;
-        chord[0] = chord[7] = true;
-        chord[sc[3] ? 3 : 4] = true;
-        for ( bool &c : ending ) c = false;
-        ending[sc[7] ? 7 : 6] = true;
-        ending[sc[3] ? 3 : 4] = true;
-    };
-    setsAt( from );
-    const int centre = ( plan.m_low + plan.m_high ) / 2;
+    LeadTheme own;
+    if ( plan.m_theme == nullptr ) own = drawTheme( plan.m_scale, plan.m_intensity, rng );
+    const LeadTheme &theme = plan.m_theme != nullptr ? *plan.m_theme : own;
 
-    double              t = std::ceil( from / BeatsPerBar - 1e-9 ) * BeatsPerBar;
-    int                 cur = centre;
-    std::vector<double> lastRhythm;
-    std::vector<int>    lastSteps;
-    int                 lastBars = 0;
-    while ( t < to - BeatsPerBar )
-    {
-        // A repeated phrase keeps the length of the one it repeats, so its rhythm fits.
-        const bool repeat = !lastRhythm.empty() && rng.uniform() < 0.4f;
-        // Phrases of four to eight bars (the style guide's 3.8).
-        const int    bars = repeat ? lastBars : ( rng.uniform() < 0.6f ? 4 : 8 );
-        const double end = std::min( t + bars * BeatsPerBar, to );
-        setsAt( t );
-        const int              rootPc = pitchClass( plan.m_keyRoot + rootShiftAt( plan.m_shifts, t ) );
-        const std::vector<int> pentSet = allowed( plan.m_low, plan.m_high, rootPc, pent );
-        const std::vector<int> fullSet = allowed( plan.m_low, plan.m_high, rootPc, sc );
-        if ( pentSet.size() < 3 ) break;
-        const std::vector<double> rhythm = repeat ? lastRhythm : drawRhythm( end - t, plan.m_intensity, rng );
-
-        // Pitches: an arc over the pentatonic, steps with the odd leap; chord tones on the strong beats.
-        int              idx = nearestIndex( pentSet, repeat ? cur : centre + static_cast<int>( rng.below( 7 ) ) - 3 );
-        std::vector<int> steps;
-        double           pos = 0.0;
-        const int        notes = static_cast<int>( rhythm.size() );
-        for ( int k = 0; k < notes; ++k )
+    // The octave: the lowest in which the whole theme fits the register, and the one above for the last statements.
+    int lowest = 0, highest = 0, ladder[5];
+    ladderOf( plan.m_scale, ladder );
+    for ( const auto *unit : { &theme.m_head, &theme.m_open, &theme.m_close, &theme.m_contrast } )
+        for ( const ThemeNote &n : *unit )
         {
-            const double len = rhythm[static_cast<size_t>( k )];
-            if ( len < 0.0 )
-            {
-                pos += -len;
-                steps.push_back( 0 );
-                continue;
-            }
-            const int step = repeat && k < static_cast<int>( lastSteps.size() )
-                                 ? lastSteps[static_cast<size_t>( k )]
-                                 : drawStep( pos < 0.5 * ( end - t ), rng );
-            steps.push_back( step );
-            idx = std::clamp( idx + step, 0, static_cast<int>( pentSet.size() ) - 1 );
-            int          pitch = pentSet[static_cast<size_t>( idx )];
-            const double beat = t + pos;
-            const bool   strong = std::fmod( beat, 2.0 ) < 1e-6;
-            if ( k == notes - 1 )
-            {
-                // The phrase ends on the fifth or the minor third, not on the root (3.8).
-                if ( !ending[pitchClass( pitch - rootPc )] ) pitch = toChordTone( pitch, rootPc, ending, plan );
-            }
-            else if ( strong && !chord[pitchClass( pitch - rootPc )] )
-                pitch = toChordTone( pitch, rootPc, chord, plan );
-            else if ( !strong && len <= 0.5 && rng.uniform() < 0.25f )
-            {
-                // A passing tone of the full scale, off the beat.
-                pitch = fullSet[static_cast<size_t>( nearestIndex( fullSet, pitch + ( step >= 0 ? 1 : -1 ) ) )];
-            }
-            // Under a root or a mode that changes inside the phrase, the note is snapped into the new one.
-            setsAt( beat );
-            const int rootNow = pitchClass( plan.m_keyRoot + rootShiftAt( plan.m_shifts, beat ) );
-            if ( !sc[pitchClass( pitch - rootNow )] )
-            {
-                const std::vector<int> now = allowed( plan.m_low, plan.m_high, rootNow, sc );
-                if ( !now.empty() ) pitch = now[static_cast<size_t>( nearestIndex( now, pitch ) )];
-            }
-            const double noteLen = std::min( len, to - beat );
-            if ( noteLen <= 0.05 ) break;
-            writeNote( score, plan, sc, rootNow, pitch, beat, len, noteLen, k == 0 || len >= 2.0, rng );
-            cur = pitch;
-            pos += len;
+            lowest = std::min( lowest, semitonesOf( ladder, n.m_step ) );
+            highest = std::max( highest, semitonesOf( ladder, n.m_step ) );
         }
-        lastRhythm = rhythm;
-        lastSteps = steps;
-        lastBars = bars;
-        // A rest of two to four bars, shorter with more intensity (3.8).
-        const int restBars = 2 + static_cast<int>( rng.below( plan.m_intensity > 0.6f ? 2 : 3 ) );
-        t = end + restBars * BeatsPerBar;
+    int tonic = pitchClass( plan.m_keyRoot );
+    while ( tonic + lowest < plan.m_low ) tonic += 12;
+    const bool lift = plan.m_lift && tonic + 12 + highest <= plan.m_high + 4;
+
+    double t = std::ceil( from / BeatsPerBar - 1e-9 ) * BeatsPerBar;
+    for ( int phrase = 0; t < to - 4.0 * BeatsPerBar + 1e-6; ++phrase )
+    {
+        // Phrases of four or eight bars (the style guide's 3.8): the statement (head, open answer, head, closing
+        // answer), a short one, and one that sets out from the contrast and comes home to the head.
+        std::vector<const std::vector<ThemeNote> *> units;
+        const bool                                  room = t + 8.0 * BeatsPerBar <= to + 1e-6;
+        const int                                   kind = phrase % 3;
+        if ( !room || ( kind == 1 && rng.uniform() < 0.5f ) )
+            units = { &theme.m_head, &theme.m_close };
+        else if ( kind == 2 )
+            units = { &theme.m_contrast, &theme.m_open, &theme.m_head, &theme.m_close };
+        else
+            units = { &theme.m_head, &theme.m_open, &theme.m_head, &theme.m_close };
+        const int octave = lift && phrase > 0 ? 12 : 0;
+        for ( size_t k = 0; k < units.size(); ++k )
+            writeUnit( score, plan, *units[k], t + UnitBeats * static_cast<double>( k ), to, tonic + octave,
+                       k + 1 == units.size(), plan.m_intensity > 0.6f && k == 2, rng );
+        // A rest of two or four bars, so the next phrase starts on an even bar again (3.8).
+        const double rest = plan.m_intensity > 0.6f && rng.uniform() < 0.6f ? 2.0 : 4.0;
+        t += UnitBeats * static_cast<double>( units.size() ) + rest * BeatsPerBar;
     }
 }
 

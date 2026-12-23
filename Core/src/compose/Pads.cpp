@@ -49,8 +49,9 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
         // the whole sequence in parallel -- a row in A minor transposed to E plays in E minor -- so the chord is
         // built the way the rows are, not diatonically in the home key.
         const int        base = plan.m_keyRoot + shift;
-        const ChordKindE kind =
-            plan.m_openFifth ? ChordKindE::FIFTH : drawChordKind( scale, degree, plan.m_choir, rng );
+        const ChordKindE kind = plan.m_openFifth       ? ChordKindE::FIFTH
+                                : plan.m_kinds.empty() ? drawChordKind( scale, degree, plan.m_choir, rng )
+                                                       : static_cast<ChordKindE>( rootShiftAt( plan.m_kinds, s0 ) );
         std::vector<int> tones;
         for ( int t : chordTones( scale, degree, kind ) ) tones.push_back( pitchClass( base + t ) );
         // 03.12.2026: the drone holds the centre while the transposer and the chord track move (writeDrone), and a

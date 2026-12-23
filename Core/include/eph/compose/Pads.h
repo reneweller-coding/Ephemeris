@@ -39,6 +39,8 @@ struct PadPlan
     /** The drone's keys over time, as writeDrone holds them (03.12.2026): a chord drops the tones besides its root
      *  that stand a semitone or a tritone from the drone. Empty: no drone to mind. */
     std::vector<std::pair<double, int>> m_drone;
+    /** The chords' kinds over time (planChordKinds): every plane plays the same chord. Empty: a kind drawn per chord. */
+    std::vector<std::pair<double, int>> m_kinds;
 };
 
 /**

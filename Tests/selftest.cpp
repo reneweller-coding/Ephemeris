@@ -64,6 +64,7 @@ using socklen_t = int;
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <map>
 #include <complex>
 #include <cstdio>
 #include <cstring>
@@ -1248,8 +1249,14 @@ void testHarmony()
             if ( m != 0 && m != 7 && m != 5 && m != -3 ) ++badMoves;
         }
         for ( const NoteEvent &n : sc.m_notes )
-            if ( n.m_part == PartE::DRONE && pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) ) != 0 )
-                ++droneOff;
+            if ( n.m_part == PartE::DRONE )
+            {
+                // On the centre, or along with a bass a semitone from it (droneRoots, 23.12.2026).
+                const int off = pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) );
+                const int bass = pitchClass( sc.rootAt( n.m_beat ) - keyAt( n.m_beat ) +
+                                             scaleSemitones( sc.scaleAt( n.m_beat, 0 ), sc.chordAt( n.m_beat ) ) );
+                if ( off != 0 && !( ( off == 1 || off == 11 ) && off == bass ) ) ++droneOff;
+            }
         for ( const auto &e : sc.m_scaleShifts ) shifted += e.second != sc.m_scaleShifts.front().second ? 1 : 0;
         // The last chord of the piece: the open fifth on the centre.
         double last = -1.0;
@@ -1270,7 +1277,8 @@ void testHarmony()
     }
     check( badMoves == 0, "the transposer moves only by a fifth up, a fourth up or a minor third down",
            fmt( "%d other moves", badMoves ) );
-    check( droneOff == 0, "the drone stays on the centre", fmt( "%d drone notes elsewhere", droneOff ) );
+    check( droneOff == 0, "the drone stays on the centre, or goes along with a bass a semitone from it",
+           fmt( "%d drone notes elsewhere", droneOff ) );
     check( ends >= 3 && fifthEnds == ends, "the piece ends on the open fifth", fmt( "%d of %d", fifthEnds, ends ) );
     check( shifted > 0, "a parallel change of mode at some peak", fmt( "%d changes of mode in ten pieces", shifted ) );
 }
@@ -1426,6 +1434,99 @@ void testSequencing()
     }
     check( ratchets > 0 && outside == 0, "ratchets only on the plateau and at the peak",
            fmt( "%d ratchet triggers, %d elsewhere", ratchets, outside ) );
+}
+
+/**
+ * Friction and tune (23.12.2026): no chord with two tones a semitone apart, the planes on one chord plan, the rows
+ * and the lead bent to the chords; a lead that comes back to its theme.
+ */
+void testFrictionAndTheme()
+{
+    section( "friction and theme" );
+    int rubbing = 0;
+    for ( int scale = 0; scale < Scales; ++scale )
+        for ( int d = 0; d < scaleSize( scale ); ++d )
+            for ( int k = 0; k <= static_cast<int>( ChordKindE::SEVENTH ); ++k )
+            {
+                const std::vector<int> v = chordTones( scale, d, static_cast<ChordKindE>( k ) );
+                for ( size_t a = 0; a < v.size(); ++a )
+                    for ( size_t b = 0; b < a; ++b )
+                    {
+                        const int iv = pitchClass( v[a] - v[b] );
+                        rubbing += iv == 1 || iv == 11 ? 1 : 0;
+                    }
+            }
+    check( rubbing == 0, "no chord holds two tones a semitone apart", fmt( "%d pairs", rubbing ) );
+
+    // A new seed's key and mode: every key comes, Aeolian most often, no Locrian.
+    int keys[12] = {}, modes[Scales] = {};
+    Rng draw;
+    draw.seed( 23 );
+    for ( int k = 0; k < 600; ++k )
+    {
+        const auto d = drawKeyAndScale( static_cast<StyleE>( k % 5 ), draw );
+        ++keys[d.first];
+        ++modes[d.second];
+    }
+    check( *std::min_element( keys, keys + 12 ) > 10 && modes[7] == 0 &&
+               modes[0] == *std::max_element( modes, modes + Scales ),
+           "a new seed draws every key, and Aeolian most often", fmt( "%d of 600 Aeolian", modes[0] ) );
+
+    ParamStore p;
+    double     common = 0.0, rubs = 0.0;
+    for ( int seed = 1; seed <= 10; ++seed )
+    {
+        p.set( p.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( seed % 5 ) );
+        const Score sc = composePiece( p, static_cast<uint64_t>( seed ), 8.0 );
+        for ( const NoteEvent &h : sc.m_notes )
+        {
+            const bool held = h.m_part == PartE::TAPE_KEYS || h.m_part == PartE::STRINGS || h.m_part == PartE::PAD;
+            if ( !held || h.m_length < 1.0 ) continue;
+            for ( const NoteEvent &n : sc.m_notes )
+            {
+                if ( &n == &h || n.m_part > PartE::PAD ) continue;
+                const double both =
+                    std::min( h.m_beat + h.m_length, n.m_beat + n.m_length ) - std::max( h.m_beat, n.m_beat );
+                if ( both <= 0.06 ) continue;
+                const int d = std::abs( h.m_pitch - n.m_pitch );
+                common += both;
+                rubs += ( d % 12 == 1 || d % 12 == 11 ) && d <= 26 ? both : 0.0;
+            }
+        }
+    }
+    check( common > 0.0 && rubs < 0.005 * common, "hardly a semitone against a held chord, in ten pieces",
+           fmt( "%.2f %% of the time two notes share", 100.0 * rubs / std::max( common, 1e-9 ) ) );
+
+    // The theme: the rhythm of the head at the start of most of the units of two bars, in every key of the draw.
+    int units = 0, heads = 0;
+    for ( int seed = 1; seed <= 8; ++seed )
+    {
+        Rng rng;
+        rng.seed( static_cast<uint64_t>( seed ) );
+        const LeadTheme theme = drawTheme( 0, 0.5f, rng );
+        LeadPlan        lp;
+        lp.m_theme = &theme;
+        Score s;
+        s.clear( 120.0 );
+        writeLead( s, lp, 0.0, 256.0, rng );
+        std::map<int, std::vector<double>> bars;
+        for ( const NoteEvent &n : s.m_notes )
+            if ( !n.m_slide )
+                bars[static_cast<int>( n.m_beat / BeatsPerBar )].push_back( std::fmod( n.m_beat, BeatsPerBar ) );
+        std::vector<double> want;
+        for ( const ThemeNote &n : theme.m_head )
+            if ( n.m_beat < BeatsPerBar ) want.push_back( n.m_beat );
+        for ( const auto &b : bars )
+        {
+            if ( b.first % 2 != 0 ) continue;
+            ++units;
+            bool same = b.second.size() == want.size();
+            for ( size_t k = 0; same && k < want.size(); ++k ) same = std::abs( b.second[k] - want[k] ) < 0.35;
+            heads += same ? 1 : 0;
+        }
+    }
+    check( units > 60 && heads * 10 >= units * 7, "the lead comes back to its theme",
+           fmt( "%d of %d units of two bars open with it", heads, units ) );
 }
 
 /**
@@ -4104,6 +4205,7 @@ const TestSection Sections[] = {
     { "testStrings", testStrings },
     { "testHarmony", testHarmony },
     { "testSequencing", testSequencing },
+    { "testFrictionAndTheme", testFrictionAndTheme },
     { "testFormAndSpace", testFormAndSpace },
     { "testGuideExtras", testGuideExtras },
     { "testLoudness", testLoudness },

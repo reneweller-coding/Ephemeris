@@ -44,6 +44,7 @@
  * @author Rene Weller
  */
 #pragma once
+#include "eph/Score.h"
 #include "eph/Dsp.h"
 #include "eph/Params.h"
 #include <utility>
@@ -145,5 +146,56 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng );
  * @return its tones in semitones above the centre
  */
 std::vector<int> chordTones( int scale, int degree, ChordKindE kind );
+
+/**
+ * @brief The kinds of a piece's chords over time: one kind for each degree of each scale, so a chord that comes back
+ *        is the same chord, and every plane that plays it (tape keys, strings, pad synth, lead) plays the same tones.
+ * @param[in]     scale   the scale where @p scales is empty
+ * @param[in]     shifts  the transposer's roots over time
+ * @param[in]     chords  the chord track's degrees over time
+ * @param[in]     scales  the scale over time
+ * @param[in,out] rng     the random stream
+ * @return (beat, ChordKindE) at every change
+ */
+std::vector<std::pair<double, int>> planChordKinds( int scale, const std::vector<std::pair<double, int>> &shifts,
+                                                    const std::vector<std::pair<double, int>> &chords,
+                                                    const std::vector<std::pair<double, int>> &scales, Rng &rng );
+
+/**
+ * @brief A key and a scale for a new piece: any of the twelve keys, the low-lying ones a little more often, and a
+ *        mode by the style's taste (the style guide's 3.2: Aeolian first, Dorian next, Phrygian in the dark styles).
+ *        The composer itself plays what the knobs say; this is what a new seed turns them to.
+ * @param[in]     style  the style
+ * @param[in,out] rng    the random stream
+ * @return the key's pitch class and the scale (compose.scale order)
+ */
+std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng );
+
+/**
+ * @brief The drone's roots over time: the phases' keys, and where a chord's root stands a semitone from the key (the
+ *        Phrygian bII) that root, so the drone goes along instead of grinding against the bass.
+ * @param[in] keys    the phases' keys over time, in semitones
+ * @param[in] shifts  the transposer's roots over time (the keys included)
+ * @param[in] chords  the chord track's degrees over time
+ * @param[in] scales  the scale over time
+ * @param[in] scale   the scale where @p scales is empty
+ * @return (beat, semitones) at every change
+ */
+std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
+                                                const std::vector<std::pair<double, int>> &shifts,
+                                                const std::vector<std::pair<double, int>> &chords,
+                                                const std::vector<std::pair<double, int>> &scales, int scale );
+
+/**
+ * @brief Moves the notes of the rows and the lead that stand a semitone (in any of the near octaves) from a held chord
+ *        tone to the nearest scale tone that does not, a chord tone first. The rows run in the home mode while the
+ *        chords move above them; a pattern so keeps its rhythm and shape and bends to the chord, the same way each
+ *        time the chord comes back.
+ * @param[in,out] score    the score
+ * @param[in]     keyRoot  pitch class of the key
+ * @param[in]     scale    the scale where the score has no scale changes
+ * @return the notes moved
+ */
+int easeFrictions( Score &score, int keyRoot, int scale );
 
 }   // namespace eph

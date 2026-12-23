@@ -2,6 +2,13 @@
 
 ## 1.4.0 (16.10.2026, not released)
 
+**Harmony that agrees, melodies that come back** (23.12.2026). All pads play one plan of chords, the rows and the lead
+bend to what is held under them, and the drone goes along where it would grind. Over sixty pieces the time two notes
+spend a semitone apart fell from 6 to 14 percent (the median of each style) to under half a percent. The lead now has a
+theme -- a head, an open and a closed ending, a contrast -- that returns through the piece. A new seed draws a key and a
+scale of its own; Keep Key on the Set page holds them. Pieces and concerts saved before sound different with this
+version: their seeds and knobs are kept, the notes are composed anew.
+
 **256 concerts to begin with.** The Concerts button in the header opens the browser on the factory's concerts and on
 your own `.ephset` files; the one taken is composed and plays. Each of the five styles in every form a concert takes:
 pieces flowing into each other, along an arc of tension, as an album (the interludes, the darkest piece in the middle),

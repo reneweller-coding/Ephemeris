@@ -4,6 +4,7 @@
  * @author Rene Weller
  */
 #include "PluginProcessor.h"
+#include "eph/compose/Harmony.h"
 #include "eph/Leveler.h"
 #include <cstring>
 #include <map>
@@ -210,6 +211,18 @@ void EphemerisProcessor::newSeed()
         std::lock_guard<std::mutex> g( m_lock );
         m_seed = juce::Random::getSystemRandom().nextInt64() & 0xFFFFFF;
         m_curation = Curation{};
+    }
+    // 23.12.2026: another key and mode with it, on the knobs where they show -- every seed was in A Aeolian until
+    // somebody turned them. Keep Key leaves both alone.
+    const ParamStore &s = store();
+    if ( !s.getBool( s.id( ModuleE::COMPOSE, 0, compose::KEEP_KEY ) ) )
+    {
+        Rng rng;
+        rng.seed( mixSeed( m_seed, 0x6b6579u ) );
+        const auto drawn =
+            drawKeyAndScale( static_cast<StyleE>( s.getInt( s.id( ModuleE::COMPOSE, 0, compose::STYLE ) ) ), rng );
+        setFromUi( s.id( ModuleE::COMPOSE, 0, compose::KEY ), static_cast<float>( drawn.first ) );
+        setFromUi( s.id( ModuleE::COMPOSE, 0, compose::SCALE ), static_cast<float>( drawn.second ) );
     }
     endStep();
     compose();

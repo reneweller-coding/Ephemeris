@@ -193,6 +193,8 @@ struct Piece
     double              m_stringsFrom = -1.0;          ///< first beat of the string machine, -1 if the piece has none
     double              m_polyFrom = -1.0;             ///< first beat of the pad synth, -1 if the piece has none
     std::vector<std::pair<double, int>>    m_chords;   ///< the chord track: degrees of the mode over time (Harmony.h)
+    std::vector<std::pair<double, int>>    m_kinds;    ///< the chords' kinds over time (planChordKinds)
+    LeadTheme                              m_theme;    ///< the piece's tune (Lead.h)
     std::vector<std::pair<double, int>>    m_keys = { { 0.0, 0 } };   ///< the phases' keys over time, for the drone
     std::vector<std::pair<double, double>> m_doubled;   ///< spans where row 2 plays sixteenths (the pulse doubled)
     std::vector<std::pair<double, double>>
@@ -606,6 +608,8 @@ void writeLayers( Piece &c )
     c.m_bleepsOn = layers.uniform() < prof.m_bleepChance;
     const bool drumsOn = layers.uniform() < prof.m_drumsChance;   // drawn last, so the draws above stay as they were
     const Section *coda = form.find( SectionTypeE::CODA, c.m_phases - 1 );
+    if ( c.m_style != StyleE::DOOM )
+        c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_scale );
     writeDrone( s, c.m_key, 0.0, coda != nullptr ? coda->m_beat + coda->m_length * 0.8 : form.m_lengthBeats,
                 &c.m_keys );
 
@@ -617,6 +621,12 @@ void writeLayers( Piece &c )
     pp.m_chords = c.m_chords;
     pp.m_scales = s.m_scaleShifts;
     pp.m_drone = c.m_keys;   // the chords mind the drone (Pads.h)
+    {
+        Rng kinds;
+        kinds.seed( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
+        c.m_kinds = planChordKinds( c.m_scale, pp.m_shifts, pp.m_chords, pp.m_scales, kinds );
+        pp.m_kinds = c.m_kinds;
+    }
     PadPlan sp = pp;
     sp.m_part = PartE::STRINGS;
     sp.m_low = 62;
@@ -629,6 +639,10 @@ void writeLayers( Piece &c )
     lp.m_scale = c.m_scale;
     lp.m_shifts = s.m_rootShifts;
     lp.m_scales = s.m_scaleShifts;
+    lp.m_chords = c.m_chords;
+    lp.m_kinds = c.m_kinds;
+    c.m_theme = drawTheme( c.m_scale, prof.m_leadIntensity, leadRng );
+    lp.m_theme = &c.m_theme;
     for ( int ph = 0; ph < c.m_phases; ++ph )
     {
         const Section *peak = form.find( SectionTypeE::PEAK, ph );
@@ -651,12 +665,14 @@ void writeLayers( Piece &c )
         if ( lead != nullptr )
         {
             lp.m_intensity = prof.m_leadIntensity;
+            lp.m_lift = false;
             writeLead( s, lp, lead->m_beat, lead->m_beat + lead->m_length, leadRng );
             if ( c.m_firstLead < 0.0 ) c.m_firstLead = lead->m_beat;
         }
         if ( lead != nullptr && peak != nullptr )
         {
             lp.m_intensity = std::min( 1.0f, prof.m_leadIntensity + 0.25f );
+            lp.m_lift = true;
             writeLead( s, lp, peak->m_beat, peak->m_beat + peak->m_length, leadRng );
         }
         const Section *bridge = form.find( SectionTypeE::BRIDGE, ph + 1 );
@@ -1452,8 +1468,8 @@ void writeSettings( Piece &c )
 
 /**
  * @brief The events of the addon's 7: in the stages without a sequence -- the atmosphere, the bridges, the coda --
- *        now and then a near event, a lead fragment of one to three notes (root, fifth, third, octave of the scale
- *        at its beat), 20 to 90 s apart. It sets the ear's sense of depth anew; once the sequence runs, it is the
+ *        now and then a near event, a lead fragment of one to three notes (the first of the piece's theme, so the tune
+ *        is hinted at before it comes and remembered after), 20 to 90 s apart. It sets the ear's sense of depth anew; once the sequence runs, it is the
  *        reference. Their own stream, on the lead's unit.
  * @param[in,out] c  the piece
  */
@@ -1477,8 +1493,7 @@ void writeEvents( Piece &c )
             double    b = std::floor( t );
             for ( int k = 0; k < notes && b < to; ++k )
             {
-                static const int Degrees[4] = { 0, 4, 2, 7 };
-                int              pitch = 60 + root + scaleSemitones( scale, Degrees[ev.below( 4 )] );
+                int pitch = themePitch( c.m_theme, static_cast<size_t>( k ), scale, 60 + root );
                 while ( pitch < 64 ) pitch += 12;
                 while ( pitch > 84 ) pitch -= 12;
                 const double len = 1.5 + 1.5 * ev.uniform();
@@ -1605,9 +1620,10 @@ Score composePiece( const ParamStore &params, uint64_t seed, double minutes, int
     writeLayers( c );       // step 3
     writeAtmosphere( c );   // step 4
     writeEvents( c );       // (the addon's events in the stages without a sequence)
-    writeSettings( c );     // step 5
-    writeHands( c );        // step 6
-    settleMix( c );         // the mix's settings onto the faders
+    easeFrictions( s, key, c.m_scale );
+    writeSettings( c );   // step 5
+    writeHands( c );      // step 6
+    settleMix( c );       // the mix's settings onto the faders
     // Where the piece's loudness is measured (Leveler.h): its peak, else its section of the most energy.
     {
         double peak = -1.0;
@@ -1700,7 +1716,9 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     writeChords( s, fifth, coda.m_beat, coda.m_beat + coda.m_length * 0.85, pads );
     c.m_grainsOn = true;
     writeAtmosphere( c );
+    c.m_theme = drawTheme( scale, 0.3f, pads );
     writeEvents( c );
+    easeFrictions( s, key, scale );
     writeSettings( c );
     writeHands( c );
     settleMix( c );
@@ -2069,7 +2087,7 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
     const int    styleId = p.id( ModuleE::COMPOSE, 0, compose::STYLE );
     const StyleE from = static_cast<StyleE>( p.getInt( styleId ) );
     const int    morph = p.getInt( p.id( ModuleE::COMPOSE, 0, compose::MORPH_TO ) ) - 1;
-    const bool  morphing = morph >= 0 && morph < static_cast<int>( StyleE::COUNT ) && morph != static_cast<int>( from );
+    const bool morphing = morph >= 0 && morph < static_cast<int>( StyleE::COUNT ) && morph != static_cast<int>( from );
     // Journey (22.10.2026, a mix of the styles rather than one of them): the concert walks the night set's ladder from
     // the calmest to the most driving along its own arc -- Drift at its ends, Melodic where it is densest (60 %),
     // morphed between neighbours.

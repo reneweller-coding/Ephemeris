@@ -9,6 +9,27 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Harmonie und Melodie: ein Akkordplan für alle, ein Thema, das wiederkehrt (23.12.2026)
+
+*Anlass.* Der Nutzer: "Es kommt immer wieder zu Reibungen, die Melodien sind nicht wirklich catchy und einprägsam."
+Gemessen an 60 Stücken (12 je Stil) als Anteil der Zeit, in der zwei Noten im Halbtonabstand (oder großer Septime, kleiner
+None) länger als 0,06 Schläge zusammen klingen: im Median je Stil 6,2 bis 14,3 %, höchstens 48,9 %.
+
+*Ursachen und Abhilfe.*
+- Jede Fläche zog ihre Akkordart selbst, so dass zwei Flächen Verschiedenes über demselben Grundton hielten. Jetzt gibt es einen
+  Akkordplan für alle (`planChordKinds`), und kein Akkord enthält zwei Töne im Halbtonabstand (`chordTones`).
+- Reihen und Lead kannten die Akkorde nicht. `easeFrictions` biegt, was gegen einen gehaltenen Ton reibt, auf den nächsten
+  freien Ton der Skala.
+- Der Bordun geht bei einer II auf der kleinen Sekunde oder einem Leittonakkord mit (`droneRoots`), außer in Doom.
+- Der Lead war ein Irrweg über die Skala. Jetzt trägt ihn ein Thema (`LeadTheme`: Kopf, offener und geschlossener Schluss,
+  Kontrast), das beste von 48 Entwürfen nach `catchiness`, in Perioden mit Pausen, an die Akkorde angepasst.
+- Ein neuer Seed würfelt Tonart und Skala mit (`drawKeyAndScale`). Vorher standen 51 von 60 Stücken in A. `compose.keep_key`
+  hält beide.
+
+*Nachher.* Median 0,0 bis 0,4 %, höchstens 3,8 %. Verschiedene Takte im Lead: vorher rund 90 %, jetzt 40 bis 59 %.
+Prüfung im Selbsttest: `testFrictionAndTheme`. `Tools/quiet_run.py` startet Tests und Renderings auf einem unsichtbaren
+Desktop, mit niedriger Priorität auf vier Kernen.
+
 ## Ephemeris Sets, die Render-App der Familie (16.10.2026, 1.4.0)
 
 Nutzer (in Empyrean, nach Empyrean Journeys): „Können wir solche ein Zusatz-Progrämmchen auch für die anderen

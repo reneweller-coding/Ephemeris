@@ -132,6 +132,8 @@ enum : int
     NIGHT_SET,
     // 25.09.2026: the composer chooses a factory preset for every synth in every piece (off: your knobs).
     PICK_SOUNDS,
+    // 23.12.2026: a new seed keeps the key and the scale (off: it draws them as well, drawKeyAndScale).
+    KEEP_KEY,
     COUNT
 };
 }

@@ -93,6 +93,7 @@ const ParamDesc ComposeParams[compose::COUNT] = {
     { "album", "Album Form", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
     { "night_set", "Night Set", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
     { "pick_sounds", "Composer's Sounds", "", 0.0f, 1.0f, 1.0f, CurveE::TOGGLE },   // a preset per synth and piece
+    { "keep_key", "Keep Key", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },               // a new seed draws no new key
 };
 
 /** @brief A row of the rack: its pattern, its voice's place and sends. */
@@ -665,7 +666,7 @@ const ParamDesc MasterParams[master::COUNT] = {
     { "sub_ceiling", "Sub Ceiling", "dBFS", -18.0f, 0.0f, -6.0f,
       CurveE::LINEAR },   // a limiter on the band under 80 Hz
     { "tame", "Resonance Tamer", "", 0.0f, 1.0f, 0.6f,
-      CurveE::LINEAR },   // the rows' bus: what sticks out 6 dB over the rest
+      CurveE::LINEAR },                                           // the rows' bus: what sticks out 6 dB over the rest
     { "image", "Image", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 20.10.2026: the width per band toward the refs
     { "balance", "Balance", "", 0.0f, 1.0f, 1.0f, CurveE::LINEAR },   // 21.10.2026: the tonal balance toward them
 };

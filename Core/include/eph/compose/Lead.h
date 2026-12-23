@@ -3,19 +3,18 @@
  * @brief Lead solos over the rows (PLAN 6.7).
  *
  * A lead in this music sings above the sequences: long notes with vibrato, a glide into a note from a
- * whole tone below, short runs between them, phrases of two or four bars with rests between, a motif
- * that comes back. Until the constraint Markov chains of Phosphene's `Melody` are ported (Phase 4),
- * the phrases are drawn by rules:
- * - **Pitch set**: the minor pentatonic of the current root, plus the scale's other tones as passing
- *   notes off the beat. The root follows the transposer (Rack::shifts), so the lead is always in the
- *   root the rows are in.
- * - **Contour**: an arc -- up in the first half of a phrase, down in the second -- in steps of the
- *   pitch set with the odd leap; the register is kept between `low` and `high`.
- * - **Strong beats** prefer chord tones (root, third, fifth); a phrase ends on one, held long.
- * - **Rhythm** from cells of half notes, dotted quarters, quarters and eighth runs, denser with more
- *   intensity.
- * - **Repetition**: with some chance a phrase repeats the rhythm and intervals of the one before, moved
- *   to the new root -- the motif a listener recognises.
+ * whole tone below, phrases of four or eight bars with rests between -- and a tune that comes back. Since
+ * 23.12.2026 the phrases are no longer random walks (every one of them was new, so none was remembered) but
+ * statements of one **theme**, drawn once for the piece (drawTheme):
+ * - **Head**: two bars, the hook. Its rhythm is one cell, mostly used in both bars; its notes are the best of a few
+ *   dozen drawn (a range of a fifth to an octave, one highest note, steps with a leap or two that turn back).
+ * - **Answers**: the head's first bar again, then a long note -- on the fifth or the fourth (open) or on the third or
+ *   the fifth (closing).
+ * - **Contrast**: two bars on another rhythm, starting where the head has its top.
+ * - **Phrases**: head, open answer, head, closing answer; a short one of head and closing answer; one that sets out
+ *   from the contrast and comes home. At the peak the later phrases lie an octave higher.
+ * - **Chords**: every note is fitted to the chord under it -- chord tones on the strong beats and for the long notes,
+ *   no semitone against a chord tone anywhere; a note ends where a new chord would rub it.
  * Monophonic by construction: a note ends before the next begins, except the glide from below, which
  * overlaps so the voice slides instead of retriggering.
  * @author Rene Weller
@@ -29,6 +28,23 @@
 namespace eph
 {
 
+/** @brief One note of a theme. */
+struct ThemeNote
+{
+    double m_beat;     ///< its onset in beats from the unit's start
+    double m_length;   ///< its length in beats
+    int    m_step;     ///< its step on the pentatonic above the tonic, negative below
+};
+
+/** @brief A piece's tune, in units of two bars. */
+struct LeadTheme
+{
+    std::vector<ThemeNote> m_head;       ///< the hook
+    std::vector<ThemeNote> m_open;       ///< its answer, left open
+    std::vector<ThemeNote> m_close;      ///< its answer, closing
+    std::vector<ThemeNote> m_contrast;   ///< another figure to come home from
+};
+
 /** @brief Where and how a lead plays. */
 struct LeadPlan
 {
@@ -39,7 +55,30 @@ struct LeadPlan
     float                               m_intensity = 0.5f;   ///< 0..1: density of the phrases, fewer rests
     std::vector<std::pair<double, int>> m_shifts;             ///< the transposer's roots over time (Rack::shifts)
     std::vector<std::pair<double, int>> m_scales;   ///< the scale over time (Score::scaleShifts; empty: @p scale)
+    std::vector<std::pair<double, int>> m_chords;   ///< the chord track's degrees over time (empty: the tonic)
+    std::vector<std::pair<double, int>> m_kinds;    ///< the chords' kinds over time (planChordKinds; empty: triads)
+    const LeadTheme                    *m_theme = nullptr;   ///< the piece's theme (null: one drawn for this call)
+    bool                                m_lift = false;      ///< the later phrases an octave higher, where they fit
 };
+
+/**
+ * @brief Draws a theme.
+ * @param[in]     scale      the scale
+ * @param[in]     intensity  how busy its rhythm is, 0..1
+ * @param[in,out] rng        the random stream
+ * @return the theme
+ */
+LeadTheme drawTheme( int scale, float intensity, Rng &rng );
+
+/**
+ * @brief The pitch of a note of the theme's head over a tonic, for fragments of it elsewhere in the piece.
+ * @param[in] theme  the theme
+ * @param[in] note   the note's index, wrapped
+ * @param[in] scale  the scale
+ * @param[in] tonic  the pitch of the tonic
+ * @return the pitch
+ */
+int themePitch( const LeadTheme &theme, size_t note, int scale, int tonic );
 
 /**
  * @brief Writes lead phrases between two beats.

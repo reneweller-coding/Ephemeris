@@ -7,6 +7,7 @@
 #include "eph/Rack.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace eph
 {
@@ -217,6 +218,51 @@ const std::vector<int> &pickDegrees( const std::vector<Weighted> &list, int scal
     return list.front().m_degrees;
 }
 
+/**
+ * @brief The tones of a chord as its name has them, rubbing or not (chordTones drops the ones that rub).
+ * @param[in] scale   the mode
+ * @param[in] degree  the chord's degree
+ * @param[in] kind    the chord's kind
+ * @return its tones in semitones above the centre
+ */
+std::vector<int> rawChordTones( int scale, int degree, ChordKindE kind )
+{
+    auto             st = [&]( int k ) { return scaleSemitones( scale, degree + k ); };
+    const int        root = st( 0 );
+    std::vector<int> triad = { root, st( 2 ), st( 4 ) };
+    if ( scale == 4 ) return triad;   // on the pentatonic every "triad" is already open
+    const bool fifthOk = st( 4 ) - root == 7;
+    switch ( kind )
+    {
+    case ChordKindE::FIFTH:
+        if ( fifthOk ) return { root, st( 4 ), root + 12 };
+        break;
+    case ChordKindE::SUS2:
+        if ( fifthOk && st( 1 ) - root == 2 ) return { root, st( 1 ), st( 4 ) };
+        break;
+    case ChordKindE::SUS4:
+        if ( fifthOk && st( 3 ) - root == 5 ) return { root, st( 3 ), st( 4 ) };
+        break;
+    case ChordKindE::ADD9:
+        // 03.12.2026: only a major ninth. On a degree with a minor second above its root (v in Aeolian, i in Phrygian)
+        // the ninth was a minor ninth against the root, held the whole chord; there the triad stays plain.
+        if ( st( 8 ) - root == 14 ) triad.push_back( st( 8 ) );
+        return triad;
+    case ChordKindE::QUARTAL:
+        // Fourths stacked from the root (D G C F): only where all three are perfect.
+        if ( st( 3 ) - root == 5 && st( 6 ) - st( 3 ) == 5 && st( 9 ) - st( 6 ) == 5 )
+            return { root, st( 3 ), st( 6 ), st( 9 ) };
+        break;
+    case ChordKindE::STACK:
+        // The triad and the triad a fifth up (Dm + Am = Dm9) -- with a major ninth only (03.12.2026, as ADD9).
+        if ( fifthOk && st( 8 ) - root == 14 ) return { root, st( 2 ), st( 4 ), st( 6 ), st( 8 ) };
+        break;
+    case ChordKindE::SEVENTH: triad.push_back( st( 6 ) ); return triad;
+    default: break;
+    }
+    return triad;
+}
+
 }   // namespace
 
 const std::vector<int> &progressionRoots( StyleE style )
@@ -360,7 +406,7 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng )
                                            KT::ADD9,  KT::QUARTAL, KT::STACK, KT::SEVENTH };
     // The choirs (3.4: "simple minor triads are the standard") and the pads' whole vocabulary.
     static const std::vector<float> Choir = { 0.15f, 0.70f, 0.05f, 0.05f, 0.05f, 0.0f, 0.0f, 0.0f };
-    static const std::vector<float> Pads = { 0.20f, 0.30f, 0.08f, 0.07f, 0.15f, 0.10f, 0.05f, 0.05f };
+    static const std::vector<float> Pads = { 0.12f, 0.38f, 0.13f, 0.06f, 0.15f, 0.06f, 0.05f, 0.05f };
     std::vector<float>              w = choir ? Choir : Pads;
     // The seventh as the guide has it: a major seventh held over VI; elsewhere a little less often.
     const int n = scaleSize( scale );
@@ -370,40 +416,145 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng )
 
 std::vector<int> chordTones( int scale, int degree, ChordKindE kind )
 {
-    auto             st = [&]( int k ) { return scaleSemitones( scale, degree + k ); };
-    const int        root = st( 0 );
-    std::vector<int> triad = { root, st( 2 ), st( 4 ) };
-    if ( scale == 4 ) return triad;   // on the pentatonic every "triad" is already open
-    const bool fifthOk = st( 4 ) - root == 7;
-    switch ( kind )
+    // 23.12.2026: no two tones of a chord a semitone apart in any octave. A minor chord's ninth against its third and
+    // a major seventh against the root were held for whole chords and were the greater part of the friction measured
+    // over 60 pieces. The colour that is left -- minor sevenths, suspensions, the ninth over a major third -- is clean.
+    std::vector<int> tones = rawChordTones( scale, degree, kind );
+    for ( size_t a = 1; a < tones.size(); )
     {
-    case ChordKindE::FIFTH:
-        if ( fifthOk ) return { root, st( 4 ), root + 12 };
-        break;
-    case ChordKindE::SUS2:
-        if ( fifthOk && st( 1 ) - root == 2 ) return { root, st( 1 ), st( 4 ) };
-        break;
-    case ChordKindE::SUS4:
-        if ( fifthOk && st( 3 ) - root == 5 ) return { root, st( 3 ), st( 4 ) };
-        break;
-    case ChordKindE::ADD9:
-        // 03.12.2026: only a major ninth. On a degree with a minor second above its root (v in Aeolian, i in Phrygian)
-        // the ninth was a minor ninth against the root, held the whole chord; there the triad stays plain.
-        if ( st( 8 ) - root == 14 ) triad.push_back( st( 8 ) );
-        return triad;
-    case ChordKindE::QUARTAL:
-        // Fourths stacked from the root (D G C F): only where all three are perfect.
-        if ( st( 3 ) - root == 5 && st( 6 ) - st( 3 ) == 5 && st( 9 ) - st( 6 ) == 5 )
-            return { root, st( 3 ), st( 6 ), st( 9 ) };
-        break;
-    case ChordKindE::STACK:
-        // The triad and the triad a fifth up (Dm + Am = Dm9) -- with a major ninth only (03.12.2026, as ADD9).
-        if ( fifthOk && st( 8 ) - root == 14 ) return { root, st( 2 ), st( 4 ), st( 6 ), st( 8 ) };
-        break;
-    case ChordKindE::SEVENTH: triad.push_back( st( 6 ) ); return triad;
-    default: break;
+        bool rubs = false;
+        for ( size_t b = 0; b < a; ++b )
+        {
+            const int iv = pitchClass( tones[a] - tones[b] );
+            rubs = rubs || iv == 1 || iv == 11;
+        }
+        if ( rubs )
+            tones.erase( tones.begin() + static_cast<std::ptrdiff_t>( a ) );
+        else
+            ++a;
     }
-    return triad;
+    return tones;
+}
+
+std::vector<std::pair<double, int>> planChordKinds( int scale, const std::vector<std::pair<double, int>> &shifts,
+                                                    const std::vector<std::pair<double, int>> &chords,
+                                                    const std::vector<std::pair<double, int>> &scales, Rng &rng )
+{
+    std::vector<double> at = { 0.0 };
+    for ( const auto *list : { &shifts, &chords, &scales } )
+        for ( const auto &e : *list ) at.push_back( std::max( 0.0, e.first ) );
+    std::sort( at.begin(), at.end() );
+    at.erase( std::unique( at.begin(), at.end() ), at.end() );
+    std::map<std::pair<int, int>, int>  drawn;
+    std::vector<std::pair<double, int>> out;
+    for ( double b : at )
+    {
+        const int  mode = scales.empty() ? scale : rootShiftAt( scales, b );
+        const int  degree = chords.empty() ? 0 : rootShiftAt( chords, b );
+        const auto key = std::make_pair( mode, degree );
+        if ( drawn.find( key ) == drawn.end() )
+            drawn[key] = static_cast<int>( drawChordKind( mode, degree, false, rng ) );
+        out.push_back( { b, drawn[key] } );
+    }
+    return out;
+}
+
+std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng )
+{
+    static const std::vector<int>   Keys = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+    static const std::vector<float> KeyWeights = { 1.0f, 0.8f, 1.4f, 0.8f, 1.5f, 1.2f,
+                                                   0.8f, 1.2f, 0.8f, 1.5f, 1.0f, 0.8f };
+    // Aeolian, Dorian, Phrygian, harmonic minor, pentatonic, Mixolydian, Lydian (compose.scale order; no Locrian).
+    static const std::vector<int>   Modes = { 0, 1, 2, 3, 4, 5, 6 };
+    static const std::vector<float> Weights[] = {
+        { 0.45f, 0.25f, 0.12f, 0.04f, 0.06f, 0.04f, 0.04f },   // Cosmic
+        { 0.40f, 0.08f, 0.38f, 0.12f, 0.02f, 0.00f, 0.00f },   // Doom
+        { 0.45f, 0.30f, 0.05f, 0.06f, 0.05f, 0.06f, 0.03f },   // Melodic
+        { 0.45f, 0.30f, 0.12f, 0.05f, 0.05f, 0.03f, 0.00f },   // Modern
+        { 0.40f, 0.28f, 0.08f, 0.02f, 0.10f, 0.06f, 0.06f },   // Drift
+    };
+    const int key = pick( Keys, KeyWeights, rng );
+    return { key, pick( Modes, Weights[std::clamp( static_cast<int>( style ), 0, 4 )], rng ) };
+}
+
+std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
+                                                const std::vector<std::pair<double, int>> &shifts,
+                                                const std::vector<std::pair<double, int>> &chords,
+                                                const std::vector<std::pair<double, int>> &scales, int scale )
+{
+    std::vector<double> at;
+    for ( const auto *list : { &keys, &shifts, &chords, &scales } )
+        for ( const auto &e : *list ) at.push_back( std::max( 0.0, e.first ) );
+    std::sort( at.begin(), at.end() );
+    std::vector<std::pair<double, int>> out;
+    for ( double b : at )
+    {
+        const int mode = scales.empty() ? scale : rootShiftAt( scales, b );
+        const int degree = chords.empty() ? 0 : rootShiftAt( chords, b );
+        const int key = rootShiftAt( keys, b );
+        const int above = pitchClass( rootShiftAt( shifts, b ) + scaleSemitones( mode, degree ) - key );
+        const int root = key + ( above == 1 ? 1 : ( above == 11 ? -1 : 0 ) );
+        if ( out.empty() || out.back().second != root ) out.push_back( { b, root } );
+    }
+    return out;
+}
+
+int easeFrictions( Score &score, int keyRoot, int scale )
+{
+    std::vector<const NoteEvent *> held;
+    for ( const NoteEvent &n : score.m_notes )
+        if ( ( n.m_part == PartE::TAPE_KEYS || n.m_part == PartE::STRINGS || n.m_part == PartE::PAD ) &&
+             n.m_length >= 1.0 )
+            held.push_back( &n );
+    std::sort( held.begin(), held.end(),
+               []( const NoteEvent *a, const NoteEvent *b ) { return a->m_beat < b->m_beat; } );
+    double longest = 0.0;
+    for ( const NoteEvent *h : held ) longest = std::max( longest, h->m_length );
+    int moved = 0;
+    for ( NoteEvent &n : score.m_notes )
+    {
+        if ( n.m_part > PartE::LEAD ) continue;
+        const double end = n.m_beat + n.m_length;
+        // The chord tones that sound with the note for more than a moment.
+        std::vector<int> under;
+        auto             it = std::lower_bound( held.begin(), held.end(), n.m_beat - longest,
+                                                []( const NoteEvent *h, double b ) { return h->m_beat < b; } );
+        for ( ; it != held.end() && ( *it )->m_beat < end; ++it )
+            if ( std::min( end, ( *it )->m_beat + ( *it )->m_length ) - std::max( n.m_beat, ( *it )->m_beat ) > 0.06 )
+                under.push_back( ( *it )->m_pitch );
+        if ( under.empty() ) continue;
+        auto rubs = [&]( int p )
+        {
+            for ( int h : under )
+            {
+                const int d = std::abs( p - h ), iv = d % 12;
+                if ( ( iv == 1 || iv == 11 ) && d <= 26 ) return true;
+            }
+            return false;
+        };
+        if ( !rubs( n.m_pitch ) ) continue;
+        const int root = pitchClass( keyRoot + score.rootAt( n.m_beat ) );
+        const int mode = score.scaleAt( n.m_beat, scale ), size = scaleSize( mode );
+        int       best = n.m_pitch;
+        double    bestCost = 1e9;
+        for ( int d = -4; d <= 4; ++d )
+        {
+            const int p = n.m_pitch + d;
+            bool      in = false, chord = false;
+            for ( int k = 0; k < size; ++k ) in = in || scaleSemitones( mode, k ) % 12 == pitchClass( p - root );
+            for ( int h : under ) chord = chord || ( p - h ) % 12 == 0;
+            if ( d == 0 || !( in || chord ) || rubs( p ) ) continue;
+            const double cost = std::abs( d ) + ( chord ? 0.0 : 0.6 ) + ( d > 0 ? 0.1 : 0.0 );
+            if ( cost < bestCost )
+            {
+                bestCost = cost;
+                best = p;
+            }
+        }
+        moved += best != n.m_pitch ? 1 : 0;
+        n.m_pitch = best;
+    }
+    return moved;
 }
 
 }   // namespace eph

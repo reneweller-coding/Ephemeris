@@ -1626,7 +1626,7 @@ EphemerisEditor::EphemerisEditor( EphemerisProcessor &p ) : juce::AudioProcessor
     combo( m_key, s.id( ModuleE::COMPOSE, 0, compose::KEY ) );
     combo( m_scale, s.id( ModuleE::COMPOSE, 0, compose::SCALE ) );
     m_style.setTooltip( "The style the next piece is composed in" );
-    m_key.setTooltip( "The key" );
+    m_key.setTooltip( "The key (a new seed draws another, unless Keep Key is on)" );
     m_scale.setTooltip( "The scale" );
     // A piece, a concert or a night set (01.10.2026 -- the user: "In der GUI ist es etwas verwirrend, ob man jetzt einen
     // Einzeltrack erzeugt oder einen Mix"; as Parhelion and Totality have it): three buttons that compose what they name,
@@ -1671,7 +1671,9 @@ EphemerisEditor::EphemerisEditor( EphemerisProcessor &p ) : juce::AudioProcessor
     m_seed.onClick = [this] { m_proc.newSeed(); };
     m_play.onClick = [this] { m_proc.setPlaying( !m_proc.isPlaying() ); };
     m_compose.setTooltip( "Compose with the knobs as they stand, the seed and the rerolls" );
-    m_seed.setTooltip( "A new seed: another piece (or concert) from the same settings" );
+    m_seed.setTooltip(
+        "A new seed: another piece (or concert) in the same style, in a key and a scale of its own (Keep Key on the "
+        "Set page holds them)" );
     m_play.setTooltip( "Play and stop (Space)" );
     m_body.addAndMakeVisible( m_compose );
     for ( auto *b : { &m_seed, &m_play } ) m_body.addAndMakeVisible( b );

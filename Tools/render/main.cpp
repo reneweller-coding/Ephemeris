@@ -54,6 +54,7 @@ void usage()
                  "  --levels         print every piece's loudness correction (Leveler.h)\n"
                  "  --levels-only    ... and stop there, without rendering\n"
                  "  --no-level       leave the pieces as composed, without the correction\n"
+                 "  --score-only     compose and write --midi, without levelling or rendering\n"
                  "  --save-set FILE  save what is played as an .ephset\n"
                  "  --sketch         the sketch of Phases 2 and 3 instead of a composed piece\n"
                  "  --study          the study of Phase 1 instead of a composed piece\n"
@@ -93,6 +94,7 @@ int main( int argc, char **argv )
     double      concert = 0.0;
     std::string setIn, setOut;
     bool        noLevel = false, showLevels = false, levelsOnly = false;   // --no-level, --levels, --levels-only
+    bool        scoreOnly = false;                                         // --score-only
     Curation    curation;
     double      bpmArg = 0.0, tail = 20.0;
     bool        archive = false;
@@ -151,6 +153,8 @@ int main( int argc, char **argv )
             setIn = next( "--set-file" );
         else if ( a == "--no-level" )
             noLevel = true;
+        else if ( a == "--score-only" )
+            scoreOnly = noLevel = true;
         else if ( a == "--levels" )
             showLevels = true;
         else if ( a == "--levels-only" )
@@ -293,6 +297,15 @@ int main( int argc, char **argv )
                                  r.m_beat, static_cast<double>( r.m_measured ), static_cast<double>( r.m_target ),
                                  static_cast<double>( r.m_trim ), static_cast<double>( r.m_after ) );
             if ( levelsOnly ) return 0;
+        }
+        if ( scoreOnly )
+        {
+            if ( !midi.empty() && !writeMidiFile( score, midi.c_str(), "Ephemeris", &p ) )
+            {
+                std::fprintf( stderr, "cannot write %s\n", midi.c_str() );
+                return 1;
+            }
+            return 0;
         }
         bars = score.m_lengthBeats / BeatsPerBar;
     }
