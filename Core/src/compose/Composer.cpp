@@ -950,6 +950,204 @@ void settleMix( Piece &c )
 }
 
 /**
+ * @brief The presets' loudness evened out (23.12.2026): what brings each chosen preset to its synth's middle loudness
+ *        (SoundPreset::m_trimDb) onto the fader of its voice. Within one group of sounds they lay up to 15 dB apart, so a
+ *        voice stood in front in one piece and was lost in the next. After settleMix: every later move of the fader is
+ *        an offset from the knob and comes along.
+ * @param[in,out] c  the piece
+ */
+void trimFaders( Piece &c )
+{
+    ParamStore &p = c.m_p;
+    for ( const SoundPick &s : c.m_s.m_sounds )
+    {
+        const auto                      synth = static_cast<ModuleE>( s.m_module );
+        const std::vector<SoundPreset> &list = factoryPresets( synth );
+        if ( s.m_preset < 0 || s.m_preset >= static_cast<int>( list.size() ) ) continue;
+        const float trim = list[static_cast<size_t>( s.m_preset )].m_trimDb;
+        if ( trim == 0.0f ) continue;
+        const ModuleE strip = synth == ModuleE::VOICE ? ModuleE::ROW : synth;
+        int           id = -1;
+        for ( int k = 0; k < ParamStore::moduleCount( strip ) && id < 0; ++k )
+            if ( std::string( p.desc( p.id( strip, s.m_instance, k ) ).m_key ) == "level" )
+                id = p.id( strip, s.m_instance, k );
+        if ( id < 0 ) continue;
+        const float value = std::clamp( p.get( id ) + trim, p.desc( id ).m_minValue, p.desc( id ).m_maxValue );
+        p.set( id, value );
+        bool there = false;
+        for ( KnobSet &k : c.m_s.m_knobs )
+            if ( k.m_param == id && k.m_beat <= 1e-9 )
+            {
+                k.m_value = value;
+                there = true;
+            }
+        if ( !there ) c.m_s.m_knobs.push_back( { 0.0, id, value, static_cast<int>( strip ), s.m_instance, 1 } );
+    }
+}
+
+using ValuesT = std::vector<std::pair<int, float>>;   ///< a sound: its knobs, by index in the synth, and their values
+
+/**
+ * @brief Every knob a preset sets, the ones it does not name at their defaults.
+ * @param[in] p       the parameters
+ * @param[in] m       the synth
+ * @param[in] inst    its instance
+ * @param[in] preset  the preset
+ * @return the knobs' values
+ */
+ValuesT presetValues( const ParamStore &p, ModuleE m, int inst, const SoundPreset &preset )
+{
+    ValuesT values;
+    for ( int k = 0; k < ParamStore::moduleCount( m ); ++k )
+    {
+        if ( presetLeaves( m, k ) ) continue;
+        float v = p.desc( p.id( m, inst, k ) ).m_defValue;
+        for ( const auto &e : preset.m_values )
+            if ( e.first == k ) v = e.second;
+        values.push_back( { k, v } );
+    }
+    return values;
+}
+
+/**
+ * @brief One knob of a sound changed.
+ * @param[in,out] v  the sound
+ * @param[in]     k  the knob
+ * @param[in]     f  its new value from its old one
+ */
+void change( ValuesT &v, int k, const std::function<float( float )> &f )
+{
+    for ( auto &e : v )
+        if ( e.first == k ) e.second = f( e.second );
+}
+
+/**
+ * @brief Whether a row's sound cuts the lows (its filter opens downwards).
+ * @param[in] v  the sound
+ * @return true for a high or a band pass
+ */
+bool passesHighs( const ValuesT &v )
+{
+    float model = 0.0f, mode = 0.0f;
+    for ( const auto &e : v )
+    {
+        if ( e.first == voice::FILTER ) model = e.second;
+        if ( e.first == voice::FILTER_MODE ) mode = e.second;
+    }
+    return filterPassesHighs( static_cast<int>( model ), mode );
+}
+
+/**
+ * @brief A deeper filter envelope, but not on a high pass: there it cuts the onset away (23.12.2026).
+ * @param[in,out] v      the sound
+ * @param[in]     least  the envelope's amount at least, octaves
+ */
+void deepen( ValuesT &v, float least )
+{
+    if ( !passesHighs( v ) ) change( v, voice::ENV_AMOUNT, [least]( float x ) { return std::max( x, least ); } );
+}
+
+/**
+ * @brief Whether a group of the voice's presets suits the main sequence: squelchy, resonant, plucked.
+ * @param[in] group  the group's name
+ * @return true if it does
+ */
+bool isMainSequence( const std::string &group )
+{
+    static const char *const Groups[] = { "Squelch Arp",   "Resonant Sweep", "Pluck Sequence",
+                                          "Tape Sequence", "Staccato Pulse", "Accent Ratchet",
+                                          "Bright Stab",   "Hollow Pulse",   "Cosmic Drip" };
+    return std::find_if( std::begin( Groups ), std::end( Groups ), [&]( const char *g ) { return group == g; } ) !=
+           std::end( Groups );
+}
+
+/**
+ * @brief A sound made ready for the main sequence: resonance, a deep envelope, accents, a short decay.
+ * @param[in,out] v  the sound
+ */
+void nudgeMainSequence( ValuesT &v )
+{
+    change( v, voice::RESONANCE, []( float x ) { return std::max( x, 0.45f ); } );
+    deepen( v, 3.0f );
+    change( v, voice::ACCENT, []( float x ) { return std::max( x, 0.6f ); } );
+    change( v, voice::DECAY, []( float x ) { return std::clamp( x, 120.0f, 320.0f ); } );
+}
+
+/**
+ * @brief The second sequence phase in another sound (23.12.2026): the main sequence takes a preset of another group where
+ *        the phase's bass comes in -- the row is silent then, its build brings it back -- and a third phase returns to the
+ *        first one's. The cutoff's knob stays where it is and the resonance does not rise: every filter run of the piece
+ *        was laid from there. The new preset is as bright as the first, passes the same side of its filter, and comes
+ *        with its own trim on the fader.
+ * @param[in,out] c  the piece, its mix on the faders (settleMix, trimFaders)
+ */
+void writePhaseSounds( Piece &c )
+{
+    constexpr int MainRow = 1;
+    if ( c.m_phases < 2 || c.m_counters < 1 ) return;
+    ParamStore                     &p = c.m_p;
+    const std::vector<SoundPreset> &list = factoryPresets( ModuleE::VOICE );
+    std::vector<int>                taken;
+    int                             first = -1;
+    for ( const SoundPick &s : c.m_s.m_sounds )
+    {
+        if ( s.m_module != static_cast<int>( ModuleE::VOICE ) ) continue;
+        taken.push_back( s.m_preset / 64 );
+        if ( s.m_instance == MainRow ) first = s.m_preset;
+    }
+    if ( first < 0 ) return;
+    auto       knob = [&]( int k ) { return p.id( ModuleE::VOICE, MainRow, k ); };
+    const bool highs = filterPassesHighs( p.getInt( knob( voice::FILTER ) ), p.get( knob( voice::FILTER_MODE ) ) );
+    std::vector<int> fits;
+    for ( int i = 0; i < static_cast<int>( list.size() ); ++i )
+    {
+        const SoundPreset &preset = list[static_cast<size_t>( i )];
+        if ( i % 64 / 8 != first % 64 / 8 || !isMainSequence( preset.m_group ) ||
+             std::find( taken.begin(), taken.end(), i / 64 ) != taken.end() )
+            continue;
+        if ( passesHighs( presetValues( p, ModuleE::VOICE, MainRow, preset ) ) == highs ) fits.push_back( i );
+    }
+    if ( fits.empty() ) return;
+    Rng r;
+    r.seed( mixSeed( c.m_seedOf( S_SOUNDS ), 0x7068u ) );
+    const int second = fits[static_cast<size_t>( r.below( static_cast<int>( fits.size() ) ) )];
+    ValuesT   values = presetValues( p, ModuleE::VOICE, MainRow, list[static_cast<size_t>( second )] );
+    nudgeMainSequence( values );
+    const float cutoff = p.get( knob( voice::CUTOFF ) ), resonance = p.get( knob( voice::RESONANCE ) );
+    change( values, voice::CUTOFF, [cutoff]( float ) { return cutoff; } );
+    change( values, voice::RESONANCE, [resonance]( float x ) { return std::min( x, resonance ); } );
+    // The knobs that differ, and the fader; what holds at the start is on them already (a jump back needs it).
+    struct Change
+    {
+        int     m_id;
+        ModuleE m_module;
+        float   m_first, m_second;
+    };
+    std::vector<Change> changes;
+    for ( const auto &[k, v] : values )
+        if ( v != p.get( knob( k ) ) ) changes.push_back( { knob( k ), ModuleE::VOICE, p.get( knob( k ) ), v } );
+    const int   level = p.id( ModuleE::ROW, MainRow, row::LEVEL );
+    const float trim = list[static_cast<size_t>( second )].m_trimDb - list[static_cast<size_t>( first )].m_trimDb;
+    changes.push_back(
+        { level, ModuleE::ROW, p.get( level ),
+          std::clamp( p.get( level ) + trim, p.desc( level ).m_minValue, p.desc( level ).m_maxValue ) } );
+    if ( std::none_of( c.m_s.m_knobs.begin(), c.m_s.m_knobs.end(),
+                       [&]( const KnobSet &k ) { return k.m_param == level; } ) )
+        c.m_s.m_knobs.push_back( { 0.0, level, p.get( level ), static_cast<int>( ModuleE::ROW ), MainRow, 1 } );
+    for ( int ph = 1; ph < c.m_phases; ++ph )
+    {
+        const Section *entry = c.m_form.find( SectionTypeE::ENTRY, ph );
+        if ( entry == nullptr ) continue;
+        const bool other = ph % 2 == 1;
+        for ( const Change &k : changes )
+            c.m_s.m_knobs.push_back( { entry->m_beat, k.m_id, other ? k.m_second : k.m_first,
+                                       static_cast<int>( k.m_module ), MainRow, PartKnob } );
+        c.m_s.m_sounds.push_back(
+            { entry->m_beat, static_cast<int>( ModuleE::VOICE ), MainRow, other ? second : first } );
+    }
+}
+
+/**
  * @brief The piece's sounds (compose.pick_sounds, 25.09.2026): a factory preset for every synth, from the groups that
  *        fit its part -- the bass row a bass, the main sequence a squelchy, resonant or plucked one, the other counter
  *        rows glass, hollow or plucked, the lead and the kit the style's, the tape keys a group of the style's tape
@@ -964,27 +1162,9 @@ void writeSounds( Piece &c )
     ParamStore &p = c.m_p;
     Rng         r = c.stream( S_SOUNDS );
     const float centre = std::clamp( 3.5f + 12.0f * c.m_prof.m_darkness, 1.0f, 6.0f );
-    using ValuesT = std::vector<std::pair<int, float>>;
-    auto change = []( ValuesT &v, int k, const std::function<float( float )> &f )
-    {
-        for ( auto &e : v )
-            if ( e.first == k ) e.second = f( e.second );
-    };
-    // A deeper filter envelope, but not on a high pass: there it cuts the onset away (23.12.2026).
-    auto deepen = [&]( ValuesT &v, float least )
-    {
-        float model = 0.0f, mode = 0.0f;
-        for ( const auto &e : v )
-        {
-            if ( e.first == voice::FILTER ) model = e.second;
-            if ( e.first == voice::FILTER_MODE ) mode = e.second;
-        }
-        if ( !filterPassesHighs( static_cast<int>( model ), mode ) )
-            change( v, voice::ENV_AMOUNT, [least]( float x ) { return std::max( x, least ); } );
-    };
-    auto pick = [&]( ModuleE m, int inst, std::initializer_list<const char *> groups,
-                     const std::function<bool( const SoundPreset & )> &fits,
-                     const std::function<void( ValuesT & )>           &nudge )
+    auto        pick = [&]( ModuleE m, int inst, std::initializer_list<const char *> groups,
+                            const std::function<bool( const SoundPreset & )> &fits,
+                            const std::function<void( ValuesT & )>           &nudge )
     {
         const std::vector<SoundPreset> &list = factoryPresets( m );
         std::vector<int>                starts;
@@ -1011,15 +1191,7 @@ void writeSounds( Piece &c )
         const int index =
             starts[static_cast<size_t>( r.below( static_cast<int>( starts.size() ) ) )] + 8 * bright + r.below( 8 );
         const SoundPreset &preset = list[static_cast<size_t>( index )];
-        ValuesT            values;
-        for ( int k = 0; k < ParamStore::moduleCount( m ); ++k )
-        {
-            if ( presetLeaves( m, k ) ) continue;
-            float v = p.desc( p.id( m, inst, k ) ).m_defValue;
-            for ( const auto &e : preset.m_values )
-                if ( e.first == k ) v = e.second;
-            values.push_back( { k, v } );
-        }
+        ValuesT            values = presetValues( p, m, inst, preset );
         if ( nudge ) nudge( values );
         for ( const auto &[k, v] : values ) setKnob( c, m, inst, p.id( m, inst, k ), v );
         c.m_s.m_sounds.push_back( { 0.0, static_cast<int>( m ), inst, index } );
@@ -1036,17 +1208,9 @@ void writeSounds( Piece &c )
     {
         if ( k == 0 )
         {
-            pick( ModuleE::VOICE, 1,
-                  { "Squelch Arp", "Resonant Sweep", "Pluck Sequence", "Tape Sequence", "Staccato Pulse",
-                    "Accent Ratchet", "Bright Stab", "Hollow Pulse", "Cosmic Drip" },
-                  nullptr,
-                  [&]( ValuesT &v )
-                  {
-                      change( v, voice::RESONANCE, []( float x ) { return std::max( x, 0.45f ); } );
-                      deepen( v, 3.0f );
-                      change( v, voice::ACCENT, []( float x ) { return std::max( x, 0.6f ); } );
-                      change( v, voice::DECAY, []( float x ) { return std::clamp( x, 120.0f, 320.0f ); } );
-                  } );
+            pick(
+                ModuleE::VOICE, 1, {}, []( const SoundPreset &first ) { return isMainSequence( first.m_group ); },
+                nudgeMainSequence );
         }
         else
         {
@@ -1749,9 +1913,11 @@ Score composePiece( const ParamStore &params, uint64_t seed, double minutes, int
     writeAtmosphere( c );   // step 4
     writeEvents( c );       // (the addon's events in the stages without a sequence)
     easeFrictions( s, key, c.m_scale );
-    writeSettings( c );   // step 5
-    writeHands( c );      // step 6
-    settleMix( c );       // the mix's settings onto the faders
+    writeSettings( c );      // step 5
+    writeHands( c );         // step 6
+    settleMix( c );          // the mix's settings onto the faders
+    trimFaders( c );         // the presets' loudness evened out
+    writePhaseSounds( c );   // the second phase's main sequence in another sound
     // Where the piece's loudness is measured (Leveler.h): its peak, else its section of the most energy.
     {
         double peak = -1.0;
@@ -1850,6 +2016,7 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     writeSettings( c );
     writeHands( c );
     settleMix( c );
+    trimFaders( c );
     s.sort();
     return s;
 }

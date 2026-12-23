@@ -341,6 +341,11 @@ void EphemerisProcessor::takeSounds( const Score &next )
     {   // (a concert's later piece on the knobs: every synth takes the new start)
         std::lock_guard<std::mutex> g( m_lock );
         was = startOf( m_current );
+        // A later phase's sound on the knobs: the new piece begins with its first (23.12.2026).
+        if ( m_engine.soundPart() >= 0.0 )
+            for ( const KnobSet &k : m_current.m_knobs )
+                if ( k.m_kind == PartKnob )
+                    for ( const int kind : { 0, 1 } ) was.erase( { k.m_module, k.m_instance, kind } );
     }
     for ( const auto &[synth, values] : startOf( next ) )
     {
@@ -352,6 +357,16 @@ void EphemerisProcessor::takeSounds( const Score &next )
             if ( StoreParameter *p = parameter( id ) ) p->sendValueChangedMessageToListeners( p->getValue() );
         }
     }
+}
+
+void EphemerisProcessor::rewindParts( ParamStore &knobs ) const
+{
+    if ( m_engine.soundPart() < 0.0 || m_engine.soundGroup() > 1e-9 ) return;
+    std::lock_guard<std::mutex> g( m_lock );
+    for ( const KnobSet &k : m_current.m_knobs )
+        if ( k.m_kind == PartKnob )
+            for ( const KnobSet &s : m_current.m_knobs )
+                if ( s.m_param == k.m_param && s.m_beat <= 1e-9 ) knobs.set( s.m_param, s.m_value );
 }
 
 void EphemerisProcessor::tellSounds( const Score &s )
@@ -922,7 +937,10 @@ bool EphemerisProcessor::saveSet( const juce::File &file )
     }
     sf.m_minutes = store().get( store().id( ModuleE::COMPOSE, 0, compose::PIECE_MINUTES ) );
     sf.m_concert = concertMinutes();
-    return eph::saveSet( file.getFullPathName().toRawUTF8(), sf, store() );
+    ParamStore knobs;
+    knobs.copyValuesFrom( store() );
+    rewindParts( knobs );
+    return eph::saveSet( file.getFullPathName().toRawUTF8(), sf, knobs );
 }
 
 bool EphemerisProcessor::loadSet( const juce::File &file )
@@ -975,6 +993,7 @@ void EphemerisProcessor::exportTo( const juce::File &wav, bool stems )
     }
     auto params = std::make_shared<ParamStore>();
     params->copyValuesFrom( store() );
+    rewindParts( *params );
     const bool fresh =
         m_engine.soundGroup() > 1e-9;   // a concert's later piece on the knobs: the export starts with the first's
     const juce::File mid = wav.withFileExtension( ".mid" );
@@ -1334,7 +1353,10 @@ void EphemerisProcessor::getStateInformation( juce::MemoryBlock &destData )
         for ( const auto &r : m_curation.m_rerolls ) rerolls << r.first << "=" << r.second << ";";
         xml.setAttribute( "rerolls", rerolls );
     }
-    xml.setAttribute( "params", juce::String( store().toText( true ) ) );
+    ParamStore knobs;
+    knobs.copyValuesFrom( store() );
+    rewindParts( knobs );
+    xml.setAttribute( "params", juce::String( knobs.toText( true ) ) );
     xml.setAttribute( "sounds", "knobs" );   // the parameters hold the composer's sounds (26.09.2026)
     juce::String cc;
     for ( int c = 0; c < 128; ++c )

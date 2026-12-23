@@ -156,6 +156,11 @@ public:
      * @return the beat of the knob settings that hold, -1 for none
      */
     double soundGroup() const { return m_soundGroup.load( std::memory_order_relaxed ); }
+    /**
+     * @brief The beat of the later phase's sounds that hold inside the piece (KnobSet, PartKnob).
+     * @return their beat, -1 while the piece's first sounds hold
+     */
+    double soundPart() const { return m_soundPart.load( std::memory_order_relaxed ); }
 
     /**
      * @brief The score being played.
@@ -439,7 +444,8 @@ private:
     std::atomic<double> m_soundGroup{
         -1.0
     };   ///< the beat of the knob settings that hold (the piece whose sounds these are)
-    float m_lateDb = 0.0f;   ///< setLevelTrims: what is left of the step to the new correction, dB
+    std::atomic<double> m_soundPart{ -1.0 };   ///< soundPart()
+    float               m_lateDb = 0.0f;       ///< setLevelTrims: what is left of the step to the new correction, dB
     /**
      * @brief The loudness correction the score sets at @p beat, dB (its LevelMarks, gliding from one to the next).
      * @param[in] beat  the position in beats

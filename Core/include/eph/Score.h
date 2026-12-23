@@ -174,8 +174,11 @@ struct KnobSet
     float  m_value = 0.0f;   ///< its value
     int    m_module = 0;     ///< the synth it belongs to (Module, as an int): a program change is per synth
     int    m_instance = 0;   ///< ... and its instance (the row, for the voices)
-    int    m_kind = 0;       ///< 0 a sound (a preset's knob), 1 a setting of the mix (a fader, a pan, a send ...)
+    int    m_kind = 0;       ///< 0 a sound (a preset's knob), 1 a setting of the mix (a fader, a pan, a send ...),
+                             ///< 2 either of them inside the piece: a later phase's sound (PartKnob, 23.12.2026)
 };
+
+constexpr int PartKnob = 2;   ///< KnobSet::m_kind of a sound that changes inside the piece
 
 /**
  * @brief Where a piece's loudness is set (26.09.2026, Leveler.h): its start, where its loudest part begins, what that part

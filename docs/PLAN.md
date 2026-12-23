@@ -9,6 +9,37 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Gleich laute Presets, ein neuer Klang für die zweite Phase, feste Prüfungen (23.12.2026)
+
+Nutzer, zu einer Liste von Vorschlägen: „3-7 Bitte einbauen“.
+
+**Gleich laute Presets** (`PresetTrims.inl`, `SoundPreset::m_trimDb`). Eine kurze Phrase je Preset durch die ganze Engine,
+trocken, K-bewertet: Innerhalb eines Synths lagen die Presets bis zu 20 dB auseinander (Reihe −53 bis −30 LUFS, Pad −65 bis
+−37). Jedes trägt jetzt, was es auf die Mitte seines Synths bringt, höchstens 12 dB (Bordun höchstens 8 hinauf: Was dort
+leise ist, ist der tiefste Ton allein). Der Komponist legt es auf den Fader der Stimme (`trimFaders`, nach `settleMix`: alle
+späteren Fahrten sind Abstände vom Knopf und gehen mit). Wer ein Preset von Hand lädt, behält seinen Fader.
+- `testPresetTrims` spielt eine Stichprobe jedes Synths: Mit dem Ausgleich liegt jedes Preset höchstens 2 dB neben den
+  anderen, keines ist beinahe stumm. Die Tabelle schreibt derselbe Test (`EPH_BANK_TRIMS=<Datei>`, 25 Minuten;
+  `EPH_BANK_SYNTH=<Nummer>` nur einen Synth). **Wer Presets oder einen Synth klanglich ändert, misst neu.**
+- Gefunden: Night Floor (Bordun) stand mit dem Filter unter seinem Grundton, bis zu 25 dB unter den anderen. Es beginnt
+  jetzt bei 180 statt 100 Hz.
+
+**Die zweite Sequenzphase klingt anders** (`writePhaseSounds`). Wo der Bass der zweiten Phase einsetzt, schweigt die
+Hauptsequenz; dort bekommt sie ein Preset aus einer anderen Gruppe, gleich hell und mit derselben Filterart. Eine dritte
+Phase kehrt zum ersten Klang zurück. Der Knopf der Grenzfrequenz bleibt stehen, weil alle Filterläufe von ihm aus
+geschrieben sind.
+- Eine Knopfeinstellung mitten im Stück ist eine eigene Art (`PartKnob`, Score.h). Ein Sprung über den Wechsel setzt nur die
+  Knöpfe, die er betrifft; alle anderen bleiben, wie sie der Spieler gestellt hat. Gespeichert und exportiert wird mit dem
+  Klang des Anfangs (`rewindParts`), damit ein Set nicht mit dem Klang der zweiten Phase beginnt.
+
+**Feste Prüfungen.** Was in dieser Runde von Hand gemessen wurde, prüft jetzt ctest.
+- `harmonycheck` (`Tools/harmonycheck.py`): zwölf Seeds je Stil, nur die Noten; der Anteil der Zeit, in der zwei Töne einen
+  Halbton, eine große Septime oder eine kleine None auseinander liegen, und der Anteil außerhalb der Tonleiter, mit Grenzen je
+  Stil. Median jetzt 0,0 bis 0,4 %, Grenze 1,5. `--worst 3` nennt die schlimmsten Seeds. Dauert gut eine Minute.
+- `soundcheck` kennt den Platz jeder Stimme im Mix (`PLACES`): Eine Stimme, die darunter verschwindet oder darüber
+  schreit, lässt die Prüfung fehlschlagen, und `--update` nimmt einen solchen Stand nicht auf.
+
+
 ## Filterläufe, die die Form tragen, und mehr Klänge zur Wahl (23.12.2026)
 
 Nutzer, dieselbe Runde: „auch die Sounds wiederholen sich teils, da wäre mehr Varianz drin (auch Soundänderungen während

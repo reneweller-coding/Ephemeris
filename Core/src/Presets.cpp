@@ -575,7 +575,7 @@ const Synth &droneSynth()
               3,
               { "Nightfall", "Dusk", "Gloaming", "Eventide", "Vigil", "Nocturne", "Nightwatch", "Moonset" },
               base( { { le::WAVE, 0.0f, 0.3f, 'R' },
-                      { le::CUTOFF, 100.0f, 260.0f, 'A' },
+                      { le::CUTOFF, 180.0f, 380.0f, 'A' },   // (from 100 Hz it was next to silent, 23.12.2026)
                       { le::RESONANCE, 0.05f, 0.25f, 'R' },
                       { le::DRIVE, 1.0f, 5.0f, 'B' } } ) },
         }
@@ -2421,6 +2421,14 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
 
 }   // namespace
 
+namespace
+{
+#include "PresetTrims.inl"
+/** @brief The synths in the order of PresetTrims.inl. */
+const ModuleE TrimmedSynths[PresetTrimSynths] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
+                                                  ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS };
+}   // namespace
+
 const std::vector<SoundPreset> &factoryPresets( ModuleE module )
 {
     static std::mutex                     lock;
@@ -2434,6 +2442,9 @@ const std::vector<SoundPreset> &factoryPresets( ModuleE module )
     if ( !done[i] )
     {
         built[i] = build( module, *s );
+        for ( int k = 0; k < PresetTrimSynths; ++k )
+            for ( size_t n = 0; TrimmedSynths[k] == module && n < std::min<size_t>( 1024, built[i].size() ); ++n )
+                built[i][n].m_trimDb = 0.1f * static_cast<float>( PresetTrimTenths[k][n] );
         done[i] = true;
     }
     return built[i];

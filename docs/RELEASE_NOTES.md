@@ -15,6 +15,13 @@ later, and in a bridge the strings pass through the phaser. The player's hands a
 time. Rows, lead and pad choose from more groups of sounds, so two pieces of a style share fewer of them, and no two
 rows of a piece take theirs from one group.
 
+**A second phase that sounds new** (23.12.2026). In a piece with two sequence phases the main sequence comes back in
+another sound; a third phase returns to the first one's.
+
+**Presets of one loudness** (23.12.2026). Within a synth the presets lay up to 20 dB apart, so a voice stood in front in one
+piece and was lost in the next. The composer now evens them out on the faders. A preset loaded by hand leaves the fader
+where it is.
+
 **Voices that had gone under** (23.12.2026). In the darker styles the filters were darkened twice, by the choice of the
 sound and again by the hands: leads, basses and drones spent long stretches under their own fundamental. Now once, and no
 filter comes to rest below the note it plays.
@@ -110,7 +117,8 @@ score cues; `Tools/demo/make_demos.py` renders them all again.
 
 **Behind the panel.** A sound check (`Tools/soundcheck.py`, `ctest -L sound`): five styles, four minutes each, and their stems, measured by loudness
 (BS.1770) against `Tests/golden/soundcheck.json`, so a change that makes a style louder, quieter or emptier shows up
-before anybody listens. A CI run on every push (GitHub Actions: the build and the tests on Windows, the documentation
+before anybody listens; a voice too low to hear or over all the others fails it. A harmony check
+(`Tools/harmonycheck.py`, ctest `harmonycheck`): twelve seeds a style, the time their notes grate. A CI run on every push (GitHub Actions: the build and the tests on Windows, the documentation
 check on Linux) that nobody waits for. One release script for the family (`Deploy/publish_release.ps1`: the notes from
 this file, the checksums, the tag, the release).
 

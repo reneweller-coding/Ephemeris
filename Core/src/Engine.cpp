@@ -56,6 +56,7 @@ void Engine::load( const Score &score, bool sounds )
     // The composer's sounds at the start (Score::knobs): on the knobs now, or already there (the caller's word).
     m_knobCursor = 0;
     m_soundGroup = -1.0;
+    m_soundPart = -1.0;
     if ( sounds )
     {
         applyKnobs( 0.0 );
@@ -248,8 +249,8 @@ void Engine::load( const Score &score, bool sounds )
     m_balance.prepare( m_sampleRate );
     m_balance.setRanges( BalanceLo, BalanceHi );
     m_balance.setTiming( 30.0f, 0.1f, 3.0f, 1.0f, 3.0f );   // a composed piece: learnt on its loudest passages and held
-    m_balance.setNeutral( true );                   // and the whole's power kept: the stems keep their place
-    m_balance.setLowEdge( 22.1f );                  // the sub as the references measure it (from 22.1 Hz)
+    m_balance.setNeutral( true );                           // and the whole's power kept: the stems keep their place
+    m_balance.setLowEdge( 22.1f );                          // the sub as the references measure it (from 22.1 Hz)
     for ( Strip &s : m_strips ) s.m_running = false;
     updateCell();
 }
@@ -1292,7 +1293,8 @@ void Engine::applyKnobs( double beat )
     {
         const KnobSet &k = m_score.m_knobs[m_knobCursor++];
         if ( k.m_param >= 0 && k.m_param < m_params.count() ) m_params.set( k.m_param, k.m_value );
-        m_soundGroup = k.m_beat;
+        if ( k.m_kind != PartKnob ) m_soundGroup = k.m_beat;
+        m_soundPart = k.m_kind == PartKnob ? k.m_beat : -1.0;
         any = true;
     }
     if ( any ) m_soundsVersion.fetch_add( 1, std::memory_order_relaxed );
@@ -1301,15 +1303,31 @@ void Engine::applyKnobs( double beat )
 void Engine::seek( double beat )
 {
     // A jump into another piece (a concert) takes that piece's sounds, as playing into it would have; a jump inside the
-    // piece leaves the knobs as the player has them.
+    // piece leaves the knobs as the player has them -- but for those another phase of the piece sets (23.12.2026).
     {
-        double group = -1.0;
+        double group = -1.0, part = -1.0;
         for ( const KnobSet &k : m_score.m_knobs )
-            if ( k.m_beat <= beat + 1e-9 ) group = k.m_beat;
+        {
+            if ( k.m_beat > beat + 1e-9 ) break;
+            if ( k.m_kind != PartKnob ) group = k.m_beat;
+            part = k.m_kind == PartKnob ? k.m_beat : -1.0;
+        }
         if ( group != m_soundGroup )
         {
             m_knobCursor = 0;
             applyKnobs( beat );
+        }
+        else if ( part != m_soundPart )
+        {
+            for ( const KnobSet &k : m_score.m_knobs )
+            {
+                if ( k.m_beat <= group + 1e-9 ) continue;
+                if ( k.m_kind != PartKnob ) break;   // the next piece
+                for ( const KnobSet &at : m_score.m_knobs )
+                    if ( at.m_param == k.m_param && at.m_beat <= beat + 1e-9 ) m_params.set( at.m_param, at.m_value );
+            }
+            m_soundPart = part;
+            m_soundsVersion.fetch_add( 1, std::memory_order_relaxed );
         }
         m_knobCursor =
             static_cast<size_t>( std::upper_bound( m_score.m_knobs.begin(), m_score.m_knobs.end(), beat + 1e-9,
@@ -1376,8 +1394,8 @@ void Engine::dispatch( const Ev &e )
             const double at = beat() + 1e-3;
             const int    scale =
                 m_score.scaleAt( at, m_params.getInt( m_params.id( ModuleE::COMPOSE, 0, compose::SCALE ) ) );
-            const int root = pitchClass( m_score.m_keyRoot + m_score.rootAt( at ) + m_transpose +
-                                         scaleSemitones( scale, m_score.chordAt( at ) ) );
+            const int   root = pitchClass( m_score.m_keyRoot + m_score.rootAt( at ) + m_transpose +
+                                           scaleSemitones( scale, m_score.chordAt( at ) ) );
             const float low = static_cast<float>( midiToHz( 43 + pitchClass( root - 7 ) ) );
             m_drums.hit( e.m_pitch, e.m_velocity,
                          e.m_pitch == 48 || e.m_pitch == 47 || e.m_pitch == 50 ? low * 1.5f : low, root );

@@ -700,6 +700,12 @@ private:
      */
     void takeSounds( const eph::Score &next );
     /**
+     * @brief The knobs as the piece began: where a later phase's sound is on them, the first one's back (PartKnob).
+     *         What is saved or exported starts at the beginning.
+     * @param[in,out] knobs  a copy of the knobs
+     */
+    void rewindParts( eph::ParamStore &knobs ) const;
+    /**
      * @brief Tells the host and the pages the values of the knobs @p s sets (the engine set them).
      * @param[in] s  the score
      */

@@ -62,6 +62,7 @@ using socklen_t = int;
 #include "eph/synth/TapeKeys.h"
 #include "TestSupport.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <map>
@@ -71,6 +72,7 @@ using socklen_t = int;
 #include <functional>
 #include <string>
 #include <set>
+#include <thread>
 #include <vector>
 
 using namespace eph;
@@ -2058,8 +2060,9 @@ void testMixBus()
         fmt( "level %.1f against %.1f dB, width %.1f against %.1f dB", atmoLevel, peakLevel, atmoWidth, peakWidth ) );
     if ( leadMid > 0.0 )
     {
+        // Against the fader where the piece begins: the preset's trim is on it (23.12.2026).
         const float tape =
-            valueAt( ModuleE::TAPE, 0, tape::LEVEL, leadMid ) - p.get( p.id( ModuleE::TAPE, 0, tape::LEVEL ) );
+            valueAt( ModuleE::TAPE, 0, tape::LEVEL, leadMid ) - knobAt( p, sc, p.id( ModuleE::TAPE, 0, tape::LEVEL ) );
         check( tape < -2.5f, "the pads step back while the lead plays", fmt( "tape keys %.1f dB", tape ) );
     }
 }
@@ -2247,6 +2250,182 @@ void testPresets()
         same = same && a.get( a.id( ModuleE::VOICE, 2, k ) ) == b.get( b.id( ModuleE::VOICE, 2, k ) );
     check( same && b.get( b.id( ModuleE::ROW, 2, row::LEVEL ) ) == -20.0f,
            "a preset sets the whole sound and leaves the mix", fmt( "%s: %s", pr.m_group.c_str(), pr.m_name.c_str() ) );
+}
+
+/** @brief A synth whose presets are levelled (PresetTrims.inl), in the order of the table. */
+const ModuleE LevelledSynths[] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
+                                   ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS };
+
+/**
+ * @brief The loudest 3 s of a short phrase on @p synth with the preset @p preset, in LUFS: a bass or a sequence on a row, a
+ *        melody, a held tone, chords or a bar of drums, dry, 20 dB under the limiter.
+ * @param[in] synth   the synth
+ * @param[in] preset  the preset
+ * @return the loudness, LUFS
+ */
+double presetLoudness( ModuleE synth, const SoundPreset &preset )
+{
+    Engine e;
+    e.params().parseText( "master.level=-20 master.motion=0 atmos.level=-60 compose.pick_sounds=0" );
+    applyPreset( e.params(), synth, 0, preset );
+    for ( const char *strip : { "row1", "lead", "drone", "tape", "strings", "poly", "drums" } )
+        e.params().parseText( fmt( "%s.echo=0 %s.reverb=0 %s.blend=0 %s.early=0 %s.shimmer=0 %s.distance=0", strip,
+                                   strip, strip, strip, strip, strip ) );
+    Score sc;
+    sc.clear( 120.0 );
+    sc.m_lengthBeats = 12.0;
+    auto note = [&]( double beat, double length, PartE part, int pitch, float v )
+    { sc.m_notes.push_back( { beat, length, part, pitch, v, false, false } ); };
+    switch ( synth )
+    {
+    case ModuleE::VOICE:
+    {
+        const std::string &g = preset.m_group;
+        const bool         bass = g == "Ladder Bass" || g == "Deep Ostinato" || g == "Dark Throb" || g == "Warm Unison";
+        for ( int s = 0; s < 40; ++s )
+            note( 0.25 * s, 0.2, PartE::ROW1, ( bass ? 33 : 57 ) + ( s % 4 == 3 ? 12 : ( s % 4 ) * 3 ), 0.8f );
+        break;
+    }
+    case ModuleE::LEAD:
+        for ( int s = 0; s < 5; ++s ) note( 2.0 * s, 1.8, PartE::LEAD, 69 + ( s % 3 ) * 3, 0.8f );
+        break;
+    case ModuleE::DRONE: note( 0.0, 10.0, PartE::DRONE, 45, 0.8f ); break;
+    case ModuleE::DRUMS:
+        for ( int s = 0; s < 20; ++s ) note( 0.5 * s, 0.2, PartE::DRUMS, s % 2 ? 42 : ( s % 8 == 4 ? 38 : 36 ), 0.8f );
+        break;
+    default:
+    {
+        const PartE part =
+            synth == ModuleE::TAPE ? PartE::TAPE_KEYS : ( synth == ModuleE::STRINGS ? PartE::STRINGS : PartE::PAD );
+        for ( int k : { 57, 64, 72 } ) note( 0.0, 10.0, part, k, 0.7f );
+        break;
+    }
+    }
+    e.prepare( 48000.0, 256 );
+    e.load( sc );
+    LoudnessMeter      meter;
+    std::vector<float> l( 256 ), r( 256 );
+    meter.prepare( 48000.0 );
+    for ( int done = 0; done < 48000 * 5; done += 256 )
+    {
+        e.process( l.data(), r.data(), 256 );
+        meter.process( l.data(), r.data(), 256 );
+    }
+    return meter.report().m_shortTermMax;
+}
+
+/**
+ * The presets' loudness (23.12.2026; PresetTrims.inl): a sample of every synth's presets, each a few seconds through the
+ * engine, lies with its trim where the synth's others do, and none is next to silent. With EPH_BANK_TRIMS=\<file\>
+ * every preset is played and the table written there: the synth's median less the preset's loudness, at most 12 dB (a
+ * drone at most 8 up: what is dark there is the lowest tone alone). EPH_BANK_SYNTH=\<index\> measures one synth of the
+ * table and keeps the others' trims.
+ */
+void testPresetTrims()
+{
+    section( "the presets' loudness" );
+    const char *path = std::getenv( "EPH_BANK_TRIMS" );
+    const bool  all = path != nullptr && path[0] != 0;
+    struct Job
+    {
+        size_t m_synth, m_preset;
+        double m_loud;
+    };
+    std::vector<Job> jobs;
+    const size_t     synths = std::size( LevelledSynths );
+    const char      *one = std::getenv( "EPH_BANK_SYNTH" );
+    const int        only = all && one != nullptr && one[0] != 0 ? std::atoi( one ) : -1;
+    auto             mostUp = []( size_t k ) { return LevelledSynths[k] == ModuleE::DRONE ? 8.0 : 12.0; };
+    for ( size_t k = 0; k < synths; ++k )
+        if ( only < 0 || only == static_cast<int>( k ) )
+            for ( size_t i = all ? 0 : ( 37 * k ) % 64; i < factoryPresets( LevelledSynths[k] ).size();
+                  i += all ? 1 : 64 )
+                jobs.push_back( { k, i, 0.0 } );
+    std::atomic<size_t>      next{ 0 };
+    std::vector<std::thread> pool;
+    auto                     work = [&]()
+    {
+        const DenormalGuard guard;
+        for ( size_t j = next++; j < jobs.size(); j = next++ )
+            jobs[j].m_loud = presetLoudness( LevelledSynths[jobs[j].m_synth],
+                                             factoryPresets( LevelledSynths[jobs[j].m_synth] )[jobs[j].m_preset] );
+    };
+    const unsigned threads = std::clamp( std::thread::hardware_concurrency(), 1u, 4u );
+    for ( unsigned k = 0; k < threads; ++k ) pool.emplace_back( work );
+    for ( std::thread &th : pool ) th.join();
+    std::vector<std::vector<short>> table( synths, std::vector<short>( 1024, 0 ) );
+    std::string                     info, worst;
+    int                             off = 0, silent = 0;
+    for ( size_t k = 0; k < synths; ++k )
+    {
+        if ( only >= 0 && only != static_cast<int>( k ) )
+        {
+            for ( size_t i = 0; i < table[k].size() && i < factoryPresets( LevelledSynths[k] ).size(); ++i )
+                table[k][i] =
+                    static_cast<short>( std::lround( 10.0f * factoryPresets( LevelledSynths[k] )[i].m_trimDb ) );
+            continue;
+        }
+        std::vector<double> raw, trimmed;
+        for ( const Job &j : jobs )
+            if ( j.m_synth == k )
+            {
+                raw.push_back( j.m_loud );
+                trimmed.push_back( j.m_loud +
+                                   static_cast<double>( factoryPresets( LevelledSynths[k] )[j.m_preset].m_trimDb ) );
+            }
+        auto median = []( std::vector<double> v )
+        {
+            std::nth_element( v.begin(), v.begin() + static_cast<std::ptrdiff_t>( v.size() / 2 ), v.end() );
+            return v[v.size() / 2];
+        };
+        const double middle = median( raw ), level = median( trimmed );
+        size_t       n = 0;
+        for ( const Job &j : jobs )
+        {
+            if ( j.m_synth != k ) continue;
+            const SoundPreset &pr = factoryPresets( LevelledSynths[k] )[j.m_preset];
+            // A trim at its limit may leave a very dark or thin preset under the others, by a few dB.
+            const double d = trimmed[n++] - level;
+            const bool   limited = pr.m_trimDb < -11.9f || pr.m_trimDb > static_cast<float>( mostUp( k ) ) - 0.1f;
+            silent += j.m_loud < middle - 20.0;
+            if ( std::fabs( d ) > ( limited ? 9.0 : 2.0 ) && off++ == 0 )
+                worst = fmt( "; first %s/%s %+.1f dB", pr.m_group.c_str(), pr.m_name.c_str(), d );
+            table[k][j.m_preset] =
+                static_cast<short>( std::lround( 10.0 * std::clamp( middle - j.m_loud, -12.0, mostUp( k ) ) ) );
+        }
+        std::sort( raw.begin(), raw.end() );
+        static const char *const Names[] = { "voice", "lead", "drone", "tape", "strings", "pad", "drums" };
+        info += fmt( " %s %.0f (%.0f..%.0f)", Names[k], middle, raw.front(), raw.back() );
+    }
+    if ( all )
+    {
+        std::string text = "// Generated by eph_selftest --only testPresetTrims with EPH_BANK_TRIMS=<this file> "
+                           "(Tests/selftest.cpp).\n"
+                           "/// How many synths the table has: voice, lead, drone, tape keys, strings, pad, drums.\n"
+                           "static const int PresetTrimSynths = 7;\n"
+                           "/// Each preset's level correction in tenths of a dB, 1024 a synth.\n"
+                           "static const short PresetTrimTenths[PresetTrimSynths][1024] = {\n";
+        for ( size_t k = 0; k < synths; ++k )
+        {
+            text += "{";
+            for ( size_t i = 0; i < 1024; ++i )
+                text += fmt( "%d%s%s", table[k][i], i + 1 < 1024 ? "," : "", i % 32 == 31 && i + 1 < 1024 ? "\n" : "" );
+            text += k + 1 < synths ? "},\n" : "}\n";
+        }
+        text += "};\n";
+        std::FILE *f = std::fopen( path, "wb" );
+        if ( f != nullptr )
+        {
+            std::fwrite( text.data(), 1, text.size(), f );
+            std::fclose( f );
+        }
+        check( f != nullptr, "the table of trims written", path + info );
+        return;
+    }
+    check( silent == 0, "no preset next to silent (20 dB under its synth's middle one)",
+           fmt( "%d of %d;", silent, static_cast<int>( jobs.size() ) ) + info );
+    check( off == 0, "with its trim every preset lies within 2 dB of its synth's others",
+           fmt( "%d of %d off", off, static_cast<int>( jobs.size() ) ) + worst );
 }
 
 /**
@@ -2716,9 +2895,13 @@ void testSounds()
             {
                 ParamStore q;
                 q.parseText( std::string( "compose.style=" ) + style );
-                std::vector<int> groups;
+                // (A third phase returns to the first one's sound: the same preset on the same row counts once.)
+                std::set<std::pair<int, int>> sounds;
                 for ( const SoundPick &k : composePiece( q, seed, 6.0 ).m_sounds )
-                    if ( k.m_module == static_cast<int>( ModuleE::VOICE ) ) groups.push_back( k.m_preset / 64 );
+                    if ( k.m_module == static_cast<int>( ModuleE::VOICE ) )
+                        sounds.insert( { k.m_instance, k.m_preset } );
+                std::vector<int> groups;
+                for ( const auto &s : sounds ) groups.push_back( s.second / 64 );
                 std::sort( groups.begin(), groups.end() );
                 ++pieces;
                 twice += std::adjacent_find( groups.begin(), groups.end() ) != groups.end();
@@ -2847,6 +3030,57 @@ void testSounds()
            "a concert's next piece brings its sounds on the knobs, a jump back the first's",
            fmt( "start %d, hand kept %d, next piece %d, jump inside %d, jump back %d", atFirst, atKept, atSecond,
                 atInside, atBack ) );
+    // The second sequence phase in another sound (23.12.2026): the main sequence only, while its row is silent, the
+    // cutoff's knob where it was, a third phase back in the first sound. A jump over the change takes that sound with
+    // it and leaves every other knob as the player has it.
+    int         later = 0, changed = 0, sounding = 0, elsewhere = 0, moved = 0;
+    const int   mainCut = p.id( ModuleE::VOICE, 1, voice::CUTOFF );
+    const int   mainLevel = p.id( ModuleE::ROW, 1, row::LEVEL );
+    std::string jumps;
+    for ( int st = 0; st < 5; ++st )
+        for ( uint64_t seed = 1; seed <= 4; ++seed )
+        {
+            ParamStore q;
+            q.set( q.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( st ) );
+            const Score         sc = composePiece( q, seed, 12.0 );
+            std::vector<double> entries;
+            for ( const Marker &m : sc.m_markers )
+                if ( m.m_text.rfind( "Einsatz", 0 ) == 0 ) entries.push_back( m.m_beat );
+            later += entries.size() > 1;
+            double at = -1.0;
+            for ( const KnobSet &k : sc.m_knobs )
+            {
+                if ( k.m_kind != PartKnob ) continue;
+                if ( at < 0.0 ) at = k.m_beat;
+                elsewhere += k.m_instance != 1;
+                moved += k.m_param == mainCut;
+            }
+            changed += at >= 0.0;
+            for ( const NoteEvent &n : sc.m_notes )
+                sounding += at >= 0.0 && n.m_part == PartE::ROW2 && n.m_beat < at - 1e-6 && n.m_beat + n.m_length > at;
+            if ( at < 0.0 || !jumps.empty() ) continue;
+            Engine je;
+            je.params().copyValuesFrom( q );
+            je.prepare( 48000.0, 512 );
+            je.load( sc );
+            const int   lead = q.id( ModuleE::LEAD, 0, lead::CUTOFF );
+            const float before = je.params().get( mainLevel );
+            je.params().set( lead, 1234.0f );
+            je.seek( at + 1.0 );
+            bool there = je.params().get( lead ) == 1234.0f && je.soundPart() == at;
+            for ( const KnobSet &k : sc.m_knobs )
+                there = there && ( k.m_beat != at || je.params().get( k.m_param ) == k.m_value );
+            je.seek( 0.0 );
+            const bool back =
+                je.params().get( lead ) == 1234.0f && je.params().get( mainLevel ) == before && je.soundPart() < 0.0;
+            jumps = fmt( "there %d, back %d", there, back );
+        }
+    check( later > 0 && changed >= ( 3 * later + 3 ) / 4 && sounding == 0 && elsewhere == 0 && moved == 0,
+           "the second phase's main sequence in another sound, changed while it is silent",
+           fmt( "%d of %d pieces with a second phase, %d notes over the change, %d knobs of other rows, %d cutoffs",
+                changed, later, sounding, elsewhere, moved ) );
+    check( jumps == "there 1, back 1", "a jump over the change takes the phase's sound and leaves the other knobs",
+           jumps );
 }
 
 /**
@@ -4438,6 +4672,7 @@ const TestSection Sections[] = {
     { "testMixBus", testMixBus },
     { "testAddon", testAddon },
     { "testPresets", testPresets },
+    { "testPresetTrims", testPresetTrims },
     { "testBlendAndBus", testBlendAndBus },
     { "testSendsAD", testSendsAD },
     { "testTunings", testTunings },

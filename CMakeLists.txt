@@ -66,6 +66,7 @@ if(EPH_BUILD_TOOLS)
     add_subdirectory(Tools/pieces)
     add_subdirectory(Tools/render)
     family_soundcheck(eph_render)   # the sound regression check (Tools/soundcheck.py, 02.10.2026)
+    family_harmonycheck(eph_render)   # how much of the scores grates (Tools/harmonycheck.py, 23.12.2026)
     add_subdirectory(Tests)
 endif()
 

@@ -16,6 +16,10 @@
  * distance, the drone's auto pan, the tape keys' spread stay where the mix and the composer put them; so do
  * the atmosphere's amounts (wind, sweeps, bleeps, grains), which the composer moves along the form.
  *
+ * **How loud they are.** Each carries what brings it to the loudness of its synth's middle preset (m_trimDb,
+ * 23.12.2026; measured on a short phrase by testPresetTrims, PresetTrims.inl). The composer puts it on the fader
+ * of the voice it gives the preset to; whoever loads a preset by hand keeps the fader where it is.
+ *
  * **Tuning.** Nothing a preset sets moves the pitch away from the rest: there is no transposition among the
  * knobs, the detune stays between 0 and 3 cents in the foundation (the drone, the bass groups: the pure
  * intervals of the dark-ambient addon) and at most 12 elsewhere, the drift at most 7, the lead's vibrato at
@@ -37,7 +41,8 @@ struct SoundPreset
     std::string m_group;   ///< its group (a submenu)
     std::string m_name;    ///< its name
     std::vector<std::pair<int, float>>
-        m_values;   ///< every knob it sets (all but presetLeaves), by index in the module
+          m_values;          ///< every knob it sets (all but presetLeaves), by index in the module
+    float m_trimDb = 0.0f;   ///< what brings it to the loudness of its synth's middle preset (PresetTrims.inl), dB
 };
 
 /**

@@ -31,6 +31,18 @@ STEMS = "dir"   # "dir": --stems names a directory; "prefix": --stems names a pr
 MIX_TOL = 1.0       # LU: the mix's integrated loudness
 STEM_TOL = 3.0      # LU: a stem's loudness relative to the mix
 QUIET = -40.0       # LU below the mix: quieter than this, a stem is only checked for staying quiet (under -34)
+# The place of every voice (23.12.2026): a stem whose name contains the first, if it sounds at all, lies between the two
+# (LU against the mix), whatever was recorded. A lead 24 LU down and a filter screaming 12 over it had both been recorded
+# as normal; --update now refuses such a state.
+PLACES = [
+    ("Row_", -20, 3),
+    ("Lead", -18, 3),
+    ("Drone", -22, 3),
+    ("Tape_Keys", -20, 3),
+    ("Strings", -26, 0),
+    ("Poly", -20, 3),
+    ("Drums", -20, 0),
+]
 # The cases: a name and the render tool's arguments (the seed, the style, the length).
 CASES = [
     ('cosmic', ['--seed', '7', '--minutes', '4', '--set', 'compose.style=Cosmic']),
@@ -128,6 +140,17 @@ def run_case(exe, work, name, args):
     return name, result
 
 
+def misplaced(now):
+    """The voices outside their place in the mix (PLACES), as lines."""
+    bad = []
+    for name, n in now.items():
+        for stem, v in n["stems"].items():
+            for part, low, high in PLACES:
+                if part in stem and v is not None and not low <= v <= high:
+                    bad.append("%s: %s %s LU against the mix, its place is %g to %g" % (name, stem, v, low, high))
+    return bad
+
+
 def compare(golden, now):
     """The lines that break the bands, empty when everything holds."""
     bad = []
@@ -182,6 +205,11 @@ def main():
     if os.path.exists(GOLDEN):
         with open(GOLDEN, encoding="utf-8") as f:
             golden = json.load(f)["cases"]
+    lost = misplaced(now)
+    if a.update and lost:
+        print("  " + "\n  ".join(lost))
+        print("soundcheck: not recorded -- a voice is out of its place (PLACES)")
+        return 1
     if a.update:
         golden.update(now)
         os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
@@ -195,7 +223,7 @@ def main():
     if missing:
         print("soundcheck: nothing recorded for %s -- run with --update" % ", ".join(missing))
         return 1
-    bad = compare(golden, now)
+    bad = lost + compare(golden, now)
     for line in bad:
         print("  " + line)
     print("soundcheck: %s" % ("%d out of their bands" % len(bad) if bad else "every case inside its bands"))
