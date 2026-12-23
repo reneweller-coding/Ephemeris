@@ -22,8 +22,8 @@ filter comes to rest below the note it plays.
 **In tune** (23.12.2026). Cross modulation pushed the second oscillator a semitone or more above its note; it now keeps
 the note and leaves the timbre. Bell Lead, Cosmic Siren and Cosmic Drip, which use it, sit on the chords, and the siren's
 slow sway is a matter of cents. Pads and leads on a high pass, some of them next to silent, are back in the mix. The
-Wasp and the Polivoks filter no longer run away into a scream when they are swept wide open. A patch of your own with
-Cross Mod turned up sounds lower than before: at the pitch played.
+Wasp, the Polivoks and the diode ladder no longer run away into a scream when they are swept wide open. A patch of your
+own with Cross Mod turned up sounds lower than before: at the pitch played.
 
 **256 concerts to begin with.** The Concerts button in the header opens the browser on the factory's concerts and on
 your own `.ephset` files; the one taken is composed and plays. Each of the five styles in every form a concert takes:

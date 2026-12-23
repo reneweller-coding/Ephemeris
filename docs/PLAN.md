@@ -50,10 +50,10 @@ Teiltönen der Note gemessen. Drei Gruppen lagen daneben, der Rest steht auf wen
 - **Cross Mod** (`crossModMean`, Vco.h): VCO 1 schwingt VCO 2 in Oktaven gleich weit nach oben und unten, in Hertz also
   weiter nach oben. Seine mittlere Frequenz lag 100 bis 165 Cent zu hoch, mit jeder Note. Sie wird jetzt durch den
   Mittelwert geteilt: Die Klangfarbe bleibt, der Ton stimmt. Test in `testVcos` (alle Modelle, höchstens 1,3 Cent daneben).
-- **Wasp und Polivoks** liefen davon, sobald Hüllkurve, Tastatur und Filter-FM die Grenzfrequenz über 30 kHz trugen: Spitzen
-  vom Zwanzigfachen, ein Pfeifen bei 6,6 kHz, 36 dB über dem Platz im Mix. Der Limiter hat es bis dahin verdeckt. Ihr
-  Integrator geht jetzt nur bis 28 kHz (`SvfMaxGain`, Filters.h); `testFilterVoices` misst alle zehn Modelle weit offen und
-  vor dem Limiter. Gefunden hat es der Klangvergleich.
+- **Wasp, Polivoks und die Diodenleiter** liefen davon, sobald Hüllkurve, Tastatur und Filter-FM die Grenzfrequenz über
+  30 kHz trugen: Spitzen vom Zwanzigfachen, ein Pfeifen bei 6,6 kHz, 36 dB über dem Platz im Mix. Der Limiter hat es bis
+  dahin verdeckt. Ihr Integrator geht jetzt nur bis 28 kHz (`MaxStageGain`, Filters.h); `testFilters` und
+  `testFilterVoices` messen die Modelle weit offen und vor dem Limiter. Gefunden hat es der Klangvergleich.
 - **Hoch- und Bandpässe des Xpander** (Glass Pad, Bell Lead, Bright Stab, Vocal Pad, PPG Upper …) trugen die
   Grenzfrequenz eines offenen Tiefpasses: Von einem Klang mit wenigen Obertönen blieb nichts, Glass Pad lag bei bis zu
   −78 LUFS statt −28. Sie setzen jetzt nahe am Grundton an (leisestes Pad −38), und der Hochpass behält eine flache
