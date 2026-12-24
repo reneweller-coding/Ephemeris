@@ -122,8 +122,12 @@ const Shape &shapeOf( FigureE f )
         { { 0, 2, 4, 5, 7, 4, 2, 0 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },         // colour (the 5 is the mode's degree)
         { { 0, 1, 0, 4, 0, 1, 0, 6 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },         // Phrygian push
         { { 0, 2, 4, 7, -2, 0, 2, 5 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },        // spiral: i, then VI
+        // Up to the fourth and the fifth, not back over the second: that lies a semitone under the minor third the rows
+        // above hold, or over the drone's tonic in Phrygian (harmonycheck: a seed of Melodic grated 8.9 % of its time).
+        { { 0, 0, 0, 0, 0, 0, 2, 3 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },   // pulse
+        { { 0, 2, 0, 3, 0, 2, 0, 4 }, { 0, 0, 0, 0, 0, 0, 0, 0 } },   // pedal
     };
-    return Shapes[std::clamp( static_cast<int>( f ), 0, static_cast<int>( FigureE::SPIRAL ) )];
+    return Shapes[std::clamp( static_cast<int>( f ), 0, static_cast<int>( FigureE::PEDAL ) )];
 }
 
 /**
@@ -178,6 +182,51 @@ int quantisedDegree( int scale, Rng &dice )
     return fromSeven( scale, Degrees[k] );
 }
 
+/**
+ * @brief The canon's answer a fifth up, a tonal one (24.12.2026): the fifth is answered by the root, as counterpoint has it,
+ *        and a tone whose fifth is diminished by its fourth. A fifth on everything turned the anchor A E A E of a
+ *        Phrygian row into E Bb E Bb, a tritone and the minor second over the drone, for minutes.
+ * @param[in] scale  the scale
+ * @param[in] d      the degree the row before plays
+ * @return the degree that answers it
+ */
+int tonalAnswer( int scale, int d )
+{
+    const int n = scaleSize( scale ), fifth = fromSeven( scale, 4 );
+    if ( d - n * floorDiv( d, n ) == fifth ) return d + n - fifth;
+    return d + fifth - ( scaleSemitones( scale, d + fifth ) - scaleSemitones( scale, d ) == 6 ? 1 : 0 );
+}
+
+/**
+ * @brief A tone of a row above the bass over the bass's chord (24.12.2026): one that lies a semitone beside the chord's
+ *        root, third or fifth goes to it, every other stays where the figure has it. The upper rows played on as if the
+ *        bass had not moved, so A E A E stood against a Bb and its F for as long as the chord lasted. None goes to a
+ *        tone a semitone beside the tonic, where the drone lies -- unless it is the chord's root and the drone goes along
+ *        (droneRoots; Doom's never does).
+ * @param[in] scale  the scale
+ * @param[in] chord  the degree of the bass's chord (0: the tonic, nothing moves)
+ * @param[in] tone   the tone, semitones above the row's root
+ * @param[in] along  whether the drone goes along with a root a semitone beside it
+ * @return the tone, or its neighbour in the chord
+ */
+int ledTo( int scale, int chord, int tone, bool along )
+{
+    const int n = scaleSize( scale );
+    if ( chord - n * floorDiv( chord, n ) == 0 ) return tone;
+    int near = 0;
+    for ( const int step : { 4, 2, 0 } )   // the root last: where two of them are near, it decides
+    {
+        if ( n != 7 && step == 2 ) continue;   // a pentatonic scale has no thirds to stack
+        const int t = scaleSemitones( scale, chord + fromSeven( scale, step ) ) - tone;
+        const int d = t - 12 * floorDiv( t + 6, 12 );   // the shortest way there, -6..5
+        if ( d == 0 ) return tone;
+        const int  beside = ( tone + d ) - 12 * floorDiv( tone + d, 12 );
+        const bool rubs = ( beside == 1 || beside == 11 ) && !( along && step == 0 );
+        if ( ( d == 1 || d == -1 ) && !rubs ) near = d;
+    }
+    return tone + near;
+}
+
 template <size_t N>
 /**
  * @brief One of the figures @p f, drawn from @p g with the weights @p w.
@@ -203,8 +252,9 @@ FigureE drawFigure( const FigureE ( &f )[N], const float ( &w )[N], Rng &g )
 
 const char *figureName( FigureE f )
 {
-    static const char *const Names[] = { "Classic",     "Octave Pendulum", "Fifth Anchor",  "3+1 Pulse", "Stairs Up",
-                                         "Stairs Down", "Colour",          "Phrygian Push", "Spiral",    "Canon" };
+    static const char *const Names[] = { "Classic",   "Octave Pendulum", "Fifth Anchor", "3+1 Pulse",
+                                         "Stairs Up", "Stairs Down",     "Colour",       "Phrygian Push",
+                                         "Spiral",    "Pulse",           "Pedal",        "Canon" };
     return Names[std::clamp( static_cast<int>( f ), 0, static_cast<int>( FigureE::COUNT ) - 1 )];
 }
 
@@ -268,8 +318,10 @@ void Rack::generate( int row, RowRoleE role )
     {
     case RowRoleE::BASS:
     {
-        static const F     f[] = { F::CLASSIC, F::OCTAVE_PENDULUM, F::FIFTH_ANCHOR, F::THREE_PLUS_ONE };
-        static const float w[] = { 0.25f, 0.30f, 0.30f, 0.15f };
+        // The pulse and the pedal since 24.12.2026: 40 % of the bass's moves were octaves, in 195 sequences of the
+        // style's MIDI files the median is 1 % (a tenth have half), and every fourth move there repeats the tone.
+        static const F f[] = { F::CLASSIC, F::OCTAVE_PENDULUM, F::FIFTH_ANCHOR, F::THREE_PLUS_ONE, F::PULSE, F::PEDAL };
+        static const float w[] = { 0.18f, 0.20f, 0.20f, 0.12f, 0.15f, 0.15f };
         r.m_figure = drawFigure( f, w, g );
         break;
     }
@@ -290,7 +342,7 @@ void Rack::generate( int row, RowRoleE role )
     }
     default: r.m_figure = F::CLASSIC; break;
     }
-    // The canon: the row before, three steps later or a fifth up.
+    // The canon: the row before, three steps later or a fifth up (tonalAnswer).
     const bool canonLater = g.uniform() < 0.5f;
     const Row &before = m_rows[std::max( 0, row - 1 )];
     for ( int i = 0; i < MaxSteps; ++i )
@@ -307,7 +359,7 @@ void Rack::generate( int row, RowRoleE role )
         {
             const int   L = std::max( 1, before.m_length );
             const Step &src = before.m_steps[canonLater ? ( ( i - 3 ) % L + L ) % L : i % L];
-            s.m_degree = src.m_degree + ( canonLater ? 0 : fromSeven( m_scale, 4 ) );
+            s.m_degree = canonLater ? src.m_degree : tonalAnswer( m_scale, src.m_degree );
             s.m_octave = src.m_octave;
             s.m_gate = src.m_gate;
         }
@@ -508,9 +560,11 @@ void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &lo
             NoteEvent e;
             e.m_beat = beat + r.m_divBeats * static_cast<double>( k ) / sub;
             e.m_part = rowPart( index );
-            e.m_pitch = std::clamp( rootNote( r ) + r.m_transpose + m_shift +
-                                        scaleSemitones( m_scale, degree + r.m_chord ) + 12 * s.m_octave,
-                                    0, 127 );
+            const int tone = scaleSemitones( m_scale, degree + r.m_chord ) + 12 * s.m_octave;
+            e.m_pitch = std::clamp(
+                rootNote( r ) + r.m_transpose + m_shift +
+                    ( index > 0 ? ledTo( m_scale, m_chordLog.back().second, tone, m_style != StyleE::DOOM ) : tone ),
+                0, 127 );
             e.m_accent = s.m_accent && k == 0;
             e.m_bright = r.m_mod[r.m_modPos];
             e.m_decay = r.m_decay[r.m_decayPos];

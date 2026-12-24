@@ -9,6 +9,16 @@ theme -- a head, an open and a closed ending, a contrast -- that returns through
 scale of its own; Keep Key on the Set page holds them. Pieces and concerts saved before sound different with this
 version: their seeds and knobs are kept, the notes are composed anew.
 
+**Leads that walk** (24.12.2026). The theme moves on the whole scale now, not on five notes of it, and has one leap a
+figure where it had two: between 18 and 26 percent of its intervals are leaps of a fourth or more, by style (29 to 38 until
+now; 21 in 85 pieces of Jarre and Vangelis). Its rhythms are built, not taken from a list of twelve. How calm it is has not
+changed.
+
+**Sequences that hear the bass** (24.12.2026). When the bass moves to another chord, the rows above it lead the notes that
+would grind to the chord's own and keep all others. A row that answers another a fifth higher does so as counterpoint has it,
+without the tritone. And the bass has two more figures: a pulse on one note with a turn at its end, and a pedal under a line
+that climbs. The most grating of sixty pieces does so for 2.9 percent of its time.
+
 **Filters that know the form** (23.12.2026). Into every peak the main sequence's filter opens over sixteen to sixty-four
 bars, more than three octaves, its resonance rising with it; it closes in the breakdown. The next row follows a little
 later, and in a bridge the strings pass through the phaser. The player's hands are on the main sequence most of the

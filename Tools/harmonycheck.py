@@ -28,11 +28,11 @@ SEEDS = 12
 # The styles: a name, the render tool's arguments, and the limits in per cent: the grating time's median and its worst
 # seed, the median share of the notes off the scale.
 STYLES = [
-    ("Cosmic", ["--minutes", "12", "--score-only", "--set", "compose.style=Cosmic"], 1.5, 4, 1.5),
-    ("Doom", ["--minutes", "12", "--score-only", "--set", "compose.style=Doom"], 1.5, 5, 2.5),
-    ("Melodic", ["--minutes", "12", "--score-only", "--set", "compose.style=Melodic"], 1.5, 6, 2.5),
-    ("Modern", ["--minutes", "12", "--score-only", "--set", "compose.style=Modern"], 1.5, 5, 1.5),
-    ("Drift", ["--minutes", "12", "--score-only", "--set", "compose.style=Drift"], 1.5, 4, 1.5),
+    ("Cosmic", ["--minutes", "12", "--score-only", "--set", "compose.style=Cosmic"], 1.5, 3.5, 1.5),
+    ("Doom", ["--minutes", "12", "--score-only", "--set", "compose.style=Doom"], 1.5, 4, 2.5),
+    ("Melodic", ["--minutes", "12", "--score-only", "--set", "compose.style=Melodic"], 1.5, 4, 2.5),
+    ("Modern", ["--minutes", "12", "--score-only", "--set", "compose.style=Modern"], 1.5, 3, 1.5),
+    ("Drift", ["--minutes", "12", "--score-only", "--set", "compose.style=Drift"], 1.5, 3, 1.5),
 ]
 # Parts without a pitch that counts.
 UNPITCHED = {"kick", "ghost", "perc", "drums", "fx", "sfx", "texture", "vocal", "field", "atmo"} | {

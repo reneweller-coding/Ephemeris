@@ -185,6 +185,20 @@ function(family_harmonycheck target)
     set_tests_properties(harmonycheck PROPERTIES LABELS "sound;slow" SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endfunction()
 
+# family_melodycheck(<render target>): the melody check (Tools/melodycheck.py, 24.12.2026) as the ctest "melodycheck",
+# labelled sound and slow: how much of a phrase comes back, its range, its leaps and steps, over many seeds, beside what
+# transcriptions of real pieces measure. No audio. Python with numpy; without it the test reports itself skipped (77).
+function(family_melodycheck target)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(NOT Python3_Interpreter_FOUND OR NOT TARGET ${target} OR NOT EXISTS "${CMAKE_SOURCE_DIR}/Tools/melodycheck.py")
+        message(STATUS "melodycheck: no python or no ${target}, no test")
+        return()
+    endif()
+    add_test(NAME melodycheck COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/Tools/melodycheck.py"
+                                      --exe "$<TARGET_FILE:${target}>" --work "${CMAKE_BINARY_DIR}/melodycheck")
+    set_tests_properties(melodycheck PROPERTIES LABELS "sound;slow" SKIP_RETURN_CODE 77 TIMEOUT 1800)
+endfunction()
+
 # family_link(<target>): Ableton Link (GPL-2.0-or-later) for the standalone's tempo, bar phase and start/stop with
 # other apps (02.10.2026, Plugin/LinkClock.h): this repository's ThirdParty/link, else the sibling Phosphene's, else
 # fetched from GitHub (Link-4.1 with its asio). Link's own CMakeLists (examples, tests) is never added: only its config.

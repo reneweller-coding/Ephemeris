@@ -1286,7 +1286,8 @@ void testHarmony()
     }
     check( !lydianFifth, "no fifth up in Lydian, where the centre would leave the scale", "" );
 
-    // The bass row under a chord (RackOp::Chord): moved diatonically, the counter row untouched.
+    // The bass row under a chord (RackOp::Chord): moved diatonically; the counter row stays, but for the tones a semitone
+    // beside the chord's, which go to it (ledTo, 24.12.2026).
     {
         auto play = []( bool chord )
         {
@@ -1305,13 +1306,22 @@ void testHarmony()
             return s;
         };
         const Score plain = play( false ), moved = play( true );
-        int         bassWrong = 0, counterWrong = 0, bassMoved = 0;
+        int         bassWrong = 0, counterWrong = 0, bassMoved = 0, led = 0;
         for ( size_t i = 0; i < plain.m_notes.size() && i < moved.m_notes.size(); ++i )
         {
             const NoteEvent &a = plain.m_notes[i], &b = moved.m_notes[i];
             if ( a.m_part == PartE::ROW2 )
             {
-                counterWrong += a.m_pitch != b.m_pitch ? 1 : 0;
+                // F A C over A minor: E goes to F and B to C, everything else is where it was.
+                const int  d = b.m_pitch - a.m_pitch, from = pitchClass( a.m_pitch ), to = pitchClass( b.m_pitch );
+                const bool inChord = to == 5 || to == 9 || to == 0;
+                if ( a.m_beat < 16.0 || d == 0 )
+                    counterWrong += d != 0 || ( a.m_beat >= 16.0 && ( from == 4 || from == 11 ) ) ? 1 : 0;
+                else
+                {
+                    counterWrong += std::abs( d ) != 1 || !inChord ? 1 : 0;
+                    ++led;
+                }
                 continue;
             }
             const int d = b.m_pitch - a.m_pitch;
@@ -1323,9 +1333,11 @@ void testHarmony()
                 ++bassMoved;
             }
         }
-        check( plain.m_notes.size() == moved.m_notes.size() && bassWrong == 0 && counterWrong == 0 && bassMoved > 20,
-               "a chord moves the bass row down to VI in the scale and leaves the counter row",
-               fmt( "%d bass notes moved, %d wrong, %d counter notes changed", bassMoved, bassWrong, counterWrong ) );
+        check( plain.m_notes.size() == moved.m_notes.size() && bassWrong == 0 && counterWrong == 0 && bassMoved > 20 &&
+                   led > 0,
+               "a chord moves the bass row down to VI in the scale, the counter row only off the chord's neighbours",
+               fmt( "%d bass notes moved, %d wrong, %d counter notes led, %d wrong", bassMoved, bassWrong, led,
+                    counterWrong ) );
     }
 
     // Pieces: the bass follows the chord, the transposer only moves by +7, +5, -3, the drone stays, the end is open.
@@ -1391,7 +1403,7 @@ void testSequencing()
     section( "sequencing after the style guide" );
     // Figures: every archetype turns up; the first step sounds on the root or the fifth; rests and accents per eight.
     std::set<int> seen;
-    int           badFirst = 0, badRests = 0, badAccents = 0, rows = 0;
+    int           badFirst = 0, badRests = 0, badAccents = 0, rows = 0, answers = 0, tritones = 0;
     for ( int seed = 1; seed <= 60; ++seed )
     {
         ParamStore p;
@@ -1407,6 +1419,20 @@ void testSequencing()
             const FigureE f = r.figure( row );
             seen.insert( static_cast<int>( f ) );
             ++rows;
+            // A canon a fifth up answers every tone by its fifth or its fourth, never by a tritone.
+            if ( f == FigureE::CANON && row > 0 )
+            {
+                const int   scale = p.getInt( p.id( ModuleE::COMPOSE, 0, compose::SCALE ) );
+                const Step *before = r.steps( row - 1 );
+                int         up = 0, bad = 0;
+                for ( int i = 0; i < 4; ++i )
+                {
+                    const int d = st[i].m_degree - before[i].m_degree;
+                    up += d == 3 || d == 4 ? 1 : 0;
+                    bad += scaleSemitones( scale, st[i].m_degree ) - scaleSemitones( scale, before[i].m_degree ) == 6;
+                }
+                if ( up == 4 ) ++answers, tritones += bad;
+            }
             if ( f != FigureE::CANON && ( !st[0].m_gate || ( st[0].m_degree != 0 && st[0].m_degree != 4 ) ) )
                 ++badFirst;
             for ( int b = 0; b < 16; b += 8 )
@@ -1423,6 +1449,8 @@ void testSequencing()
     check( badFirst == 0 && badRests == 0 && badAccents == 0,
            "root or fifth first, the rests and accents of each eight",
            fmt( "%d first steps, %d rest counts, %d accents wrong of %d rows", badFirst, badRests, badAccents, rows ) );
+    check( answers > 0 && tritones == 0, "a canon a fifth up is answered tonally, without a tritone",
+           fmt( "%d tritones in %d canons", tritones, answers ) );
 
     // A row played with rack events: ratchets, the doubled pulse, the thinning.
     auto play = []( const std::vector<RackEvent> &events, const char *extra )

@@ -107,6 +107,25 @@ None) länger als 0,06 Schläge zusammen klingen: im Median je Stil 6,2 bis 14,3
 - Der Bordun geht bei einer II auf der kleinen Sekunde oder einem Leittonakkord mit (`droneRoots`), außer in Doom.
 - Der Lead war ein Irrweg über die Skala. Jetzt trägt ihn ein Thema (`LeadTheme`: Kopf, offener und geschlossener Schluss,
   Kontrast), das beste von 48 Entwürfen nach `catchiness`, in Perioden mit Pausen, an die Akkorde angepasst.
+- **Das Thema geht, statt zu springen (24.12.2026).** Es lief auf einer Leiter aus fünf Tönen (`ladderOf`, Moll-Pentatonik),
+  in der jeder zweite Nachbar eine Terz entfernt ist, und jeder Ton auf Schlag 1 und 3 oder ab anderthalb Schlägen rückte auf
+  einen Akkordton: 29 bis 38 % der Intervalle waren Sprünge ab einer Quarte. In 85 Stücken von Jarre und Vangelis (MIDI, nur
+  Statistik) sind es 21 %, dafür 47 % Schritte (hier 30 bis 37 %). Jetzt ist die Leiter die ganze Skala (`LadderSteps` 7), nur
+  die Eins und Töne ab zwei Schlägen müssen Akkordtöne sein, und `catchiness` will einen Sprung je Figur statt ein bis zwei.
+  Die Rhythmen sind keine Liste von zwölf mehr, sondern werden aus halben Takten gebaut (`cells`). Danach: Sprünge 18 bis
+  26 %, Schritte 33 bis 44 %, Reibung unverändert (höchstens 0,4 % im Median). Die Dichte (2,2 bis 2,6 Töne je Takt, dort 4,4) bleibt: Die Ruhe gehört zum Stil. Feste
+  Prüfung: `melodycheck` (Tools/melodycheck.py).
+- **Die oberen Reihen folgen dem Bass (24.12.2026).** Den Akkord spielte nur die erste Reihe, die anderen liefen weiter wie
+  auf der Tonika: A E A E gegen B und F, solange der Akkord dauerte. Jetzt rückt ein Ton, der einen Halbton neben Grundton,
+  Terz oder Quinte liegt, auf ihn (`ledTo`), alle anderen bleiben, die Figur bleibt erkennbar; nie auf einen Nachbarn der
+  Tonika, solange der Bordun dort liegt.
+- **Der Kanon in der Quinte antwortet tonal (24.12.2026).** Die Quinte der ersten Reihe wird mit dem Grundton beantwortet
+  (`tonalAnswer`). Real beantwortet wurde aus dem Quintanker A E A E im Phrygischen E B E B, ein Tritonus und eine kleine
+  Sekunde über dem Bordun, minutenlang. Der schlechteste von sechzig Seeds reibt jetzt 2,9 % der Zeit (vorher 3,8, mit den
+  neuen Figuren ohne beides 8,9); die Grenzen von `harmonycheck` sind enger (3 bis 4 statt 4 bis 6 %).
+- **Puls und Orgelpunkt (24.12.2026).** Zwei Figuren mehr für den Bass: D D D D D D F G und D F D G D F D A (`FigureE::PULSE`,
+  `PEDAL`). 40 % der Bewegungen der ersten Reihe waren Oktaven; in 195 Sequenzen des Stils (MIDI, nur Statistik) ist der
+  Median 1 %, ein Zehntel hat die Hälfte. Jetzt 14 bis 23 %.
 - Ein neuer Seed würfelt Tonart und Skala mit (`drawKeyAndScale`). Vorher standen 51 von 60 Stücken in A. `compose.keep_key`
   hält beide.
 

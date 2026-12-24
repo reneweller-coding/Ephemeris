@@ -20,65 +20,86 @@ constexpr double UnitBeats = 2.0 * BeatsPerBar;   ///< a unit of the theme: two 
 /** @brief One bar's rhythm: (onset, length) in beats. */
 using Cell = std::vector<std::pair<double, double>>;
 
+constexpr int LadderSteps = 7;    ///< a theme's steps in an octave
+constexpr int LowestStep = -4;    ///< the lowest step of a theme: the fifth under the tonic (a fourth down)
+constexpr int HighestStep = 10;   ///< the highest: the fourth over the octave
+
 /**
- * @brief The rhythms a theme is made of, from calm to busy: figures of one bar that carry a tune.
- * @return the cells
+ * @brief The rhythms a theme is made of, from calm to busy: figures of one bar that carry a tune. Made of halves of a bar,
+ *        and of figures that hold over its middle (24.12.2026; a dozen written ones until then, and of fourteen pieces nine
+ *        shared their rhythm with another: of sixteen pieces of Jarre and Vangelis fourteen have their own).
+ * @return the cells, two to five notes each
  */
 const std::vector<Cell> &cells()
 {
-    static const std::vector<Cell> List = {
-        { { 0.0, 3.0 }, { 3.0, 1.0 } },
-        { { 0.0, 2.0 }, { 2.0, 2.0 } },
-        { { 0.0, 2.0 }, { 2.0, 1.0 }, { 3.0, 1.0 } },
-        { { 0.0, 1.0 }, { 1.0, 1.0 }, { 2.0, 2.0 } },
-        { { 0.0, 1.5 }, { 1.5, 0.5 }, { 2.0, 2.0 } },
-        { { 0.0, 1.5 }, { 1.5, 1.5 }, { 3.0, 1.0 } },
-        { { 0.0, 3.0 }, { 3.0, 0.5 }, { 3.5, 0.5 } },
-        { { 0.0, 0.5 }, { 0.5, 0.5 }, { 1.0, 1.0 }, { 2.0, 2.0 } },
-        { { 0.0, 1.5 }, { 1.5, 0.5 }, { 2.0, 1.0 }, { 3.0, 1.0 } },
-        { { 0.5, 0.5 }, { 1.0, 1.0 }, { 2.0, 1.5 }, { 3.5, 0.5 } },
-        { { 0.0, 0.75 }, { 0.75, 0.75 }, { 1.5, 0.5 }, { 2.0, 2.0 } },
-        { { 0.0, 1.0 }, { 1.0, 0.5 }, { 1.5, 1.5 }, { 3.0, 0.5 }, { 3.5, 0.5 } },
-    };
+    static const std::vector<Cell> List = []
+    {
+        const std::vector<Cell> halves = {
+            { { 0.0, 2.0 } },
+            { { 0.0, 1.0 }, { 1.0, 1.0 } },
+            { { 0.0, 1.5 }, { 1.5, 0.5 } },
+            { { 0.0, 0.5 }, { 0.5, 1.5 } },
+            { { 0.5, 0.5 }, { 1.0, 1.0 } },
+            { { 0.0, 0.5 }, { 0.5, 0.5 }, { 1.0, 1.0 } },
+            { { 0.0, 1.0 }, { 1.0, 0.5 }, { 1.5, 0.5 } },
+            { { 0.0, 0.75 }, { 0.75, 0.75 }, { 1.5, 0.5 } },
+        };
+        std::vector<Cell> list = {
+            { { 0.0, 3.0 }, { 3.0, 1.0 } },
+            { { 0.0, 1.5 }, { 1.5, 2.5 } },
+            { { 0.0, 1.0 }, { 1.0, 3.0 } },
+            { { 0.0, 1.5 }, { 1.5, 1.5 }, { 3.0, 1.0 } },
+            { { 0.0, 1.5 }, { 1.5, 1.0 }, { 2.5, 1.5 } },
+            { { 0.0, 3.0 }, { 3.0, 0.5 }, { 3.5, 0.5 } },
+            { { 0.0, 1.0 }, { 1.0, 2.0 }, { 3.0, 1.0 } },
+            { { 0.0, 0.5 }, { 0.5, 1.0 }, { 1.5, 1.0 }, { 2.5, 1.5 } },
+            { { 0.0, 1.0 }, { 1.0, 0.5 }, { 1.5, 1.5 }, { 3.0, 0.5 }, { 3.5, 0.5 } },
+        };
+        for ( const Cell &a : halves )
+            for ( const Cell &b : halves )
+            {
+                if ( a.size() + b.size() < 2 || a.size() + b.size() > 5 ) continue;
+                Cell bar = a;
+                for ( const auto &n : b ) bar.push_back( { 2.0 + n.first, n.second } );
+                list.push_back( bar );
+            }
+        std::stable_sort( list.begin(), list.end(),
+                          []( const Cell &a, const Cell &b ) { return a.size() < b.size(); } );
+        return list;
+    }();
     return List;
 }
 
 /**
- * @brief The five notes of the octave a theme walks on: the minor pentatonic, or the major one in a major mode, each
- *        tone replaced by its neighbour where the scale has not got it.
+ * @brief The seven notes of the octave a theme walks on: the scale (the natural minor for the pentatonic, whose missing
+ *        tones writeUnit() replaces). Until 24.12.2026 a theme walked on five, and a step of it was a third as often as
+ *        not: one interval in three was a leap, in 85 pieces of Jarre and Vangelis one in five.
  * @param[in]  scale   the scale
- * @param[out] ladder  the five semitones above the tonic, rising
+ * @param[out] ladder  the seven semitones above the tonic, rising
  */
 void ladderOf( int scale, int *ladder )
 {
-    bool      in[12] = {};
-    const int n = scaleSize( scale );
-    for ( int d = 0; d < n; ++d ) in[scaleSemitones( scale, d ) % 12] = true;
-    const bool minor = in[3];
-    ladder[0] = 0;
-    ladder[1] = minor ? 3 : ( in[2] ? 2 : 1 );
-    ladder[2] = minor ? ( in[5] ? 5 : 6 ) : 4;
-    ladder[3] = in[7] ? 7 : 6;
-    ladder[4] = minor ? ( in[10] ? 10 : ( in[11] ? 11 : 9 ) ) : ( in[9] ? 9 : 10 );
+    for ( int d = 0; d < LadderSteps; ++d )
+        ladder[d] = scaleSemitones( scaleSize( scale ) == LadderSteps ? scale : 0, d );
 }
 
 /**
  * @brief The semitones above the tonic of a step on the ladder.
- * @param[in] ladder  the five semitones of the octave
+ * @param[in] ladder  the seven semitones of the octave
  * @param[in] step    the step, negative below the tonic
  * @return its semitones
  */
 int semitonesOf( const int *ladder, int step )
 {
-    const int octave = step >= 0 ? step / 5 : -( ( 4 - step ) / 5 );
-    return 12 * octave + ladder[step - 5 * octave];
+    const int octave = step >= 0 ? step / LadderSteps : -( ( LadderSteps - 1 - step ) / LadderSteps );
+    return 12 * octave + ladder[step - LadderSteps * octave];
 }
 
 /**
- * @brief How well a figure sticks: a range of a fifth to an octave, one highest note, mostly steps with a leap or
- *        two that turn back, rests on chord tones, few repeated notes.
+ * @brief How well a figure sticks: a range of a fifth to an octave, one highest note, mostly steps with one leap
+ *        that turns back, rests on chord tones, few repeated notes.
  * @param[in] notes   the figure
- * @param[in] ladder  the five semitones of the octave
+ * @param[in] ladder  the seven semitones of the octave
  * @return the score, higher is better
  */
 float catchiness( const std::vector<ThemeNote> &notes, const int *ladder )
@@ -88,7 +109,7 @@ float catchiness( const std::vector<ThemeNote> &notes, const int *ladder )
     const int top = *std::max_element( p.begin(), p.end() ), low = *std::min_element( p.begin(), p.end() );
     float     s = 0.0f;
     const int range = top - low;
-    s -= 0.35f * static_cast<float>( std::max( 0, 5 - range ) + std::max( 0, range - 12 ) );
+    s -= 0.35f * static_cast<float>( std::max( 0, 7 - range ) + std::max( 0, range - 12 ) );
     s += std::count( p.begin(), p.end(), top ) == 1 ? 1.0f : -0.5f;
     int leaps = 0, same = 0, turns = 0, dir = 0;
     for ( size_t i = 1; i < p.size(); ++i )
@@ -107,17 +128,18 @@ float catchiness( const std::vector<ThemeNote> &notes, const int *ladder )
             dir = now;
         }
     }
-    s += leaps == 0 ? -0.7f : ( leaps <= 2 ? 0.8f : 0.8f - static_cast<float>( leaps - 2 ) );
+    // (One leap a figure; two were as good until 24.12.2026, of five notes, and one interval in three was a leap.)
+    s += leaps == 0 ? 0.0f : 0.8f - 0.9f * static_cast<float>( leaps - 1 );
     s -= 0.6f * static_cast<float>( std::max( 0, same - 1 ) );
     s -= 0.4f * static_cast<float>( std::max( 0, turns - static_cast<int>( p.size() ) / 2 ) );
     for ( size_t i = 0; i < p.size(); ++i )
     {
         const int pc = pitchClass( p[i] );
-        if ( notes[i].m_length >= 1.5 ) s += pc == 0 || pc == ladder[3] || pc == 3 || pc == 4 ? 0.4f : -0.6f;
+        if ( notes[i].m_length >= 1.5 ) s += pc == 0 || pc == ladder[4] || pc == ladder[2] ? 0.4f : -0.6f;
     }
     std::sort( p.begin(), p.end() );
     const int distinct = static_cast<int>( std::unique( p.begin(), p.end() ) - p.begin() );
-    s += distinct >= 3 && distinct <= 5 ? 0.6f : -0.4f;
+    s += distinct >= 3 && distinct <= 6 ? 0.6f : -0.4f;
     return s;
 }
 
@@ -129,7 +151,7 @@ float catchiness( const std::vector<ThemeNote> &notes, const int *ladder )
 int drawStep( Rng &rng )
 {
     const float u = rng.uniform();
-    const int   size = u < 0.10f ? 0 : ( u < 0.66f ? 1 : ( u < 0.86f ? 2 : 3 ) );
+    const int   size = u < 0.08f ? 0 : ( u < 0.70f ? 1 : ( u < 0.86f ? 2 : ( u < 0.93f ? 3 : 4 ) ) );
     return rng.uniform() < 0.5f ? -size : size;
 }
 
@@ -139,7 +161,7 @@ int drawStep( Rng &rng )
  * @param[in]     a       the first bar's rhythm
  * @param[in]     b       the second bar's
  * @param[in]     start   the step it starts around
- * @param[in]     ladder  the five semitones of the octave
+ * @param[in]     ladder  the seven semitones of the octave
  * @param[in,out] rng     the random stream
  * @return the notes
  */
@@ -154,7 +176,7 @@ std::vector<ThemeNote> drawFigure( const Cell &a, const Cell &b, int start, cons
         for ( const auto &c : a )
         {
             if ( !v.empty() ) step += drawStep( rng );
-            step = std::clamp( step, -3, 7 );
+            step = std::clamp( step, LowestStep, HighestStep );
             v.push_back( { c.first, c.second, step } );
         }
         const bool sequence = a == b && rng.uniform() < 0.75f;
@@ -162,7 +184,7 @@ std::vector<ThemeNote> drawFigure( const Cell &a, const Cell &b, int start, cons
         for ( size_t k = 0; k < b.size(); ++k )
         {
             step = sequence && k + 1 < b.size() ? v[k].m_step + shift : step + drawStep( rng );
-            step = std::clamp( step, -3, 7 );
+            step = std::clamp( step, LowestStep, HighestStep );
             v.push_back( { BeatsPerBar + b[k].first, b[k].second, step } );
         }
         const float score = catchiness( v, ladder ) + ( sequence ? 0.6f : 0.0f );
@@ -190,9 +212,10 @@ std::vector<ThemeNote> answerTo( const std::vector<ThemeNote> &head, int one, in
         if ( n.m_beat < BeatsPerBar ) v.push_back( n );
     const int from = v.empty() ? 0 : v.back().m_step;
     int       rest = one;
-    for ( int octave = -5; octave <= 5; octave += 5 )
+    for ( int octave = -LadderSteps; octave <= LadderSteps; octave += LadderSteps )
         for ( int step : { one + octave, other + octave } )
-            if ( step >= -3 && step <= 7 && std::abs( step - from ) < std::abs( rest - from ) ) rest = step;
+            if ( step >= LowestStep && step <= HighestStep && std::abs( step - from ) < std::abs( rest - from ) )
+                rest = step;
     v.push_back( { BeatsPerBar, length, rest } );
     return v;
 }
@@ -358,12 +381,13 @@ void writeUnit( Score &score, const LeadPlan &plan, const std::vector<ThemeNote>
         const double     b = beat + n.m_beat;
         if ( b >= to - 0.05 ) return;
         const Ground g = groundAt( plan, b );
-        int          ladder[5];
+        int          ladder[LadderSteps];
         ladderOf( g.m_scale, ladder );
         const int  shift = pitchClass( g.m_shift + 6 ) - 6;
         const int  want = tonic + shift + semitonesOf( ladder, n.m_step );
         const bool up = before < 0 || n.m_step >= stepBefore;
-        const bool strong = std::fmod( b, 2.0 ) < 1e-6 || n.m_length >= 1.5;
+        // (Beat 3 too until 24.12.2026: every note of a calm theme then stood on a chord tone, a third or more from the last.)
+        const bool strong = std::fmod( b, BeatsPerBar ) < 1e-6 || n.m_length >= 2.0;
         const bool ends = last && k + 1 == unit.size();
         auto       pcOf = [&]( int p ) { return pitchClass( p - g.m_root ); };
         // A step of the theme stays a step: the note before is no candidate unless the theme repeats it.
@@ -405,7 +429,7 @@ bool inScale( int pitch, int rootPc, int scale )
 
 int themePitch( const LeadTheme &theme, size_t note, int scale, int tonic )
 {
-    int ladder[5];
+    int ladder[LadderSteps];
     ladderOf( scale, ladder );
     return theme.m_head.empty() ? tonic
                                 : tonic + semitonesOf( ladder, theme.m_head[note % theme.m_head.size()].m_step );
@@ -414,27 +438,29 @@ int themePitch( const LeadTheme &theme, size_t note, int scale, int tonic )
 LeadTheme drawTheme( int scale, float intensity, Rng &rng )
 {
     LeadTheme theme;
-    int       ladder[5];
+    int       ladder[LadderSteps];
     ladderOf( scale, ladder );
     // The rhythm first: a cell from the calm or the busy end by the intensity, and in the second bar the same cell
     // (the tune is its rhythm), a long note, or another cell.
     const int  count = static_cast<int>( cells().size() );
     const auto at = [&]( int k ) -> const Cell &
     { return cells()[static_cast<size_t>( std::clamp( k, 0, count - 1 ) )]; };
-    const float      centre = 2.0f + 7.0f * intensity;
-    const int        pick = static_cast<int>( std::lround( centre + 4.5f * ( rng.uniform() - rng.uniform() ) ) );
+    // (Two and three notes a bar are the first quarter of the cells, five the last third.)
+    const float      centre = static_cast<float>( count ) * ( 0.08f + 0.5f * intensity );
+    const float      spread = 0.3f * static_cast<float>( count );
+    const int        pick = static_cast<int>( std::lround( centre + spread * ( rng.uniform() - rng.uniform() ) ) );
     const Cell      &a = at( pick );
     const float      u = rng.uniform();
-    const Cell      &b = u < 0.55f ? a : ( u < 0.8f ? at( rng.below( 2 ) ) : at( pick - 1 - rng.below( 3 ) ) );
-    static const int Starts[] = { 0, 1, 3, 3, 5 };
+    const Cell      &b = u < 0.55f ? a : ( u < 0.8f ? at( rng.below( 2 ) ) : at( pick - 1 - rng.below( count / 4 ) ) );
+    static const int Starts[] = { 0, 2, 4, 4, 7 };
     theme.m_head = drawFigure( a, b, Starts[rng.below( 5 )], ladder, rng );
-    theme.m_open = answerTo( theme.m_head, 3, 2, 3.0 );    // the fifth or the fourth: it asks
-    theme.m_close = answerTo( theme.m_head, 1, 3, 4.0 );   // the third or the fifth: it rests
+    theme.m_open = answerTo( theme.m_head, 4, 3, 3.0 );    // the fifth or the fourth: it asks
+    theme.m_close = answerTo( theme.m_head, 2, 4, 4.0 );   // the third or the fifth: it rests
     // The contrast: another rhythm, starting where the head has its top.
-    int top = -3;
+    int top = LowestStep;
     for ( const ThemeNote &n : theme.m_head ) top = std::max( top, n.m_step );
-    const Cell &c = at( pick + ( pick > count / 2 ? -3 : 3 ) - rng.below( 2 ) );
-    theme.m_contrast = drawFigure( c, c, std::min( 6, top ), ladder, rng );
+    const Cell &c = at( pick + ( pick > count / 2 ? -1 : 1 ) * ( count / 5 + rng.below( count / 6 ) ) );
+    theme.m_contrast = drawFigure( c, c, std::min( HighestStep - 1, top ), ladder, rng );
     return theme;
 }
 
@@ -445,7 +471,7 @@ void writeLead( Score &score, const LeadPlan &plan, double from, double to, Rng 
     const LeadTheme &theme = plan.m_theme != nullptr ? *plan.m_theme : own;
 
     // The octave: the lowest in which the whole theme fits the register, and the one above for the last statements.
-    int lowest = 0, highest = 0, ladder[5];
+    int lowest = 0, highest = 0, ladder[LadderSteps];
     ladderOf( plan.m_scale, ladder );
     for ( const auto *unit : { &theme.m_head, &theme.m_open, &theme.m_close, &theme.m_contrast } )
         for ( const ThemeNote &n : *unit )

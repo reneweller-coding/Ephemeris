@@ -80,8 +80,9 @@ struct Step
  * @brief The figures a row is drawn from (the style guide's 4.2): the old free rules (Classic), and the
  *        archetypes -- octave pendulum (D2 D3 D2 D3 .. A2 D3), fifth anchor (D A D A' D A C A), the 3+1 pulse
  *        (D D D - D D D -), stairs up and down, the mode's colour (D F A B D' A F D in Dorian), the Phrygian
- *        push (D Eb D A D Eb D C), the arpeggio spiral (i, then VI), the canon (the row before, three steps
- *        later or a fifth up).
+ *        push (D Eb D A D Eb D C), the arpeggio spiral (i, then VI), the pulse on one tone with a turn at its end
+ *        (D D D D D D F G), the pedal under a line that moves (D F D G D F D A), the canon (the row before, three
+ *        steps later or a fifth up).
  */
 enum class FigureE : int
 {
@@ -94,6 +95,8 @@ enum class FigureE : int
     COLOUR,
     PHRYGIAN_PUSH,
     SPIRAL,
+    PULSE,
+    PEDAL,
     CANON,
     COUNT
 };

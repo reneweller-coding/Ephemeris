@@ -33,7 +33,7 @@ struct ThemeNote
 {
     double m_beat;     ///< its onset in beats from the unit's start
     double m_length;   ///< its length in beats
-    int    m_step;     ///< its step on the pentatonic above the tonic, negative below
+    int    m_step;     ///< its step on the scale above the tonic, negative below
 };
 
 /** @brief A piece's tune, in units of two bars. */
