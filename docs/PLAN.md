@@ -126,6 +126,12 @@ None) länger als 0,06 Schläge zusammen klingen: im Median je Stil 6,2 bis 14,3
 - **Puls und Orgelpunkt (24.12.2026).** Zwei Figuren mehr für den Bass: D D D D D D F G und D F D G D F D A (`FigureE::PULSE`,
   `PEDAL`). 40 % der Bewegungen der ersten Reihe waren Oktaven; in 195 Sequenzen des Stils (MIDI, nur Statistik) ist der
   Median 1 %, ein Zehntel hat die Hälfte. Jetzt 14 bis 23 %.
+- **Schlagzeug als Schleife (24.12.2026, `drawDrumLoop`).** „Melodic“ hatte ein Muster für alle Stücke, „Modern“ würfelte
+  Hi-Hat und Rim jeden Takt neu, kein Takt kam je wieder. Jetzt zieht jedes Stück Kick, Hi-Hat, offene Hi-Hat, leise Snare
+  oder Rim, Shaker und die Richtung der Toms und behält sie, mit einer Wendung im vierten Takt. Der Puls bleibt.
+- **Verschiedenheit als Prüfung (24.12.2026).** `varietycheck` (Tools/varietycheck.py) zählt je Stimme, wie viele Rhythmen
+  zwölf Seeds untereinander haben: Reihe 1 acht, Reihe 2 zehn, der Lead neun von elf. In den Schwestern fiel erst beim
+  Zählen auf, dass alle Stücke dieselbe Conga oder denselben Bass spielten.
 - Ein neuer Seed würfelt Tonart und Skala mit (`drawKeyAndScale`). Vorher standen 51 von 60 Stücken in A. `compose.keep_key`
   hält beide.
 

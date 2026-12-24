@@ -52,67 +52,119 @@ float offsetTo( const ParamStore &p, int id, float value )
 }
 
 /**
+ * @brief What a piece's drums play in every bar (24.12.2026): a mask holds a bar's sixteen steps, bit 0 its first. Until now
+ *        "Melodic" had one pattern for all pieces, and "Modern" threw its hats anew every bar, so that no bar was ever heard
+ *        twice.
+ */
+struct DrumLoop
+{
+    unsigned m_kick = 0;     ///< the kick
+    unsigned m_snare = 0;    ///< the snare
+    unsigned m_ghost = 0;    ///< soft snares (Melodic) or the rim (Modern)
+    unsigned m_hat = 0;      ///< the closed hat
+    unsigned m_open = 0;     ///< the open hat
+    unsigned m_shaker = 0;   ///< the shaker (0: none)
+    unsigned m_turn = 0;     ///< the hat's steps that change in the last bar of every four
+    int      m_fill = 0;     ///< which way the toms go
+};
+
+/**
+ * @brief The drums of a piece.
+ * @param[in] style  the style
+ * @param[in] seed   the seed
+ * @return the loop
+ */
+DrumLoop drawDrumLoop( StyleE style, uint64_t seed )
+{
+    Rng r;
+    r.seed( seed );
+    DrumLoop   d;
+    const auto one = [&r]( std::initializer_list<unsigned> of )
+    { return of.begin()[r.below( static_cast<int>( of.size() ) )]; };
+    // A cell of a beat, half a bar or a bar, each step with the chance of its place in the beat, said until the bar is full.
+    const auto cell = [&r]( const float ( &chance )[4] )
+    {
+        const float u = r.uniform();
+        const int   n = u < 0.35f ? 4 : ( u < 0.75f ? 8 : 16 );
+        unsigned    m = 0;
+        for ( int i = 0; i < n; ++i )
+            if ( r.uniform() < chance[i % 4] )
+                for ( int k = i; k < 16; k += n ) m |= 1u << k;
+        return m;
+    };
+    if ( style == StyleE::MELODIC )
+    {
+        // The eighties kit: the kick on one and three with a push, the snare on two and four, eighths or sixteenths.
+        d.m_kick = 0x0101u | one( { 0u, 0u, 0x0080u, 0x0400u, 0x0440u, 0x8000u, 0x0040u } );
+        d.m_snare = 0x1010u;
+        d.m_ghost = r.uniform() < 0.4f ? one( { 0x0080u, 0x8000u, 0x0200u } ) : 0u;
+        d.m_hat = one( { 0x5555u, 0x5555u, 0xFFFFu, 0xDDDDu, 0x7777u, 0x5D5Du, 0xD5D5u } );
+        d.m_open = one( { 0u, 0x4000u, 0x4040u, 0x4444u } );
+    }
+    else
+    {
+        // The sparse one, in half time: the snare on three, the hats a loop with holes, a rim beside the beat.
+        static const float Hat[4] = { 0.5f, 0.45f, 0.75f, 0.5f }, Rim[4] = { 0.05f, 0.12f, 0.3f, 0.2f };
+        d.m_kick = 0x0001u | one( { 0u, 0x0400u, 0x0040u, 0x0440u, 0x0080u, 0x4000u } );
+        d.m_snare = 0x0100u;
+        for ( int tries = 0; tries < 16 && ( d.m_hat & 0xFF00u ) == 0; ++tries ) d.m_hat = cell( Hat );
+        d.m_ghost = cell( Rim ) & ~0x0101u;
+        d.m_open = r.uniform() < 0.3f ? 0x4000u : 0u;
+    }
+    d.m_shaker = r.uniform() < 0.4f ? ( style == StyleE::MELODIC ? one( { 0xFFFFu, 0xEEEEu, 0xDDDDu } )
+                                                                 : one( { 0x5555u, 0x4444u, 0xEEEEu } ) )
+                                    : 0u;
+    d.m_turn = 1u << ( 9 + r.below( 7 ) );
+    d.m_fill = r.below( 3 );
+    return d;
+}
+
+/**
  * @brief Drums for a span, by style (PLAN 5.7): an eighties kit in "Melodic", a sparse one in "Modern",
  *        a lone tom now and then in "Doom". General MIDI numbers; toms are tuned by the engine.
  * @param[in,out] s      the score written to
  * @param[in]     style  the style
  * @param[in]     from   the span's first beat
  * @param[in]     to     the span's end in beats
- * @param[in,out] rng    the random stream
+ * @param[in]     loop   what the piece's drums play in every bar
  */
-void writeDrums( Score &s, StyleE style, double from, double to, Rng &rng )
+void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop &loop )
 {
     auto hit = [&]( double beat, int note, float vel )
     {
         if ( beat >= from && beat < to ) s.m_notes.push_back( { beat, 0.1, PartE::DRUMS, note, vel, false, false } );
     };
-    const bool sixteenths = rng.uniform() < 0.5f, shaker = rng.uniform() < 0.4f;
-    int        bar = 0;
+    int bar = 0;
     for ( double b = std::ceil( from / BeatsPerBar ) * BeatsPerBar; b < to; b += BeatsPerBar, ++bar )
     {
-        const bool fill = ( bar % 8 ) == 7;
-        switch ( style )
+        if ( style == StyleE::DOOM && bar % 2 == 0 ) hit( b, 45, 0.8f );
+        if ( style != StyleE::MELODIC && style != StyleE::MODERN ) continue;
+        const bool     full = style == StyleE::MELODIC;
+        const bool     fill = full ? ( bar % 8 ) == 7 : ( bar % 16 ) == 15;
+        const unsigned hat = bar % 4 == 3 ? loop.m_hat ^ loop.m_turn : loop.m_hat;
+        for ( int k = 0; k < 16; ++k )
         {
-        case StyleE::MELODIC:
-            hit( b, 36, 0.95f );
-            hit( b + 2.0, 36, 0.9f );
-            if ( rng.uniform() < 0.3f ) hit( b + 1.75, 36, 0.6f );
-            hit( b + 1.0, 38, 0.85f );
-            if ( !fill ) hit( b + 3.0, 38, 0.85f );
-            for ( double h = 0.0; h < 4.0; h += sixteenths ? 0.25 : 0.5 )
-                if ( !( fill && h >= 3.0 ) ) hit( b + h, 42, std::fmod( h, 1.0 ) == 0.5 ? 0.75f : 0.5f );
-            if ( rng.uniform() < 0.5f && !fill ) hit( b + 3.5, 46, 0.6f );
-            if ( fill )
-            {
-                hit( b + 3.0, 48, 0.8f );
-                hit( b + 3.25, 48, 0.7f );
-                hit( b + 3.5, 45, 0.8f );
-                hit( b + 3.75, 45, 0.75f );
-            }
-            if ( shaker )
-                for ( double h = 0.0; h < 4.0; h += 0.25 ) hit( b + h, 70, 0.35f );
-            break;
-        case StyleE::MODERN:
-            hit( b, 36, 0.9f );
-            if ( rng.uniform() < 0.4f ) hit( b + 2.5, 36, 0.7f );
-            hit( b + 2.0, 38, 0.8f );   // half time
-            for ( double h = 0.5; h < 4.0; h += 1.0 )
-                if ( rng.uniform() < 0.5f ) hit( b + h, 37, 0.6f );
-            for ( double h = 0.0; h < 4.0; h += 0.25 )
-                if ( rng.uniform() < 0.6f ) hit( b + h, 42, 0.3f + 0.3f * rng.uniform() );
-            if ( shaker )
-                for ( double h = 0.0; h < 4.0; h += 0.5 ) hit( b + h, 70, 0.3f );
-            if ( ( bar % 16 ) == 15 )
-            {
-                hit( b + 3.0, 48, 0.7f );
-                hit( b + 3.5, 45, 0.7f );
-            }
-            break;
-        case StyleE::DOOM:
-            if ( bar % 2 == 0 ) hit( b, 45, 0.8f );
-            break;
-        default: break;
+            const double at = b + 0.25 * k;
+            const auto   on = [k]( unsigned mask ) { return ( ( mask >> k ) & 1u ) != 0; };
+            const bool   toms = fill && k >= 12;   // the toms have the last beat of a fill to themselves
+            if ( on( loop.m_kick ) ) hit( at, 36, k == 0 ? 0.95f : ( k == 8 ? 0.9f : 0.62f ) );
+            if ( toms ) continue;
+            if ( on( loop.m_snare ) ) hit( at, 38, 0.84f );
+            if ( on( loop.m_ghost ) && !on( loop.m_snare ) ) hit( at, full ? 38 : 37, full ? 0.35f : 0.55f );
+            const bool open = on( loop.m_open );
+            if ( open ) hit( at, 46, 0.6f );
+            if ( on( hat ) && !open )
+                hit( at, 42,
+                     full ? ( k % 4 == 2 ? 0.75f : ( k % 2 == 0 ? 0.5f : 0.4f ) ) : ( k % 4 == 2 ? 0.58f : 0.4f ) );
+            if ( on( loop.m_shaker ) ) hit( at, 70, k % 4 == 2 ? 0.36f : 0.3f );
         }
+        if ( !fill ) continue;
+        // High to low, low to high, or high, a hole and twice the low one.
+        static const int   Toms[3][4] = { { 48, 48, 45, 45 }, { 45, 45, 48, 48 }, { 48, 0, 45, 45 } };
+        static const float Loud[4] = { 0.8f, 0.7f, 0.8f, 0.75f };
+        for ( int k = 0; k < 4; ++k )
+            if ( Toms[loop.m_fill][k] != 0 && ( full || k % 2 == 0 ) )
+                hit( b + 3.0 + 0.25 * k, Toms[loop.m_fill][k], Loud[k] );
     }
 }
 
@@ -693,7 +745,8 @@ void writeLayers( Piece &c )
                                         std::floor( 0.9 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
             if ( d1 - d0 >= 8 * BeatsPerBar )
             {
-                writeDrums( s, c.m_style, d0, d1, layers );
+                writeDrums( s, c.m_style, d0, d1,
+                            drawDrumLoop( c.m_style, mixSeed( c.m_seedOf( S_LAYERS ), 0x4C4F4F50ull ) ) );   // "LOOP"
                 kitFrom = d0;
             }
         }

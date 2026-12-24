@@ -19,6 +19,9 @@ would grind to the chord's own and keep all others. A row that answers another a
 without the tritone. And the bass has two more figures: a pulse on one note with a turn at its end, and a pedal under a line
 that climbs. The most grating of sixty pieces does so for 2.9 percent of its time.
 
+**Drums that loop** (24.12.2026). Each piece of Melodic and Modern has a drum pattern of its own and keeps it, with a turn
+in the fourth bar. Melodic had one for all pieces; Modern threw its hats anew every bar.
+
 **Filters that know the form** (23.12.2026). Into every peak the main sequence's filter opens over sixteen to sixty-four
 bars, more than three octaves, its resonance rising with it; it closes in the breakdown. The next row follows a little
 later, and in a bridge the strings pass through the phaser. The player's hands are on the main sequence most of the

@@ -199,6 +199,20 @@ function(family_melodycheck target)
     set_tests_properties(melodycheck PROPERTIES LABELS "sound;slow" SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endfunction()
 
+# family_varietycheck(<render target>): the variety check (Tools/varietycheck.py, 24.12.2026) as the ctest "varietycheck",
+# labelled sound and slow: how many different rhythms every voice has between the seeds, so that no voice comes to play the
+# same bar in every piece. No audio. Python with numpy; without it the test reports itself skipped (77).
+function(family_varietycheck target)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(NOT Python3_Interpreter_FOUND OR NOT TARGET ${target} OR NOT EXISTS "${CMAKE_SOURCE_DIR}/Tools/varietycheck.py")
+        message(STATUS "varietycheck: no python or no ${target}, no test")
+        return()
+    endif()
+    add_test(NAME varietycheck COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/Tools/varietycheck.py"
+                                       --exe "$<TARGET_FILE:${target}>" --work "${CMAKE_BINARY_DIR}/varietycheck")
+    set_tests_properties(varietycheck PROPERTIES LABELS "sound;slow" SKIP_RETURN_CODE 77 TIMEOUT 1800)
+endfunction()
+
 # family_link(<target>): Ableton Link (GPL-2.0-or-later) for the standalone's tempo, bar phase and start/stop with
 # other apps (02.10.2026, Plugin/LinkClock.h): this repository's ThirdParty/link, else the sibling Phosphene's, else
 # fetched from GitHub (Link-4.1 with its asio). Link's own CMakeLists (examples, tests) is never added: only its config.
