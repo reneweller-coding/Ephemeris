@@ -110,6 +110,8 @@ SHARED = (
     ("Core/include/@/synth/Oscillator.h", "eph", ("parh", "brk", "tot", "idm", "cine")),
     ("Core/include/@/Oversample.h", "parh", ("brk", "tot", "rite", "idm", "cine", "eph")),
     ("Core/include/@/synth/PercKernel.h", "parh", ("tot", "phos")),
+    ("Core/include/@/synth/Percussion.h", "rite", ("cine",)),
+    ("Core/src/synth/Percussion.cpp", "rite", ("cine",)),
     ("Core/include/@/synth/Piano.h", "brk", ("cine",)),
     ("Core/src/synth/Piano.cpp", "brk", ("cine",)),
     ("Core/include/@/synth/PianoDesign.h", "parh", ("brk", "cine")),
