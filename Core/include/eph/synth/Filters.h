@@ -112,6 +112,14 @@ EPH_FORCE_INLINE VT fpow2( VT x )
 }
 
 /**
+ * @brief The highest integrator gain of the diode ladder and of the slew-limited state-variable filters (Polivoks, Wasp):
+ *        28 kHz at the voices' 96 kHz (the diode ladder's 32). Between 30 and 40 kHz the trapezoidal rule let them run
+ *        away, to thirty times their input (23.12.2026: a Wasp swept open at 40 kHz screamed at 6.6 kHz, 36 dB over
+ *        its place in the mix).
+ */
+constexpr float MaxStageGain = 1.3f;
+
+/**
  * @brief The Moog transistor ladder (Huovilainen 2004; solved implicitly as D'Angelo and Välimäki 2014):
  *        v0' = w (tanh(x - k v3) - tanh v0), vi' = w (tanh v(i-1) - tanh vi).
  * @param[in,out] v  the four stage voltages (in: the last sample's, the Newton start; out: this sample's)
@@ -229,6 +237,7 @@ EPH_FORCE_INLINE VT otaCascade( VT *v, VT *s, VT x, VT g, VT k, float d, float r
 template <class VT>
 EPH_FORCE_INLINE VT svfNonlinear( VT *v, VT *s, VT x, VT g, VT R, float L, float a, VT morph, bool toBand = false )
 {
+    if ( L < 1.0f ) g = vmin( g, lanes<VT>( MaxStageGain ) );
     const VT one = lanes<VT>( 1.0f ), Lv = lanes<VT>( L ), Li = lanes<VT>( 1.0f / L ), A = lanes<VT>( a );
     const VT off = Lv * ftanh( A );
     const VT two = lanes<VT>( 2.0f );
@@ -272,6 +281,7 @@ EPH_FORCE_INLINE VT svfNonlinear( VT *v, VT *s, VT x, VT g, VT R, float L, float
 template <class VT>
 EPH_FORCE_INLINE VT diodeLadder( VT *v, VT *s, VT x, VT g, VT k )
 {
+    g = vmin( g, lanes<VT>( MaxStageGain ) );
     const VT one = lanes<VT>( 1.0f ), g2 = g + g;
     for ( int it = 0; it < Newton; ++it )
     {

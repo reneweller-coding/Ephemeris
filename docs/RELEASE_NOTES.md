@@ -1,5 +1,11 @@
 # Ephemeris release notes
 
+## 1.3.1 (25.12.2026): faults put right
+
+**Filters wide open.** The diode ladder, the Polivoks and the Wasp no longer run away when envelope, keyboard and a run of
+the composer's take their cutoff past 30 kHz: a sound could jump to a multiple of its level there. Nothing else has
+changed since 1.3.0; every piece keeps its notes.
+
 ## 1.3.0 (15.10.2026): the family plays together
 
 **The family jam** (Settings > Family jam: Off, Lead or Follow; in the plugin and in the standalone). The five
