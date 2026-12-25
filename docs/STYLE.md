@@ -82,3 +82,15 @@ return value not described, a documentation error, an `@param` without its direc
     framework expects;
   - exceptions: none are thrown. The audio thread must not throw or allocate, so failures are return values (`bool`,
     an empty result, an error string).
+
+## Files the generators share (25.12.2026)
+
+Ephemeris, Totality, Parhelion, Phosphene, Analemma, Skybreak, Sunfade and Nacreous stand in repositories of their own and
+each builds alone, so what they share is checked in with each. Every shared file has one home; a copy names it in its
+head comment and is never edited. `Tools/family/sync_shared.py` lists the files with their homes and writes the copies.
+
+- Change the home, run `python Tools/family/sync_shared.py` (the folders side by side), commit every repository it wrote to.
+- `--dry` names what would change. Where a copy's code would change and not only its comments, nothing is written without
+  `--code`: hear and measure that instrument first, a shared base must not change a sound by itself.
+- The ctest `shared_in_sync` finds an edited copy; it needs no sibling (`Tools/family/shared.json`).
+- Two variants of a file that sound different (the older reverb of Ephemeris and Totality, say) are two rows of the table.

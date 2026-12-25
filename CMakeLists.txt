@@ -63,6 +63,12 @@ add_subdirectory(Core)
 if(EPH_BUILD_TOOLS)
     enable_testing()
     family_doccheck()   # every entity documented (cmake/Family.cmake, 01.10.2026)
+    # What the generators share (25.12.2026): the files Tools/family/sync_shared.py copies from their one home. A second.
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME shared_in_sync COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/Tools/family/sync_shared.py"
+                 --check)
+    endif()
     add_subdirectory(Tools/pieces)
     add_subdirectory(Tools/render)
     family_soundcheck(eph_render)   # the sound regression check (Tools/soundcheck.py, 02.10.2026)
