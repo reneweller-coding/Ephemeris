@@ -146,6 +146,7 @@ void ModVoiceBank::noteOn( int v, int pitch, float velocity, bool accent, bool l
     if ( !( legato && c.m_held >= 0 ) )
     {
         c.m_pitch = c.m_target;
+        ++c.m_notes;
         c.m_filt.noteOn();
         c.m_amp.noteOn();
         c.m_velocity = velocity;

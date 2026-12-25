@@ -860,6 +860,63 @@ const char *Engine::channelName( int c )
     return c >= 0 && c < Channels ? names[c] : "";
 }
 
+/** @brief A source for a visualiser: the part of the sound it belongs to, and how loud its notes are. */
+struct HeardAs
+{
+    int   m_layer;   ///< which of the parts
+    float m_gain;    ///< from envelope times velocity to 1 for a loud note at the ear
+};
+/// The parts of the sound, as a visualiser reads them.
+static const char *const HeardNames[ScoreLayers] = { "Drone",   "Sequences", "Lead",       "Tape Keys",
+                                                     "Strings", "Pad",       "Atmosphere", "Drums" };
+
+/**
+ * @brief How a source is told to a visualiser.
+ * @param[in] c  the source (channelName())
+ * @return its part and its notes' gain
+ */
+static HeardAs heardAs( int c )
+{
+    // Lead, drone, tape keys, strings, pad, drums, atmosphere: 1 is a note of -14 dBFS (its mean square in the mix against
+    // its envelope and velocity, the median over three places in a piece of every style; testSounding).
+    static constexpr HeardAs After[7] = { { 2, 0.75f }, { 0, 1.1f }, { 3, 0.145f }, { 4, 0.145f },
+                                          { 5, 0.17f }, { 7, 1.0f }, { 6, 1.0f } };
+    return c < Rows ? HeardAs{ 1, 1.1f } : After[c - Rows];
+}
+
+int Engine::sounding( ScoreNote *notes, int most, ScoreLayer *layers ) const
+{
+    int count = 0;
+    // The notes of one source: their gain through its strip and the master, their slots apart from the others'.
+    const auto take = [&]( int source, int got )
+    {
+        const Strip &s = m_strips[source];
+        const float  g =
+            heardAs( source ).m_gain * m_master * std::sqrt( 0.5f * ( s.m_gainL * s.m_gainL + s.m_gainR * s.m_gainR ) );
+        for ( int i = count; i < count + got; ++i )
+        {
+            notes[i].m_gain *= g;
+            notes[i].m_slot += static_cast<uint32_t>( source ) * 64u;
+        }
+        count += got;
+    };
+    for ( int v = 0; v < ModVoices && count < most; ++v )
+    {
+        if ( !m_voices.sounding( v, notes[count] ) ) continue;
+        // (A row in the bass register is one: Kaleidoscope draws the two differently. 130.8 Hz is C3.)
+        notes[count].m_voice = v == SRC_LEAD               ? "lead"
+                               : v == SRC_DRONE            ? "drone"
+                               : notes[count].m_hz < 130.0 ? "bass"
+                                                           : "seq";
+        take( v, 1 );
+    }
+    take( SRC_STRINGS, m_strings.sounding( notes + count, most - count ) );
+    take( SRC_POLY, m_poly.sounding( notes + count, most - count ) );
+    take( SRC_TAPE, m_tape.sounding( notes + count, most - count ) );
+    for ( int k = 0; k < ScoreLayers; ++k ) layers[k] = m_heard[k].layer( HeardNames[k] );
+    return count;
+}
+
 int Engine::takeMeters( float *peak, double *sumSq )
 {
     for ( int c = 0; c < Channels; ++c )
@@ -1000,6 +1057,12 @@ void Engine::mix( int source, const float *xl, const float *xr, int n, const Bus
         }
         m_meterPeak[source] = peak;
         m_meterSum[source] = sum;
+    }
+    if ( m_listening )
+    {
+        ScoreMeter &heard = m_heard[heardAs( source ).m_layer];
+        heard.add( xl, n, 0.70710678f * strip.m_gainL );
+        heard.add( xr, n, 0.70710678f * strip.m_gainR );
     }
     if ( m_stemL != nullptr )
     {
@@ -1520,6 +1583,8 @@ bool Engine::process( float *L, float *R, int n )
     }
     while ( m_liveCursor < m_liveCount ) playLive( m_liveQueue[m_liveCursor++] );   // a key past the block's end: now
     m_liveCount = m_liveCursor = 0;
+    if ( m_listening )
+        for ( ScoreMeter &m : m_heard ) m.close( n, m_sampleRate );
     return seconds() < lengthSeconds();
 }
 

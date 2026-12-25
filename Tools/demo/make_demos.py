@@ -263,7 +263,7 @@ def render(exe, name, args):
     wav = os.path.join(OUT, name + '.wav')
     cmd = [exe] + args + ['--out', wav]
     if CUES == 'ephemeris':
-        cmd += ['--cues', wav + '.cues.txt']
+        cmd += ['--cues', wav + '.cues.txt', '--notes', os.path.join(OUT, name + '.notes.tsv')]
     elif CUES == 'phosphene':
         cmd += ['--tracks']
     print('render', name, ' '.join(args), flush=True)

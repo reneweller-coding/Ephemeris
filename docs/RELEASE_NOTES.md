@@ -2,6 +2,11 @@
 
 ## 1.4.0 (16.10.2026, not released)
 
+**Kaleidoscope sees every note** (25.12.2026). With OSC Cues on, Ephemeris tells KaleidoscopeEnhanced not only its beats and
+sections but every note that sounds -- its pitch with every glide, how loud it is now, what plays it, your own keys too --
+and how loud and how bright its eight parts are. A file rendered with its cues (Ephemeris Sets, `--cues track.cues.tsv`)
+gets `track.notes.tsv` beside it.
+
 **Many more sounds** (25.12.2026). 96 new groups of presets, 6144 in all: 32 for the sequencer's voice, 16 for the lead and
 the pads each, 12 for the tape keys and the string machine, 8 for the drone -- 14336 presets where there were 8192. The
 composer takes them by how well they suit the style. A piece saved before keeps its sounds.

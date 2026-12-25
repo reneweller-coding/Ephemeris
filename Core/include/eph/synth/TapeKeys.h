@@ -41,6 +41,7 @@
  */
 #pragma once
 #include "eph/Dsp.h"
+#include "eph/ScoreNotes.h"
 #include "eph/synth/Oscillator.h"
 #include "eph/synth/Modulation.h"
 #include <cstdint>
@@ -148,6 +149,28 @@ public:
      * @return the pan offset, -1..1
      */
     float panMod() const { return m_mod.offset( m_mo, ModDestE::PAN ); }
+    /**
+     * @brief The keys that sound, for a visualiser (ScoreNotes.h): the slot is the key, the gain its envelope times its velocity.
+     * @param[out] out   receives them
+     * @param[in]  most  room in it
+     * @return how many
+     */
+    int sounding( ScoreNote *out, int most ) const
+    {
+        int n = 0;
+        for ( int i = 0; i < TapeKeyCount && n < most; ++i )
+        {
+            const Key &k = m_keys[i];
+            if ( !k.m_on ) continue;
+            ScoreNote &s = out[n++];
+            s.m_slot = static_cast<uint32_t>( i );
+            s.m_born = k.m_order;
+            s.m_hz = midiToHz( k.m_pitch );
+            s.m_gain = k.m_velocity * k.m_gain * static_cast<float>( k.m_rise * k.m_fall * k.m_decay );
+            s.m_voice = k.m_set == TapeSetE::CHOIR ? "choir" : k.m_set == TapeSetE::FLUTE ? "flute" : "string";
+        }
+        return n;
+    }
 
 private:
     /** @brief One singer of the choir tape: a saw through the glottal tilt, his detune, vibrato and wander. */

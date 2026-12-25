@@ -24,6 +24,7 @@
  */
 #pragma once
 
+#include "eph/NoteSheet.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -150,6 +151,9 @@ struct Request
  * tab-separated -- the second, the address, the arguments: `/phos/section KIND ENERGY` (KIND Intro, Groove, Build,
  * Drop, Break or Outro, ENERGY 0..1), `/phos/drop`, `/phos/key F# Phrygian`, `/phos/bar i`, `/phos/beat i`. A section
  * moves Kaleidoscope to a new scene, a drop lands as one, the bar line is its downbeat.
+ *
+ * Beside them, in a file of their own, the notes and the layers of the sound as it was rendered (25.12.2026, for an
+ * instrument that says them: Rendering::sounding): `track.notes.tsv` for `track.cues.tsv` (NoteSheet.h).
  */
 class CueSheet
 {
@@ -194,6 +198,17 @@ public:
      */
     bool writeCues( const juce::File &file, const juce::String &title ) const;
     /**
+     * @brief The notes and layers of the rendering that begins, empty. (Shared: the sheet stays one that is copied.)
+     * @return where the renderer writes them
+     */
+    eph::NoteSheet &listen()
+    {
+        m_notes = std::make_shared<eph::NoteSheet>();
+        return *m_notes;
+    }
+    /** @brief How many notes have begun. @return the count */
+    size_t notes() const { return m_notes != nullptr ? m_notes->notes() : 0; }
+    /**
      * @brief The chapters, a line each: the second and the title, tab-separated, in order of time.
      * @param[in] file  the file
      * @return false when it cannot be written
@@ -213,6 +228,7 @@ private:
         juce::String      m_address;         ///< "/phos/section"
         juce::StringArray m_args;            ///< its arguments
     };
+    std::shared_ptr<eph::NoteSheet>              m_notes;      ///< what sounded, null before listen()
     std::vector<Cue>                             m_cues;       ///< the cues, as they came
     std::vector<std::pair<double, juce::String>> m_chapters;   ///< the chapters, as they came
 };
@@ -241,6 +257,20 @@ public:
      * @param[out] sheet  receives them
      */
     virtual void timeline( CueSheet &sheet ) const { juce::ignoreUnused( sheet ); }
+    /** @brief From now on sounding() will be asked: called once, before a sample is rendered. */
+    virtual void listen() {}
+    /**
+     * @brief What sounds at the end of the block just rendered, for a visualiser (ScoreNotes.h); nothing by default.
+     * @param[out] notes   receives the notes
+     * @param[in]  most    room in notes
+     * @param[out] layers  receives the parts of the sound, ScoreLayers of them
+     * @return how many notes
+     */
+    virtual int sounding( eph::ScoreNote *notes, int most, eph::ScoreLayer *layers )
+    {
+        juce::ignoreUnused( notes, most, layers );
+        return 0;
+    }
 };
 
 /**

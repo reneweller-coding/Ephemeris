@@ -62,11 +62,13 @@ const char *sectionOf( const std::string &marker )
 }
 
 /**
- * @brief Copies @p src into @p dst, cut at 15 characters and terminated.
+ * @brief Copies @p src into @p dst, cut to its room and terminated.
+ * @tparam     N    its room
  * @param[out] dst  receives the text
  * @param[in]  src  the text
  */
-void copyText( char ( &dst )[16], const char *src )
+template <size_t N>
+void copyText( char ( &dst )[N], const char *src )
 {
     std::strncpy( dst, src, sizeof( dst ) - 1 );
     dst[sizeof( dst ) - 1] = 0;
@@ -221,10 +223,59 @@ int CueTap::scan( const std::vector<CueMark> &marks, double from, double to, flo
         c.m_kind = m.m_kind;
         c.m_a = m.m_a;
         c.m_b = m.m_b;
-        std::memcpy( c.m_text, m.m_text, sizeof( c.m_text ) );
+        std::memcpy( c.m_text, m.m_text, sizeof( m.m_text ) );
         if ( !ring.push( c ) ) ++lost;
     }
     return lost;
+}
+
+void SoundTap::scan( const ScoreNote *notes, int count, const ScoreLayer *layers, int64_t nowNanos, int64_t leadNanos,
+                     CueRing &ring )
+{
+    m_ring = &ring;
+    m_due = nowNanos + leadNanos;
+    if ( !m_open || nowNanos - m_last > Stalled )
+    {   // a start: what sounded before is over, and the notes count on from a number no earlier run had
+        m_score.begin( static_cast<int>( ( nowNanos / 1000 ) & 0x3fffffff ) );
+        m_open = true;
+    }
+    m_score.step( static_cast<double>( nowNanos ) * 1.0e-9, notes, count, layers );
+    m_last = nowNanos;
+    m_ring = nullptr;
+}
+
+void SoundTap::end( int64_t nowNanos, CueRing &ring )
+{
+    if ( !m_open ) return;
+    m_ring = &ring;
+    m_due = nowNanos;
+    m_score.end();
+    m_open = false;
+    m_ring = nullptr;
+}
+
+void SoundTap::note( int id, float pitch, float velocity, const char *voice )
+{
+    Cue c;
+    c.m_dueNanos = m_due;
+    c.m_kind = CueKindE::NOTE;
+    c.m_a = id;
+    c.m_b = pitch;
+    c.m_c = velocity;
+    copyText( c.m_text, voice );
+    m_ring->push( c );   // a full ring drops it: what sounds is said again within five seconds
+}
+
+void SoundTap::layer( int number, float level, float brightness, const char *name )
+{
+    Cue c;
+    c.m_dueNanos = m_due;
+    c.m_kind = CueKindE::LAYER;
+    c.m_a = number;
+    c.m_b = level;
+    c.m_c = brightness;
+    copyText( c.m_text, name );
+    m_ring->push( c );
 }
 
 std::vector<uint8_t> oscMessage( const char *address, const char *tags, const int32_t *ints, const float *floats,
@@ -260,6 +311,12 @@ std::vector<uint8_t> oscOf( const Cue &c )
     case CueKindE::PHASE: return oscMessage( "/eph/phase", "si", &c.m_a, nullptr, &text );
     case CueKindE::KEY: return oscMessage( "/eph/key", "s", nullptr, nullptr, &text );
     case CueKindE::CONJUNCTION: return oscMessage( "/eph/conjunction", "if", &c.m_a, &c.m_b, nullptr );
+    case CueKindE::NOTE:
+    case CueKindE::LAYER:
+    {
+        const float two[2] = { c.m_b, c.m_c };
+        return oscMessage( c.m_kind == CueKindE::NOTE ? "/eph/note" : "/eph/layer", "iffs", &c.m_a, two, &text );
+    }
     }
     return {};
 }
@@ -298,6 +355,10 @@ bool CueSender::start( const std::string &host, int port )
     if ( s < 0 ) return false;
 #endif
     m_socket = static_cast<intptr_t>( s );
+    for ( Cue old; m_ring.pop( old ); )
+    {   // what an earlier run left in the ring is over
+    }
+    alive( nowNanos() );
     m_stop = false;
     m_running = true;
     m_thread = std::thread( [this] { loop(); } );
@@ -324,13 +385,44 @@ void CueSender::stop()
     }
 }
 
+void CueSender::send( const Cue &c )
+{
+    const std::vector<uint8_t> msg = oscOf( c );
+    const auto sent = sendto( static_cast<decltype( socket( 0, 0, 0 ) )>( m_socket ),
+                              reinterpret_cast<const char *>( msg.data() ), static_cast<int>( msg.size() ), 0,
+                              reinterpret_cast<const sockaddr *>( m_address ), sizeof( sockaddr_in ) );
+    if ( sent < 0 ) m_dropped.fetch_add( 1, std::memory_order_relaxed );
+    if ( c.m_kind == CueKindE::LAYER && c.m_a >= 0 && c.m_a < ScoreLayers ) m_layers[c.m_a] = c;
+    if ( ( c.m_kind == CueKindE::NOTE && c.m_c > 0.0f ) || ( c.m_kind == CueKindE::LAYER && c.m_b > 0.0f ) )
+        m_sounding = true;
+}
+
+void CueSender::silence()
+{
+    Cue all;
+    all.m_kind = CueKindE::NOTE;
+    all.m_a = -1;
+    copyText( all.m_text, "all" );
+    send( all );
+    for ( const Cue &l : m_layers )
+        if ( l.m_kind == CueKindE::LAYER && l.m_b > 0.0f )
+        {
+            Cue off = l;
+            off.m_b = 0.0f;
+            send( off );
+        }
+    m_sounding = false;
+}
+
 void CueSender::loop()
 {
     Cue c;
+    silence();
     while ( !m_stop.load( std::memory_order_acquire ) )
     {
         if ( !m_ring.pop( c ) )
         {
+            if ( m_sounding && nowNanos() - m_alive.load( std::memory_order_relaxed ) > 1000000000 ) silence();
             std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
             continue;
         }
@@ -341,12 +433,9 @@ void CueSender::loop()
             if ( wait <= 0 ) break;
             std::this_thread::sleep_for( std::chrono::nanoseconds( std::min<int64_t>( wait, 2000000 ) ) );
         }
-        const std::vector<uint8_t> msg = oscOf( c );
-        const auto sent = sendto( static_cast<decltype( socket( 0, 0, 0 ) )>( m_socket ),
-                                  reinterpret_cast<const char *>( msg.data() ), static_cast<int>( msg.size() ), 0,
-                                  reinterpret_cast<const sockaddr *>( m_address ), sizeof( sockaddr_in ) );
-        if ( sent < 0 ) m_dropped.fetch_add( 1, std::memory_order_relaxed );
+        send( c );
     }
+    silence();   // switched off, or the program ends
 }
 
 }   // namespace eph

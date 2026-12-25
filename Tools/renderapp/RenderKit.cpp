@@ -19,7 +19,8 @@ namespace renderkit
 namespace
 {
 
-constexpr int Block = 4096;   ///< samples a call of the rendering
+constexpr int Block = 4096;       ///< samples a call of the rendering
+constexpr int HeardStep = 1024;   ///< samples between two looks at what sounds (Rendering::sounding)
 
 /** @brief Where the samples go: a JUCE writer behind a background thread, or the MP3 writer. */
 class Sink
@@ -323,8 +324,8 @@ int renderCommand( Source &source, const juce::StringArray &args )
         if ( ok && chapters.isNotEmpty() )
             sheet.writeChapters( juce::File::getCurrentWorkingDirectory().getChildFile( chapters ) );
         if ( ok && ( cues.isNotEmpty() || chapters.isNotEmpty() ) )
-            std::printf( "time line: %d cues, %d chapters\n", static_cast<int>( sheet.cues() ),
-                         static_cast<int>( sheet.chapters() ) );
+            std::printf( "time line: %d cues, %d chapters, %d notes\n", static_cast<int>( sheet.cues() ),
+                         static_cast<int>( sheet.chapters() ), static_cast<int>( sheet.notes() ) );
         if ( ok )
             std::printf( "%s written into %s, %.1fx real time\n", clockText( r.m_total.load() ).toRawUTF8(),
                          file.getFullPathName().toRawUTF8(), r.m_speed.load() );
@@ -737,7 +738,11 @@ bool Renderer::render( Source &source, const Job &job, const std::function<bool(
     {   // the time line as composed, cut where the rendering ends
         rendering->timeline( *sheet );
         sheet->crop( total );
+        rendering->listen();
     }
+    eph::NoteSheet              *heard = sheet != nullptr ? &sheet->listen() : nullptr;
+    std::vector<eph::ScoreNote>  notes( eph::ScoreHeardMost );
+    std::vector<eph::ScoreLayer> layers( eph::ScoreLayers );
     file = job.m_file != juce::File()
                ? job.m_file
                : job.m_folder.getChildFile( fileNameFor( job.m_item.m_name, total, job.m_format ) )
@@ -762,7 +767,19 @@ bool Renderer::render( Source &source, const Job &job, const std::function<bool(
             break;
         }
         const int n = static_cast<int>( std::min<long long>( Block, frames - done ) );
-        rendering->render( L.data(), R.data(), n );
+        // With a time line in steps of 21 ms, so that a sixteenth is heard where it begins; else a block at a time.
+        for ( int at = 0; at < n; )
+        {
+            const int m = heard != nullptr ? std::min( HeardStep, n - at ) : n;
+            rendering->render( L.data() + at, R.data() + at, m );
+            if ( heard != nullptr )
+            {
+                const int count = rendering->sounding( notes.data(), eph::ScoreHeardMost, layers.data() );
+                heard->sounding( ( static_cast<double>( done + at ) + 0.5 * m ) / rate, notes.data(), count,
+                                 layers.data() );
+            }
+            at += m;
+        }
         for ( int i = 0; i < n; ++i )
         {   // nothing that is not a number reaches a file
             if ( !std::isfinite( L[static_cast<size_t>( i )] ) ) L[static_cast<size_t>( i )] = 0.0f;
@@ -797,6 +814,7 @@ bool Renderer::render( Source &source, const Job &job, const std::function<bool(
             m_now = now;
         }
     }
+    if ( heard != nullptr ) heard->silence( total );
     if ( !sink.close() && ok )
     {
         why = "the file could not be finished";
@@ -868,6 +886,18 @@ bool CueSheet::writeCues( const juce::File &file, const juce::String &title ) co
         text << juce::String( std::max( 0.0, c.m_seconds ), 3 ) << "\t" << c.m_address;
         for ( const juce::String &a : c.m_args ) text << "\t" << a;
         text << "\n";
+    }
+    // The notes beside them, or none from an earlier rendering: Kaleidoscope would read them.
+    const std::string besides = eph::NoteSheet::besides( file.getFileName().toStdString() );
+    if ( !besides.empty() )
+    {
+        const juce::File  beside = file.getSiblingFile( juce::String( juce::CharPointer_UTF8( besides.c_str() ) ) );
+        const std::string notes = m_notes != nullptr ? m_notes->text( title.toStdString() ) : std::string();
+        if ( notes.empty() )
+            beside.deleteFile();
+        else if ( !beside.replaceWithText( juce::String( juce::CharPointer_UTF8( notes.c_str() ) ), false, false,
+                                           "\n" ) )
+            return false;
     }
     return file.replaceWithText( text, false, false, "\n" );
 }

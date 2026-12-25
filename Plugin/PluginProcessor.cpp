@@ -697,6 +697,11 @@ void EphemerisProcessor::processBlock( juce::AudioBuffer<float> &buffer, juce::M
     }
     if ( !play || buffer.getNumChannels() < 2 )
     {
+        if ( m_cues.running() )
+        {
+            m_cues.alive( eph::CueSender::nowNanos() );
+            m_soundTap.end( eph::CueSender::nowNanos(), m_cues.ring() );
+        }
         silenceMidi( midi );
         buffer.clear();
         return;
@@ -716,6 +721,7 @@ void EphemerisProcessor::processBlock( juce::AudioBuffer<float> &buffer, juce::M
             m_stemsOn = want;
         }
     }
+    m_engine.setListening( m_cues.running() );
     jamFollow( before, shared );
     m_engine.process( buffer.getWritePointer( 0 ), buffer.getWritePointer( 1 ), n );
     jamLead( before, m_engine.beat(), shared );
@@ -738,12 +744,25 @@ void EphemerisProcessor::processBlock( juce::AudioBuffer<float> &buffer, juce::M
     if ( m_cues.running() )
     {
         // The cues of this block, stamped with the moment it is heard (Cue.h); a jump starts the marks again.
-        if ( std::fabs( before - m_lastBeat ) > 1.0e-6 ) m_cueTap.reset();
+        const int64_t now = eph::CueSender::nowNanos();
+        m_cues.alive( now );
+        if ( std::fabs( before - m_lastBeat ) > 1.0e-6 )
+        {
+            m_cueTap.reset();
+            m_soundTap.end( now, m_cues.ring() );
+        }
         const double blockSeconds = static_cast<double>( n ) / m_sampleRate;
-        m_cueTap.scan( m_engine.cueMarks(), before, m_engine.beat(),
-                       static_cast<float>( m_current.m_tempo.bpmAt( before ) ), eph::CueSender::nowNanos(),
-                       static_cast<int64_t>( blockSeconds * 1.0e9 ), static_cast<int64_t>( blockSeconds * 1.0e9 ),
-                       m_cues.ring() );
+        m_cueTap.scan(
+            m_engine.cueMarks(), before, m_engine.beat(), static_cast<float>( m_current.m_tempo.bpmAt( before ) ), now,
+            static_cast<int64_t>( blockSeconds * 1.0e9 ), static_cast<int64_t>( blockSeconds * 1.0e9 ), m_cues.ring() );
+        if ( m_soundTap.due( now ) )
+        {   // what sounds, from the voices themselves, heard on average half a block after the block begins to play
+            eph::ScoreNote  notes[eph::ScoreHeardMost];
+            eph::ScoreLayer layers[eph::ScoreLayers];
+            const int       count = m_engine.sounding( notes, eph::ScoreHeardMost, layers );
+            m_soundTap.scan( notes, count, layers, now, static_cast<int64_t>( 1.5 * blockSeconds * 1.0e9 ),
+                             m_cues.ring() );
+        }
     }
     m_lastBeat = m_engine.beat();
     {

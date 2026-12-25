@@ -563,6 +563,15 @@ Lead, Tape Keys, Strings, Drone, Drums). Export im Plugin wahlweise mit Stems. H
   `osc_port` in `eph.cfg`; `eph_render --cues DATEI` schreibt die Marken als Text. Selbsttest: Byte-Layout
   nach der OSC-Spezifikation, Marken eines Stücks, der Tap sendet jede Marke einmal, ein echtes Datagramm
   über die Loopback-Schnittstelle.
+  **25.12.2026: die klingenden Noten und Schichten** (`/eph/note i f f s`, `/eph/layer i f f s`, Protokoll in
+  `docs/score-notes.md` von Kaleidoscope): Nicht die Partitur spricht hier, sondern die Stimmen selbst
+  (`Engine::sounding`): Reihen, Lead, Drone und die Tasten von Band, Strings und Pad mit ihrer Tonhöhe samt Gleiten
+  und mit Hüllkurve mal Velocity durch den Kanalzug; auch was ein Spieler auf der Tastatur spielt. Dazu acht Schichten
+  (Drone, Sequences, Lead, Tape Keys, Strings, Pad, Atmosphere, Drums) mit Pegel und Helligkeit. `ScoreNotes.h`
+  (Kopie aus Noctuary, geteilt mit allen Generatoren) macht daraus Anfang, Änderung und Ende; `SoundTap` legt sie in den
+  Ring der Cues; der Sender beendet alles, wenn er startet, endet oder eine Sekunde lang kein Audio lief. Gerendert:
+  `track.notes.tsv` neben `track.cues.tsv` (Ephemeris Sets, `eph_render --notes DATEI`). Geprüft mit Kaleidoscopes
+  `Tools/score_notes.py`: vier gerenderte Minuten (1921 Noten) und 45 s live, jede Regel gehalten; `testSounding`.
 - **Stems**: `eph_render --stems ORDNER`, eine 32-Bit-WAV je Kanalzug und eine für die Räume; ihre Summe
   ist der Mix vor dem Master (geprüft: Korrelation 0,998 mit dem Ausgang, 83 Samples Limiter-Vorlauf).
 - **Gesten-Tab**: je Knopf eine Spur mit der Offset-Kurve über das Stück, nach Hand gefärbt, darüber die

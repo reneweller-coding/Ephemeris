@@ -11,7 +11,7 @@
  *   eph_render [--minutes M | --bars N] [--bpm B] [--seed S] [--set "k=v ..."] [--tail S]
  *              [--rate 48000] [--block 512] [--out file.wav] [--midi file.mid] [--study]
  *              [--frame [--ramp-to B]]
- *              [--stems DIR] [--cues FILE] [--list] [--dump-params FILE] [--version]
+ *              [--stems DIR] [--cues FILE] [--notes FILE] [--list] [--dump-params FILE] [--version]
  * @author Rene Weller
  */
 #include "eph/Loudness.h"
@@ -19,6 +19,7 @@
 #include "eph/Leveler.h"
 #include "eph/compose/Composer.h"
 #include "eph/Midi.h"
+#include "eph/NoteSheet.h"
 #include "eph/SetFile.h"
 #include "eph/Sketch.h"
 #include "eph/Study.h"
@@ -40,39 +41,41 @@ namespace
 /** @brief Prints the command line. */
 void usage()
 {
-    std::printf( "eph_render %s\n"
-                 "  --bars N         length in bars (default: compose.piece_minutes)\n"
-                 "  --minutes M      length in minutes\n"
-                 "  --bpm B          tempo (sets compose.bpm)\n"
-                 "  --seed S         seed of everything drawn (default 1)\n"
-                 "  --tail S         seconds rendered after the end, for the rooms (default 20; the last 10 fade out)\n"
-                 "  --archive        an archive master: no limiter, 24 bit, scaled to -3 dBTP (renders twice)\n"
-                 "  --concert M      a concert of pieces, M minutes long (default: one piece)\n"
-                 "  --reroll UNIT    draw a unit again (form, tempo, rows, rack, layers, lead, pads, hands;\n"
-                 "                   in a concert pieceN.UNIT or concert); may be repeated\n"
-                 "  --set-file FILE  play a saved .ephset (seed, lengths, parameters, rerolls)\n"
-                 "  --levels         print every piece's loudness correction (Leveler.h)\n"
-                 "  --levels-only    ... and stop there, without rendering\n"
-                 "  --no-level       leave the pieces as composed, without the correction\n"
-                 "  --score-only     compose and write --midi, without levelling or rendering\n"
-                 "  --save-set FILE  save what is played as an .ephset\n"
-                 "  --sketch         the sketch of Phases 2 and 3 instead of a composed piece\n"
-                 "  --study          the study of Phase 1 instead of a composed piece\n"
-                 "  --frame          the bare frame of Phase 0: silence on the tempo map\n"
-                 "  --ramp-to B      with --frame: ramp the tempo linearly over the whole length to B\n"
-                 "  --set \"k=v ...\"  parameter assignments\n"
-                 "  --rate R         sample rate (default 48000)\n"
-                 "  --block N        block size (default 512)\n"
-                 "  --out FILE       write a 24-bit WAV\n"
-                 "  --midi FILE      write a Standard MIDI File\n"
-                 "  --cues FILE      write the score's cue marks (sections, keys, conjunctions; Cue.h) as text\n"
-                 "  --stems DIR      write a 32-bit float WAV per channel strip and one for the rooms into DIR;\n"
-                 "                   their sum is the mix before the master (level, compressor, limiter)\n"
-                 "  --list           print every parameter and exit\n"
-                 "  --dump-params F  write every parameter's description as JSON (for the manual) and exit\n"
-                 "  --quality Q      desktop (default) or quest: the headset's level (3 singers per choir key)\n"
-                 "  --version        print the version and exit\n",
-                 EPH_VERSION );
+    std::printf(
+        "eph_render %s\n"
+        "  --bars N         length in bars (default: compose.piece_minutes)\n"
+        "  --minutes M      length in minutes\n"
+        "  --bpm B          tempo (sets compose.bpm)\n"
+        "  --seed S         seed of everything drawn (default 1)\n"
+        "  --tail S         seconds rendered after the end, for the rooms (default 20; the last 10 fade out)\n"
+        "  --archive        an archive master: no limiter, 24 bit, scaled to -3 dBTP (renders twice)\n"
+        "  --concert M      a concert of pieces, M minutes long (default: one piece)\n"
+        "  --reroll UNIT    draw a unit again (form, tempo, rows, rack, layers, lead, pads, hands;\n"
+        "                   in a concert pieceN.UNIT or concert); may be repeated\n"
+        "  --set-file FILE  play a saved .ephset (seed, lengths, parameters, rerolls)\n"
+        "  --levels         print every piece's loudness correction (Leveler.h)\n"
+        "  --levels-only    ... and stop there, without rendering\n"
+        "  --no-level       leave the pieces as composed, without the correction\n"
+        "  --score-only     compose and write --midi, without levelling or rendering\n"
+        "  --save-set FILE  save what is played as an .ephset\n"
+        "  --sketch         the sketch of Phases 2 and 3 instead of a composed piece\n"
+        "  --study          the study of Phase 1 instead of a composed piece\n"
+        "  --frame          the bare frame of Phase 0: silence on the tempo map\n"
+        "  --ramp-to B      with --frame: ramp the tempo linearly over the whole length to B\n"
+        "  --set \"k=v ...\"  parameter assignments\n"
+        "  --rate R         sample rate (default 48000)\n"
+        "  --block N        block size (default 512)\n"
+        "  --out FILE       write a 24-bit WAV\n"
+        "  --midi FILE      write a Standard MIDI File\n"
+        "  --cues FILE      write the score's cue marks (sections, keys, conjunctions; Cue.h) as text\n"
+        "  --notes FILE     write the notes and layers that sound, for KaleidoscopeEnhanced (track.notes.tsv)\n"
+        "  --stems DIR      write a 32-bit float WAV per channel strip and one for the rooms into DIR;\n"
+        "                   their sum is the mix before the master (level, compressor, limiter)\n"
+        "  --list           print every parameter and exit\n"
+        "  --dump-params F  write every parameter's description as JSON (for the manual) and exit\n"
+        "  --quality Q      desktop (default) or quest: the headset's level (3 singers per choir key)\n"
+        "  --version        print the version and exit\n",
+        EPH_VERSION );
 }
 
 }   // namespace
@@ -89,7 +92,7 @@ int main( int argc, char **argv )
     int         block = 512;
     std::string out, midi, set;
     bool        list = false, frame = false, study = false, sketch = false;
-    std::string dump, stemsDir, cuesOut;
+    std::string dump, stemsDir, cuesOut, notesOut;
     int         singers = 6;
     double      concert = 0.0;
     std::string setIn, setOut;
@@ -137,6 +140,8 @@ int main( int argc, char **argv )
             stemsDir = next( "--stems" );
         else if ( a == "--cues" )
             cuesOut = next( "--cues" );
+        else if ( a == "--notes" )
+            notesOut = next( "--notes" );
         else if ( a == "--quality" )
             singers = std::string( next( "--quality" ) ) == "quest" ? 3 : 6;
         else if ( a == "--frame" )
@@ -429,10 +434,17 @@ int main( int argc, char **argv )
     double              peak = 0.0, sumSq = 0.0;
     LoudnessMeter       meter;   // the production guide's figures (Loudness.h)
     meter.prepare( rate );
+    NoteSheet  heard;   // what sounds, for a visualiser (NoteSheet.h)
+    ScoreNote  notes[ScoreHeardMost];
+    ScoreLayer layers[ScoreLayers];
+    engine.setListening( !notesOut.empty() );
     for ( int64_t done = 0; done < total; )
     {
         const int n = static_cast<int>( std::min<int64_t>( block, total - done ) );
         engine.process( L.data(), R.data(), n );
+        if ( !notesOut.empty() )
+            heard.sounding( ( static_cast<double>( done ) + 0.5 * n ) / rate, notes,
+                            engine.sounding( notes, ScoreHeardMost, layers ), layers );
         for ( int i = 0; i < n; ++i )
         {
             const float g = exportFade( done + i, total, rate ) * archiveGain;
@@ -460,6 +472,19 @@ int main( int argc, char **argv )
         done += n;
     }
     const double took = std::chrono::duration<double>( std::chrono::steady_clock::now() - t0 ).count();
+    if ( !notesOut.empty() )
+    {
+        heard.silence( static_cast<double>( total ) / rate );
+        const std::string text = heard.text( "Ephemeris, seed " + std::to_string( seed ) );
+        FILE             *f = std::fopen( notesOut.c_str(), "wb" );
+        const bool        written = f != nullptr && std::fwrite( text.data(), 1, text.size(), f ) == text.size();
+        if ( f == nullptr || std::fclose( f ) != 0 || !written )
+        {
+            std::fprintf( stderr, "cannot write %s\n", notesOut.c_str() );
+            return 1;
+        }
+        std::printf( "notes: %zu in %s\n", heard.notes(), notesOut.c_str() );
+    }
     if ( !out.empty() && !wav.close() )
     {
         std::fprintf( stderr, "error writing %s\n", out.c_str() );

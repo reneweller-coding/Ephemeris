@@ -51,6 +51,7 @@
  */
 #pragma once
 #include "eph/Dsp.h"
+#include "eph/ScoreNotes.h"
 #include "eph/synth/Modulation.h"
 #include "eph/synth/Vco.h"
 #include "eph/synth/VoiceKernel.h"
@@ -215,6 +216,23 @@ public:
         const Control &c = m_ctl[v];
         return c.m_mod.active() && c.m_mod.targets( ModDestE::PAN ) ? c.m_mo[static_cast<int>( ModDestE::PAN )] : 0.0f;
     }
+    /**
+     * @brief The note voice @p v sounds, for a visualiser (ScoreNotes.h): the pitch with its glide, the gain the
+     *        envelope times the velocity. A slide keeps its note, as it keeps its envelopes.
+     * @param[in]  v    the voice
+     * @param[out] out  receives it
+     * @return false when it is silent
+     */
+    bool sounding( int v, ScoreNote &out ) const
+    {
+        const Control &c = m_ctl[v];
+        if ( !c.m_amp.isActive() ) return false;
+        out.m_slot = static_cast<uint32_t>( v );
+        out.m_born = c.m_notes;
+        out.m_hz = midiToHz( c.m_pitch );
+        out.m_gain = c.m_amp.level() * c.m_velocity;
+        return true;
+    }
 
 private:
     /** @brief What runs per voice on the scalar side. */
@@ -231,6 +249,7 @@ private:
         double        m_glideCoef = 1.0;     ///< glide per sample
         double        m_noteCents = 0.0;     ///< small offset drawn per note
         int           m_held = -1;           ///< id of the held note, -1 if none
+        uint32_t          m_notes = 0;           ///< counts the notes struck (sounding())
         float         m_velocity = 0.8f;     ///< of the current note
         float         m_accentAmt = 0.0f;    ///< accent of the current note
         float         m_noteOct = 0.0f;      ///< the note's cutoff offset (the modulation sequencer), octaves

@@ -733,7 +733,9 @@ OSC Cues sends what the score knows to a visualiser such as Kaleidoscope, over U
 machine named by the environment variable EPH_CUE_HOST (this machine without it): every beat with the
 tempo (/eph/beat), every section with its phase (/eph/phase), every new root (/eph/key) and every
 conjunction of the rows with the share of the running rows that meet (/eph/conjunction). Each cue leaves
-when its sound is heard, not when it is composed.
+when its sound is heard, not when it is composed. What sounds goes out as well: every note of the rows, the lead, the
+drone and the keyboards with its pitch and how loud it is now, yours too (/eph/note), and the level and the brightness
+of the eight parts of the sound (/eph/layer). Kaleidoscope lights a point for each.
 
 == Export | cue | 16 ==
 

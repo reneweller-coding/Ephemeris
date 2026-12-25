@@ -37,6 +37,7 @@
 #include "eph/fx/Plate.h"
 #include "eph/fx/Bbd.h"
 #include "eph/Score.h"
+#include "eph/ScoreNotes.h"
 #include "eph/fx/Spring.h"
 #include "eph/synth/StringMachine.h"
 #include "eph/synth/Poly.h"
@@ -279,6 +280,21 @@ public:
      * @return the number of samples gathered
      */
     int takeMeters( float *peak, double *sumSq );
+    /**
+     * @brief Listens to the parts of the sound for sounding() from now on (reading only: the mix is the same to the bit).
+     * @param[in] on  true to listen
+     */
+    void setListening( bool on ) { m_listening = on; }
+    /**
+     * @brief What sounds at the end of the last process() call, for a visualiser (ScoreNotes.h): every pitched voice --
+     *        the rows, the lead, the drone, the keys of the tapes, the strings and the pad synth, a player's too -- and the
+     *        eight parts of the sound. On the thread that calls process(), setListening() on.
+     * @param[out] notes   receives the notes
+     * @param[in]  most    room in it (ScoreHeardMost is enough)
+     * @param[out] layers  receives the parts, ScoreLayers of them
+     * @return how many notes
+     */
+    int sounding( ScoreNote *notes, int most, ScoreLayer *layers ) const;
     /**
      * @brief Stems: from now on every process() call also writes, per channel, what it puts into the mix (after
      *        its fader and pan, as the meters read it) into @p left and @p right, and at index Channels the
@@ -524,6 +540,8 @@ private:
     float           m_meterPeak[Channels] = {};   ///< takeMeters(): peak per channel
     double          m_meterSum[Channels] = {};    ///< takeMeters(): sum of squares per channel
     int             m_meterCount = 0;             ///< takeMeters(): samples gathered
+    bool            m_listening = false;          ///< setListening()
+    ScoreMeter      m_heard[ScoreLayers];         ///< the parts of the sound (sounding())
     ModVoiceBank    m_voices;                     ///< the sources below ModVoices, in lanes
     Strip           m_strips[SOURCES];            ///< a strip per source
     TapeKeys        m_tape;                       ///< the tape keys

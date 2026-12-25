@@ -15,6 +15,7 @@
 #include "eph/FactorySets.h"
 #include "eph/Presets.h"
 #include "eph/Cue.h"
+#include "eph/NoteSheet.h"
 #include "eph/fx/Plate.h"
 #include "eph/fx/Shifter.h"
 #include "eph/synth/Atmos.h"
@@ -70,6 +71,7 @@ using socklen_t = int;
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <set>
 #include <thread>
@@ -948,6 +950,123 @@ void testPerform()
            fmt( "difference %.4f", diff( held, plain ) ) );
 }
 
+/**
+ * What sounds, told to a visualiser (ScoreNotes.h, Engine::sounding, NoteSheet.h): the notes stand for the sound that
+ * is heard, the file keeps to the protocol (docs/score-notes.md of KaleidoscopeEnhanced), the bytes of a message do too.
+ */
+void testSounding()
+{
+    section( "what sounds, for a visualiser" );
+    const char                *drone = "drone";
+    const int32_t              id = 17;
+    const float                two[2] = { 45.0f, 0.6f };
+    const std::vector<uint8_t> bytes = oscMessage( "/noct/note", "iffs", &id, two, &drone );
+    const uint8_t              want[40] = { '/',  'n',  'o',  'c',  't', '/', 'n', 'o', 't', 'e', 0,    0,    ',', 'i',
+                                            'f',  'f',  's',  0,    0,   0,   0,   0,   0,   17,  0x42, 0x34, 0,   0,
+                                            0x3f, 0x19, 0x99, 0x9a, 'd', 'r', 'o', 'n', 'e', 0,   0,    0 };
+    check( bytes.size() == 40 && std::memcmp( bytes.data(), want, 40 ) == 0,
+           "a note's forty bytes as the protocol has them", fmt( "%zu bytes", bytes.size() ) );
+
+    // Three places in a piece of every style, fourteen seconds each: the notes' power against what the strips put into the mix.
+    constexpr int       Step = 1024;
+    std::vector<double> off[Engine::Channels];
+    size_t              told = 0;
+    int                 most = 0, bad = 0, unended = 0;
+    std::string         words;
+    for ( int style = 0; style < 5; ++style )
+    {
+        ParamStore p;
+        p.set( p.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( style ) );
+        const Score score = composePiece( p, 11 + static_cast<uint64_t>( style ), 10.0 );
+        for ( const double place : { 0.3, 0.55, 0.8 } )
+        {
+            Engine e;
+            e.params().copyValuesFrom( p );
+            e.prepare( 48000.0, Step );
+            e.load( score );
+            e.seek( place * score.m_lengthBeats );
+            e.setMetering( true );
+            e.setListening( true );
+            NoteSheet          sheet;
+            std::vector<float> L( Step ), R( Step );
+            ScoreNote          notes[ScoreHeardMost];
+            ScoreLayer         layers[ScoreLayers];
+            const int          steps = 48000 * 14 / Step;
+            for ( int k = 0; k < steps; ++k )
+            {
+                e.process( L.data(), R.data(), Step );
+                const int count = e.sounding( notes, ScoreHeardMost, layers );
+                most = std::max( most, count );
+                sheet.sounding( ( k + 0.5 ) * Step / 48000.0, notes, count, layers );
+                float     peak[Engine::Channels];
+                double    sum[Engine::Channels];
+                const int got = e.takeMeters( peak, sum );
+                for ( int c = 0; c < Engine::Channels; ++c )
+                {
+                    double told2 = 0.0;
+                    for ( int i = 0; i < count; ++i )
+                        if ( static_cast<int>( notes[i].m_slot / 64 ) == c )
+                            told2 += static_cast<double>( notes[i].m_gain ) * notes[i].m_gain;
+                    const double ms = sum[c] / std::max( 1, got );
+                    if ( told2 > 1e-6 && ms > 1e-6 ) off[c].push_back( 10.0 * std::log10( ms / 0.04 / told2 ) );
+                }
+            }
+            sheet.silence( 14.0 );
+            told += sheet.notes();
+            // The file read back: the times in order, what begins ends, no velocity or level outside 0 .. 1.
+            std::istringstream    in( sheet.text( "test" ) );
+            std::string           line;
+            double                last = 0.0;
+            std::map<int, double> open;
+            while ( std::getline( in, line ) )
+            {
+                if ( line[0] == '#' ) continue;
+                double t = 0.0, a = 0.0, b = 0.0;
+                int    n = 0;
+                char   where[16] = {}, word[24] = {};
+                if ( std::sscanf( line.c_str(), "%lf\t%15s\t%d\t%lf\t%lf\t%23s", &t, where, &n, &a, &b, word ) != 6 ||
+                     t + 1e-9 < last || t > 14.0005 )
+                {
+                    ++bad;
+                    continue;
+                }
+                last = t;
+                if ( std::strcmp( where, "/phos/note" ) != 0 )
+                {
+                    bad += std::strcmp( where, "/phos/layer" ) != 0 || n < 0 || n >= ScoreLayers || a < 0.0 ||
+                           a > 1.0 || b < 0.0 || b > 1.0;
+                    continue;
+                }
+                bad += a < 0.0 || a > 136.0 || b < 0.0 || b > 1.0;
+                if ( b > 0.0 )
+                    open[n] = t;
+                else
+                    bad += open.erase( n ) == 0;
+                if ( open.size() > 24 ) ++bad;
+                if ( words.find( word ) == std::string::npos ) words += std::string( words.empty() ? "" : " " ) + word;
+            }
+            unended += static_cast<int>( open.size() );
+        }
+    }
+    check( told > 300 && bad == 0 && unended == 0 && most <= ScoreHeardMost,
+           "the notes file keeps to the protocol: in order, within its ranges, every note ended",
+           fmt( "%zu notes of five styles, at most %d at once, %d bad lines, %d not ended; %s", told, most, bad,
+                unended, words.c_str() ) );
+    std::string text;
+    double      worst = 0.0;
+    for ( int c = 0; c < Engine::Channels; ++c )
+    {
+        std::vector<double> &o = off[c];
+        if ( o.size() < 50 ) continue;
+        std::sort( o.begin(), o.end() );
+        const double median = o[o.size() / 2];
+        worst = std::max( worst, std::fabs( median ) );
+        text += fmt( "%s %+.1f (%+.1f..%+.1f)  ", Engine::channelName( c ), median, o[o.size() / 10],
+                     o[o.size() * 9 / 10] );
+    }
+    check( worst < 6.0, "a note is told as loud as it is heard (median per source, dB)", text );
+}
+
 /** The score cues (Cue.h): the OSC bytes as the specification lays them out, the marks of a piece, the tap. */
 void testCues()
 {
@@ -1023,6 +1142,7 @@ void testCues()
             return c;
         }() );
     std::vector<uint8_t> heard;
+    int                  ended = 0;
 #if defined( _WIN32 )
     WSADATA wsa;
     WSAStartup( MAKEWORD( 2, 2 ), &wsa );
@@ -1049,10 +1169,15 @@ void testCues()
         std::strcpy( c.m_text, "F#" );
         c.m_dueNanos = CueSender::nowNanos();
         sender.ring().push( c );
-        char       buf[256];
-        const auto n = recv( rx, buf, sizeof( buf ), 0 );
+        // A start and an end put out every note, whatever an earlier run left sounding (docs/score-notes.md).
+        char buf[256];
+        auto n = recv( rx, buf, sizeof( buf ), 0 );
+        if ( n == 36 && std::memcmp( buf, "/eph/note\0\0\0,iffs\0\0\0\xff\xff\xff\xff", 24 ) == 0 ) ++ended;
+        n = recv( rx, buf, sizeof( buf ), 0 );
         if ( n > 0 ) heard.assign( buf, buf + n );
         sender.stop();
+        n = recv( rx, buf, sizeof( buf ), 0 );
+        if ( n == 36 && std::memcmp( buf, "/eph/note\0\0\0,iffs\0\0\0\xff\xff\xff\xff", 24 ) == 0 ) ++ended;
     }
 #if defined( _WIN32 )
     closesocket( rx );
@@ -1062,6 +1187,49 @@ void testCues()
 #endif
     check( heard == want, "the sender's datagram arrives through the loopback, byte for byte",
            fmt( "%zu bytes", heard.size() ) );
+    check( ended == 2, "a start and an end put out every note", fmt( "%d of 2", ended ) );
+
+    // The tap for what sounds: a note begins once, stays, glides, ends; a stop ends everything.
+    SoundTap          sound;
+    CueRing           said;
+    ScoreNote         one;
+    ScoreLayer        parts[ScoreLayers];
+    std::vector<Cue>  list;
+    constexpr int64_t Look = 10000000;
+    one.m_voice = "lead";
+    parts[2] = { "Lead", 0.01f, 440.0f };
+    for ( int64_t k = 1; k <= 700; ++k )
+    {
+        one.m_born = k < 400 ? 1u : 2u;
+        one.m_hz = k < 100 || k >= 400 ? 220.0 : 246.9;
+        one.m_gain = k < 690 ? 0.25f : 0.0f;
+        if ( sound.due( k * Look ) ) sound.scan( &one, 1, parts, k * Look, 5, said );
+        Cue c;
+        while ( said.pop( c ) ) list.push_back( c );
+    }
+    sound.end( 701 * Look, said );
+    for ( Cue c; said.pop( c ); ) list.push_back( c );
+    int all = 0, begun = 0, over = 0, moved = 0, silent = 0;
+    int id = -2;
+    for ( const Cue &c : list )
+    {
+        if ( c.m_kind == CueKindE::LAYER ) silent += c.m_b == 0.0f;
+        if ( c.m_kind != CueKindE::NOTE ) continue;
+        if ( c.m_a < 0 )
+            ++all;
+        else if ( c.m_c <= 0.0f )
+            ++over;
+        else if ( c.m_a != id )
+        {
+            ++begun;
+            id = c.m_a;
+        }
+        else
+            ++moved;
+    }
+    check( all == 2 && begun == 2 && over == 2 && moved == 1 && silent == 1,
+           "the tap says a note when it begins, glides and ends, and a stop ends everything",
+           fmt( "%d begun, %d changes, %d over, %d times all, %d layers down", begun, moved, over, all, silent ) );
 }
 
 /** The other rooms (PLAN 5.8): the plate decays as set, the BBD repeats on time and darker the longer it is. */
@@ -4987,6 +5155,7 @@ const TestSection Sections[] = {
     { "testCuration", testCuration },
     { "testPerform", testPerform },
     { "testCues", testCues },
+    { "testSounding", testSounding },
     { "testRooms", testRooms },
     { "testStrings", testStrings },
     { "testHarmony", testHarmony },

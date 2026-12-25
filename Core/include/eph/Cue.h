@@ -9,7 +9,11 @@
  *   /eph/phase s i         section ("ENTRY", "BUILD", "PEAK", ...), phase at every section boundary
  *   /eph/key s             the root the rows play on ("D", "F#")          when the transposer moves it
  *   /eph/conjunction i f   rows meeting on their first step, share of the running rows    at a conjunction
+ *   /eph/note i f f s      number, pitch, velocity, voice          when a note begins, changes or ends (ScoreNotes.h)
+ *   /eph/layer i f f s     number, level, brightness, name         when a part of the sound changes
  * @endcode
+ * The last two (25.12.2026) say what sounds, from the voices themselves (Engine::sounding, SoundTap); their protocol is
+ * docs/score-notes.md in KaleidoscopeEnhanced's repository.
  *
  * **Where a cue comes from** (after Phosphene's Cue.h, which argues it at length): not from the composer,
  * which knows every boundary long before it is heard, but from the play position. The engine turns its
@@ -25,6 +29,7 @@
  */
 #pragma once
 #include "eph/Score.h"
+#include "eph/ScoreNotes.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -41,7 +46,9 @@ enum class CueKindE : uint8_t
     BEAT,
     PHASE,
     KEY,
-    CONJUNCTION
+    CONJUNCTION,
+    NOTE,   ///< a note that sounds (never a mark of the score)
+    LAYER   ///< a part of the sound (likewise)
 };
 
 /** @brief A mark in the score: a beat and what happens there (built at load, read by the audio thread). */
@@ -59,9 +66,10 @@ struct Cue
 {
     int64_t  m_dueNanos = 0;            ///< when the listener hears it (steady clock)
     CueKindE m_kind = CueKindE::BEAT;   ///< what
-    int32_t  m_a = 0;                   ///< Beat: the beat number; else as CueMark
-    float    m_b = 0.0f;                ///< Beat: the tempo; else as CueMark
-    char     m_text[16] = {};           ///< as CueMark
+    int32_t  m_a = 0;                   ///< Beat: the beat number; Note, Layer: its number; else as CueMark
+    float    m_b = 0.0f;                ///< Beat: the tempo; Note: the pitch; Layer: the level; else as CueMark
+    float    m_c = 0.0f;                ///< Note: the velocity; Layer: the brightness
+    char     m_text[24] = {};           ///< Note: the voice's word; Layer: the name; else as CueMark
 };
 
 /**
@@ -136,6 +144,46 @@ private:
     size_t m_cursor = 0;   ///< the first mark not yet sent
 };
 
+/** @brief Turns what sounds after a block into cues (audio thread: arithmetic and pushes only). */
+class SoundTap final : private ScoreNotes::Sink
+{
+public:
+    /**
+     * @brief Whether it is time to look again: a hundred times a second is enough for a note to come on time.
+     * @param[in] nowNanos  the steady clock now
+     * @return true when scan() should be called
+     */
+    bool due( int64_t nowNanos ) const { return nowNanos - m_last >= Tick || nowNanos < m_last; }
+    /**
+     * @brief Says what is new among the notes and the layers.
+     * @param[in]  notes      what sounds (Engine::sounding)
+     * @param[in]  count      how many
+     * @param[in]  layers     the parts of the sound, ScoreLayers of them
+     * @param[in]  nowNanos   the steady clock now
+     * @param[in]  leadNanos  how much later it is heard
+     * @param[out] ring       where the cues go
+     */
+    void scan( const ScoreNote *notes, int count, const ScoreLayer *layers, int64_t nowNanos, int64_t leadNanos,
+               CueRing &ring );
+    /**
+     * @brief Nothing sounds any longer (stop, a jump, another piece): every note ends, every layer falls to 0.
+     * @param[in]  nowNanos  the steady clock now
+     * @param[out] ring      where the cues go
+     */
+    void end( int64_t nowNanos, CueRing &ring );
+
+private:
+    void note( int id, float pitch, float velocity, const char *voice ) override;
+    void layer( int number, float level, float brightness, const char *name ) override;
+    static constexpr int64_t Tick = 9000000;        ///< ns between two looks
+    static constexpr int64_t Stalled = 900000000;   ///< ns without a look after which the sender has ended every note
+    ScoreNotes               m_score{ *this, true };   ///< which notes and layers to say
+    CueRing                 *m_ring = nullptr;         ///< where they go, during a call
+    int64_t                  m_due = 0;                ///< when they are heard, during a call
+    int64_t                  m_last = 0;               ///< the last look
+    bool                     m_open = false;           ///< something has been said since the last end
+};
+
 /**
  * @brief Encodes one OSC 1.0 message: the address, the type tags, the arguments, each padded to four bytes,
  *        numbers big-endian. @p tags are the argument types without the comma ("if", "s", "si").
@@ -184,6 +232,11 @@ public:
      */
     CueRing &ring() { return m_ring; }
     /**
+     * @brief The audio runs: without this for a second every note is ended (the host has stopped calling).
+     * @param[in] nowNanos  the steady clock now
+     */
+    void alive( int64_t nowNanos ) { m_alive.store( nowNanos, std::memory_order_relaxed ); }
+    /**
      * @brief Cues that could not be sent.
      * @return how many cues could not be sent
      */
@@ -197,7 +250,17 @@ public:
 private:
     /** @brief The thread: takes the cues off the ring and sends each as an OSC message when its time comes. */
     void loop();
+    /**
+     * @brief Sends one cue now, and remembers which layers stand above 0.
+     * @param[in] c  the cue
+     */
+    void send( const Cue &c );
+    /** @brief Ends every note and lets every layer fall to 0. */
+    void silence();
     CueRing               m_ring;               ///< the ring the audio thread fills
+    std::atomic<int64_t>  m_alive{ 0 };         ///< when the audio last ran (steady clock)
+    bool                  m_sounding = false;   ///< a note or a layer has been sent since the last silence()
+    Cue                   m_layers[ScoreLayers];   ///< the layers as they were sent last
     std::thread           m_thread;             ///< the sender thread
     std::atomic<bool>     m_running{ false };   ///< the thread runs
     std::atomic<bool>     m_stop{ false };      ///< the thread is asked to end

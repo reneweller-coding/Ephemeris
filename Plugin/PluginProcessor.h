@@ -739,6 +739,7 @@ private:
     std::atomic<int> m_scoreVersion{ 0 };   ///< scoreVersion()
     eph::CueSender   m_cues;                ///< the OSC cues' socket and thread (message thread starts and stops it)
     eph::CueTap      m_cueTap;              ///< audio thread: beat range -> cues
+    eph::SoundTap                     m_soundTap;            ///< audio thread: what sounds -> cues
     int              m_cuePort = 0;         ///< the port the sender was started for, 0 = off (message thread)
     double           m_lastBeat = -1.0;     ///< the beat after the last block (audio thread), to see a jump
     std::array<std::atomic<int>, 128> m_ccMap{};             ///< controller number -> store id, -1 unbound

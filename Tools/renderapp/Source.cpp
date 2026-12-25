@@ -248,6 +248,11 @@ public:
     }
 
     void timeline( renderkit::CueSheet &sheet ) const override { sheet = m_sheet; }
+    void listen() override { m_engine->setListening( true ); }
+    int sounding( eph::ScoreNote *notes, int most, eph::ScoreLayer *layers ) override
+    {
+        return m_engine->sounding( notes, most, layers );
+    }
 
 private:
     renderkit::CueSheet                          m_sheet;           ///< its time line, as composed

@@ -35,6 +35,8 @@ FAMILY = {
 }
 #: (the file with @ for the include folder, its home, the instruments with a copy)
 SHARED = (
+    ("Core/include/@/ScoreNotes.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
+    ("Core/include/@/NoteSheet.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Core/include/@/Adaa.h", "parh", ("brk", "tot", "rite", "phos", "idm", "cine")),
     ("Core/include/@/fx/Balance.h", "eph", ("parh", "tot", "rite")),
     ("Core/include/@/fx/Balance.h", "brk", ("idm", "cine")),
@@ -171,7 +173,7 @@ SHARED = (
     ("Tools/renderapp/Mp3Writer.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/renderapp/Mp3Writer.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/renderapp/RenderKit.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
-    ("Tools/renderapp/RenderKit.cpp", "eph", ("parh", "brk", "tot", "rite", "idm", "cine")),
+    ("Tools/renderapp/RenderKit.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/renderapp/RenderWindow.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/renderapp/RenderWindow.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/family/sync_shared.py", "eph", ("tot", "parh", "phos", "rite", "brk", "idm", "cine")),
