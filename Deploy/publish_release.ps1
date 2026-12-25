@@ -13,7 +13,7 @@
          every asset is there, the working tree is clean
       3. the assets under their published names in work\publish\v<version>, SHA256SUMS.txt of them, and the release
          text: the notes' section, the downloads, the footer
-      4. git push, the tag v<version> (lightweight, as every release of the family), gh release create --verify-tag
+      4. git push of the checked-out branch, the tag v<version> (lightweight, as every release of the family), gh release create --verify-tag
 
     -DryRun stops after step 3 (nothing leaves the machine; the text is work\publish\v<version>\release.md). -Draft
     publishes the release as a draft.
@@ -105,7 +105,7 @@ if ($DryRun) { Write-Host "dry run: nothing pushed, nothing published"; return }
 # 4. Push, tag, release.
 Push-Location $root
 try {
-    & git push origin master
+    & git push origin HEAD
     if ($LASTEXITCODE -ne 0) { throw "git push failed" }
     & git rev-parse -q --verify "refs/tags/$tag" | Out-Null
     if ($LASTEXITCODE -ne 0) {
