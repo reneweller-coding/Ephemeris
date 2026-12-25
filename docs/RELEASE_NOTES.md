@@ -7,6 +7,11 @@ sections but every note that sounds -- its pitch with every glide, how loud it i
 and how loud and how bright its eight parts are. A file rendered with its cues (Ephemeris Sets, `--cues track.cues.tsv`)
 gets `track.notes.tsv` beside it.
 
+**An electric guitar** (26.12.2026). Up to two pieces in five, by style, have one: it takes the lead's sections over with slides, bends
+and vibrato, plays a counter row's figure muted into the tape echo, or swells over the quiet parts. It plays notes the piece already
+has, so nothing new can grind. 1600 presets of its own in 25 groups, its page under Synths, its strip in the mixer, channel 16 in a MIDI
+file. Guitar on the Set page turns it off or puts it into every piece. The model comes from Skybreak.
+
 **Many more sounds** (25.12.2026). 96 new groups of presets, 6144 in all: 32 for the sequencer's voice, 16 for the lead and
 the pads each, 12 for the tape keys and the string machine, 8 for the drone -- 14336 presets where there were 8192. The
 composer takes them by how well they suit the style. A piece saved before keeps its sounds.

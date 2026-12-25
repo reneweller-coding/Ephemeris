@@ -100,6 +100,8 @@ enum class ModSourceE : int
     FILTER_ENV,
     VELOCITY,
     MOD_LANE,
+    KEY,   ///< the note's place on the keyboard, -1 .. 1 over four octaves around middle C (the guitar's, 25.12.2026)
+    RANDOM,   ///< a value drawn for each note, -1 .. 1 (likewise)
     COUNT
 };
 /** @brief The matrix's destinations (ModDestNames). */
@@ -117,6 +119,9 @@ enum class ModDestE : int
     LEVEL,
     PAN,
     OSC2_PITCH,
+    POSITION,   ///< where the pick strikes, added (the guitar's, 25.12.2026)
+    DECAY,      ///< the strings' ring: a factor 2^x (likewise)
+    DRIVE,      ///< the amp's drive (likewise)
     COUNT
 };
 constexpr int ModSources = static_cast<int>( ModSourceE::COUNT );   ///< sources including Off
@@ -296,6 +301,15 @@ public:
         if ( m_envUsed ) m_env.process();
     }
     /**
+     * @brief @p n samples of the envelope at once.
+     * @param[in] n  the samples
+     */
+    void tick( int n )
+    {
+        if ( m_envUsed )
+            for ( int i = 0; i < n; ++i ) m_env.process();
+    }
+    /**
      * @brief The sums per destination at sample @p at, beat @p beat.
      * @param[in]     at    the sample
      * @param[in]     beat  the beat
@@ -419,6 +433,144 @@ private:
     bool        m_envUsed = false;       ///< a slot reads the envelope
     int64_t     m_lastAt = 0;            ///< the sample the free LFOs ran to
     int64_t     m_noteAt = 0;            ///< the last note's sample (the fades)
+};
+
+/**
+ * @brief The modulation of an engine's @p N notes: a Modulator per note, the sums per destination, the note's own
+ *        sources, the beat on the engine's own sample count (the guitar's; from Skybreak's Modulation.h, 25.12.2026).
+ *
+ * Use: prepare(); set() with the settings; setClock() from the engine's cell (the engine's sample count and the beat
+ * there); noteOn()/noteOff() with the engine's notes; evaluate() for a sounding note at the engine's control grid
+ * (its absolute samples, so every block size gives the same sums); then read with get().
+ */
+template <int N>
+class NoteModulation
+{
+public:
+    /**
+     * @brief Sets the sample rate and the seed of every note's LFOs and of the random source; clears the sums.
+     * @param[in] sampleRate  the sample rate
+     * @param[in] seed        the seed of the LFOs and the random source
+     */
+    void prepare( double sampleRate, uint64_t seed )
+    {
+        m_sr = sampleRate;
+        m_seed = seed;
+        for ( int i = 0; i < N; ++i )
+        {
+            m_mod[i].prepare( sampleRate, mixSeed( seed, 0x4E4F5445ull + static_cast<uint64_t>( i ) ) );   // "NOTE"
+            m_lastAt[i] = 0;
+            for ( float &s : m_sum[i] ) s = 0.0f;
+        }
+        m_rng.seed( mixSeed( seed, 0x524E44ull ) );   // "RND"
+        m_clockAt = 0;
+        m_clockBeat = 0.0;
+    }
+    /** @brief Back to the start (the engine's sample count starts again): the LFOs, the envelopes, the random stream; the settings stay. */
+    void reset() { prepare( m_sr, m_seed ); }
+    /**
+     * @brief New settings (every note the same).
+     * @param[in] ms  the settings
+     */
+    void set( const ModSettings &ms )
+    {
+        for ( Modulator &m : m_mod ) m.set( ms );
+        m_on = m_mod[0].active();
+    }
+    /**
+     * @brief Whether any slot is live.
+     * @return true when a slot is live
+     */
+    bool on() const { return m_on; }
+    /**
+     * @brief The beat at the engine's sample @p at, and the tempo in beats per sample.
+     * @param[in] at              the engine's sample
+     * @param[in] beat            the beat there
+     * @param[in] beatsPerSample  the beats per sample
+     */
+    void setClock( int64_t at, double beat, double beatsPerSample )
+    {
+        m_clockAt = at;
+        m_clockBeat = beat;
+        m_bps = beatsPerSample;
+    }
+    /**
+     * @brief Note @p i begins at sample @p at.
+     * @param[in] i         the note's slot
+     * @param[in] at        the engine's sample
+     * @param[in] pitch     the MIDI note
+     * @param[in] velocity  the velocity, 0..1
+     */
+    void noteOn( int i, int64_t at, int pitch, float velocity )
+    {
+        m_vel[i] = velocity;
+        m_key[i] = std::clamp( static_cast<float>( pitch - 60 ) / 24.0f, -1.0f, 1.0f );
+        m_rnd[i] = m_rng.bipolar();   // (drawn for every note, live or not: the stream stays put)
+        m_lastAt[i] = at;
+        m_mod[i].noteOn( at, beatAt( at ) );
+        for ( float &s : m_sum[i] ) s = 0.0f;
+    }
+    /**
+     * @brief Note @p i is released.
+     * @param[in] i  the note's slot
+     */
+    void noteOff( int i ) { m_mod[i].noteOff(); }
+    /**
+     * @brief The sums of note @p i at sample @p at (its envelope run on to there).
+     * @param[in] i          the note's slot
+     * @param[in] at         the engine's sample
+     * @param[in] filterEnv  the filter envelope's level
+     */
+    void evaluate( int i, int64_t at, float filterEnv = 0.0f )
+    {
+        if ( !m_on ) return;
+        const int64_t n = at - m_lastAt[i];
+        if ( n > 0 ) m_mod[i].tick( static_cast<int>( std::min<int64_t>( n, 1 << 20 ) ) );
+        m_lastAt[i] = at;
+        float ext[ModSources] = {};
+        ext[static_cast<int>( ModSourceE::FILTER_ENV )] = filterEnv;
+        ext[static_cast<int>( ModSourceE::VELOCITY )] = m_vel[i];
+        ext[static_cast<int>( ModSourceE::KEY )] = m_key[i];
+        ext[static_cast<int>( ModSourceE::RANDOM )] = m_rnd[i];
+        m_mod[i].evaluate( at, beatAt( at ), ext, m_sum[i] );
+    }
+    /**
+     * @brief Note @p i's sum for @p d (0 where no slot reaches it).
+     * @param[in] i  the note's slot
+     * @param[in] d  the destination
+     * @return the sum
+     */
+    float get( int i, ModDestE d ) const
+    {
+        return m_on && m_mod[i].targets( d ) ? m_sum[i][static_cast<int>( d )] : 0.0f;
+    }
+    /**
+     * @brief Whether a live slot reaches @p d.
+     * @param[in] d  the destination
+     * @return true when a live slot reaches it
+     */
+    bool targets( ModDestE d ) const { return m_on && m_mod[0].targets( d ); }
+    /**
+     * @brief The beat at sample @p at.
+     * @param[in] at  the engine's sample
+     * @return the beat
+     */
+    double beatAt( int64_t at ) const { return m_clockBeat + static_cast<double>( at - m_clockAt ) * m_bps; }
+
+private:
+    double    m_sr = 48000.0;            ///< the sample rate, Hz
+    uint64_t  m_seed = 1;                ///< the seed
+    Modulator m_mod[N];                  ///< a Modulator per note
+    float     m_sum[N][ModDests] = {};   ///< per note: the sums per destination
+    float     m_vel[N] = {};             ///< per note: its velocity (a source)
+    float     m_key[N] = {};             ///< per note: its key around C4, -1 .. 1 (a source)
+    float     m_rnd[N] = {};             ///< per note: its random value, -1 .. 1 (a source)
+    int64_t   m_lastAt[N] = {};          ///< per note: the sample its envelope ran to
+    Rng       m_rng;                     ///< the random source's stream
+    bool      m_on = false;              ///< a slot is live
+    int64_t   m_clockAt = 0;             ///< the engine sample of the last setClock()
+    double    m_clockBeat = 0.0;         ///< the beat there
+    double    m_bps = 0.0;               ///< beats per sample
 };
 
 }   // namespace eph

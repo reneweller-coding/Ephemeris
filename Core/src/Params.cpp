@@ -79,7 +79,8 @@ namespace
 {
 
 /** @brief The compose module: what the composer is asked for. */
-const ParamDesc ComposeParams[compose::COUNT] = {
+const char *const GuitarUseNames[] = { "By Style", "Never", "Always" };   ///< compose.guitar
+const ParamDesc   ComposeParams[compose::COUNT] = {
     { "bpm", "Tempo", "BPM", 60.0f, 160.0f, 118.0f, CurveE::LINEAR },
     { "key", "Key", "", 0.0f, 11.0f, 9.0f, CurveE::CHOICE, KeyNames },
     { "scale", "Scale", "", 0.0f, 7.0f, 0.0f, CurveE::CHOICE, ScaleNames },
@@ -94,6 +95,7 @@ const ParamDesc ComposeParams[compose::COUNT] = {
     { "night_set", "Night Set", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
     { "pick_sounds", "Composer's Sounds", "", 0.0f, 1.0f, 1.0f, CurveE::TOGGLE },   // a preset per synth and piece
     { "keep_key", "Keep Key", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },               // a new seed draws no new key
+    { "guitar", "Guitar", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, GuitarUseNames },   // whether a piece has the guitar
 };
 
 /** @brief A row of the rack: its pattern, its voice's place and sends. */
@@ -547,9 +549,9 @@ const ParamDesc DrumsParams[drums::COUNT] = {
 };
 
 /// 01.10.2026: what a MIDI keyboard plays (perform::keys, Engine::queueLive), Replace or Layer.
-const char *const KeyboardPartNames[] = { "Off",   "Lead",  "Drone", "Poly",      "Tape Keys", "Strings",
-                                          "Drums", "Row 1", "Row 2", "Row 3",     "Row 4",     "Row 5",
-                                          "Row 6", "Row 7", "Row 8", "By channel" };
+const char *const KeyboardPartNames[] = { "Off",   "Lead",  "Drone", "Poly",       "Tape Keys", "Strings",
+                                          "Drums", "Row 1", "Row 2", "Row 3",      "Row 4",     "Row 5",
+                                          "Row 6", "Row 7", "Row 8", "By channel", "Guitar" };
 const char *const KeyboardModeNames[] = { "Replace", "Layer" };              ///< perform.keyboard_mode
 const char *const KeyboardSplitNames[] = { "C1", "C2", "C3", "C4", "C5" };   ///< perform.keyboard_split: 36 .. 84
 const char *const KeyboardVelocityNames[] = { "As Played", "Soft", "Hard", "Fixed" };   ///< perform.keyboard_velocity
@@ -561,7 +563,7 @@ const ParamDesc PerformParams[perform::COUNT] = {
     { "hold", "Hold Moves", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
     { "throw", "Echo Throw", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
     // 01.10.2026: a MIDI keyboard plays a voice (Engine::queueLive); the composer can be switched off. Live play only.
-    { "keyboard_part", "Keyboard Plays", "", 0.0f, 15.0f, 0.0f, CurveE::CHOICE, KeyboardPartNames },
+    { "keyboard_part", "Keyboard Plays", "", 0.0f, 16.0f, 0.0f, CurveE::CHOICE, KeyboardPartNames },
     { "keyboard_mode", "Keyboard Mode", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, KeyboardModeNames },
     { "composer", "Composer", "", 0.0f, 1.0f, 1.0f, CurveE::TOGGLE },
     // The keyboard's options (02.10.2026), all off by default: a split with a second voice under it, Scale Lock, the
@@ -806,6 +808,129 @@ const ParamDesc PolyParams[poly::COUNT] = {
     { "mod8_amt", "Mod 8 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
 };
 
+/** The electric guitar's names (25.12.2026): its parts, and the sources and targets of its own small list (Engine.cpp maps
+ *  them onto Modulation.h's). */
+const char *const TuningNames[] = { "Standard", "Drop D", "DADGAD", "Baritone" };
+const char *const PickupTypeNames[] = { "Single Coil", "Humbucker" };
+const char *const PickupNames[] = { "Bridge", "Middle", "Neck", "Bridge + Neck" };
+const char *const DrivePedalNames[] = { "Off", "Overdrive", "Fuzz" };
+const char *const ModPedalNames[] = { "Off", "Phaser", "Flanger" };
+const char *const CabNames[] = { "1x12 Open", "2x12 Closed", "4x12 Closed" };
+const char *const TremShapeNames[] = { "Opto", "Harmonic" };
+const char *const ExciteNames[] = { "Pick", "Bow", "EBow", "EBow Harmonic" };
+const char *const GuitarModSourceNames[] = { "Off",     "LFO 1",    "LFO 2", "LFO 3", "LFO 4",
+                                             "Mod Env", "Velocity", "Key",   "Random" };
+const char *const GuitarModDestNames[] = { "Off", "Pitch", "Pick Place", "Brightness", "Sustain", "Drive", "Level" };
+
+/** The electric guitar (Guitar.h; Skybreak's table behind the strip): by default clean, the neck's single coil through a
+ *  small open amp with a little chorus, into the tape echo. */
+const ParamDesc GuitarParams[guitar::COUNT] = {
+    { "level", "Level", "dB", -60.0f, 6.0f, -6.0f, CurveE::LINEAR },
+    { "pan", "Pan", "", -1.0f, 1.0f, 0.15f, CurveE::LINEAR },
+    { "echo", "Echo Send", "", 0.0f, 1.0f, 0.35f, CurveE::LINEAR },
+    { "reverb", "Reverb Send", "", 0.0f, 1.0f, 0.35f, CurveE::LINEAR },
+    { "distance", "Distance", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "early", "Early Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "shimmer", "Shimmer Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "pick_pos", "Pick Place", "", 0.03f, 0.4f, 0.18f, CurveE::LINEAR },
+    { "pick_hard", "Pick", "", 0.0f, 1.0f, 0.45f, CurveE::LINEAR },
+    { "bright", "Brightness", "", 0.0f, 1.0f, 0.55f, CurveE::LINEAR },
+    { "sustain", "Sustain", "s", 0.3f, 20.0f, 5.0f, CurveE::LOG },
+    { "inharm", "Stiffness", "", 0.0f, 3.0f, 1.0f, CurveE::LINEAR },
+    { "tension", "Pitch Glide", "", 0.0f, 1.0f, 0.25f, CurveE::LINEAR },
+    { "polar", "Polarisations", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "pickup_type", "Pickup Type", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, PickupTypeNames },
+    { "pickup", "Pickup", "", 0.0f, 3.0f, 2.0f, CurveE::CHOICE, PickupNames },
+    { "pickup_height", "Pickup Height", "mm", 1.5f, 4.0f, 2.5f, CurveE::LINEAR },
+    { "tone", "Tone", "", 0.0f, 1.0f, 0.7f, CurveE::LINEAR },
+    { "sustainer", "Sustainer", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "swell", "Volume Swell", "ms", 0.0f, 4000.0f, 0.0f, CurveE::LINEAR },
+    { "release", "Release", "ms", 5.0f, 2000.0f, 180.0f, CurveE::LOG },
+    { "comp", "Compressor", "", 0.0f, 1.0f, 0.35f, CurveE::LINEAR },
+    { "pedal", "Drive Pedal", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, DrivePedalNames },
+    { "pedal_gain", "Pedal Drive", "", 0.0f, 1.0f, 0.3f, CurveE::LINEAR },
+    { "pedal_tone", "Pedal Tone", "", 0.0f, 1.0f, 0.55f, CurveE::LINEAR },
+    { "pedal_level", "Pedal Level", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "mod_pedal", "Mod Pedal", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, ModPedalNames },
+    { "mod_rate", "Mod Rate", "Hz", 0.05f, 8.0f, 0.5f, CurveE::LOG },
+    { "mod_depth", "Mod Depth", "", 0.0f, 1.0f, 0.6f, CurveE::LINEAR },
+    { "mod_feedback", "Mod Feedback", "", -0.9f, 0.9f, 0.2f, CurveE::LINEAR },
+    { "gain", "Gain", "", 0.0f, 1.0f, 0.2f, CurveE::LINEAR },
+    { "bass", "Bass", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "mid", "Middle", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "treble", "Treble", "", 0.0f, 1.0f, 0.55f, CurveE::LINEAR },
+    { "presence", "Presence", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
+    { "master", "Master", "", 0.0f, 1.0f, 0.45f, CurveE::LINEAR },
+    { "sag", "Sag", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
+    { "cab", "Cabinet", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, CabNames },
+    { "mic", "Mic Position", "", 0.0f, 1.0f, 0.3f, CurveE::LINEAR },
+    { "mic_dist", "Mic Distance", "", 0.0f, 1.0f, 0.2f, CurveE::LINEAR },
+    { "trem", "Tremolo", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "trem_rate", "Tremolo Rate", "Hz", 0.5f, 12.0f, 5.0f, CurveE::LOG },
+    { "trem_shape", "Tremolo Kind", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, TremShapeNames },
+    { "chorus", "Chorus", "", 0.0f, 1.0f, 0.25f, CurveE::LINEAR },
+    { "width", "Width", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "low_cut", "Low Cut", "Hz", 20.0f, 400.0f, 90.0f, CurveE::LOG },
+    { "tuning", "Tuning", "", 0.0f, 3.0f, 0.0f, CurveE::CHOICE, TuningNames },
+    { "excite", "Excitation", "", 0.0f, 3.0f, 0.0f, CurveE::CHOICE, ExciteNames },
+    { "vibrato", "Vibrato", "ct", 0.0f, 50.0f, 12.0f, CurveE::LINEAR },
+    { "feedback", "Amp Feedback", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "reverse", "Reverse", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "reverse_time", "Reverse Time", "beats", 0.25f, 4.0f, 1.0f, CurveE::LOG },
+    { "reverse_feedback", "Reverse Feedback", "", 0.0f, 0.9f, 0.3f, CurveE::LINEAR },
+    { "freeze", "Freeze", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "spring", "Spring", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod_attack", "Mod Attack", "ms", 0.5f, 8000.0f, 10.0f, CurveE::LOG },
+    { "mod_decay", "Mod Decay", "ms", 5.0f, 8000.0f, 500.0f, CurveE::LOG },
+    { "mod_sustain", "Mod Sustain", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod_release", "Mod Release", "ms", 5.0f, 8000.0f, 300.0f, CurveE::LOG },
+    { "lfo1_rate", "LFO 1 Rate", "Hz", 0.01f, 30.0f, 5.5f, CurveE::LOG },
+    { "lfo1_shape", "LFO 1 Shape", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, LfoShapeNames },
+    { "lfo1_sync", "LFO 1 Sync", "", 0.0f, 9.0f, 0.0f, CurveE::CHOICE, LfoSyncNames },
+    { "lfo1_retrig", "LFO 1 Retrig", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
+    { "lfo1_fade", "LFO 1 Fade", "s", 0.0f, 10.0f, 0.0f, CurveE::LINEAR },
+    { "lfo2_rate", "LFO 2 Rate", "Hz", 0.01f, 30.0f, 0.15f, CurveE::LOG },
+    { "lfo2_shape", "LFO 2 Shape", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, LfoShapeNames },
+    { "lfo2_sync", "LFO 2 Sync", "", 0.0f, 9.0f, 0.0f, CurveE::CHOICE, LfoSyncNames },
+    { "lfo2_retrig", "LFO 2 Retrig", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
+    { "lfo2_fade", "LFO 2 Fade", "s", 0.0f, 10.0f, 0.0f, CurveE::LINEAR },
+    { "lfo3_rate", "LFO 3 Rate", "Hz", 0.01f, 30.0f, 0.07f, CurveE::LOG },
+    { "lfo3_shape", "LFO 3 Shape", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, LfoShapeNames },
+    { "lfo3_sync", "LFO 3 Sync", "", 0.0f, 9.0f, 0.0f, CurveE::CHOICE, LfoSyncNames },
+    { "lfo3_retrig", "LFO 3 Retrig", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
+    { "lfo3_fade", "LFO 3 Fade", "s", 0.0f, 10.0f, 0.0f, CurveE::LINEAR },
+    { "lfo4_rate", "LFO 4 Rate", "Hz", 0.01f, 30.0f, 0.2f, CurveE::LOG },
+    { "lfo4_shape", "LFO 4 Shape", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, LfoShapeNames },
+    { "lfo4_sync", "LFO 4 Sync", "", 0.0f, 9.0f, 0.0f, CurveE::CHOICE, LfoSyncNames },
+    { "lfo4_retrig", "LFO 4 Retrig", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
+    { "lfo4_fade", "LFO 4 Fade", "s", 0.0f, 10.0f, 0.0f, CurveE::LINEAR },
+    { "mod1_src", "Mod 1 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod1_dst", "Mod 1 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod1_amt", "Mod 1 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod2_src", "Mod 2 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod2_dst", "Mod 2 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod2_amt", "Mod 2 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod3_src", "Mod 3 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod3_dst", "Mod 3 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod3_amt", "Mod 3 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod4_src", "Mod 4 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod4_dst", "Mod 4 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod4_amt", "Mod 4 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod5_src", "Mod 5 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod5_dst", "Mod 5 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod5_amt", "Mod 5 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod6_src", "Mod 6 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod6_dst", "Mod 6 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod6_amt", "Mod 6 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod7_src", "Mod 7 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod7_dst", "Mod 7 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod7_amt", "Mod 7 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "mod8_src", "Mod 8 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, GuitarModSourceNames },
+    { "mod8_dst", "Mod 8 Target", "", 0.0f, 6.0f, 0.0f, CurveE::CHOICE, GuitarModDestNames },
+    { "mod8_amt", "Mod 8 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+};
+
 /** @brief The modules, in the order of Module. */
 const ModuleSpec Modules[static_cast<int>( ModuleE::COUNT )] = {
     { "compose", ComposeParams, compose::COUNT, 1 },
@@ -830,6 +955,7 @@ const ModuleSpec Modules[static_cast<int>( ModuleE::COUNT )] = {
     { "shimmer", ShimmerParams, shimmer::COUNT, 1 },
     { "poly", PolyParams, poly::COUNT,
       1 },   // the pad synth   // send D   // the second echo (a prefix without a digit: "row1" is an instance)
+    { "guitar", GuitarParams, guitar::COUNT, 1 },
 };
 
 /**

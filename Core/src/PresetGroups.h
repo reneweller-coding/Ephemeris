@@ -68,13 +68,16 @@ struct PolyTable
     float       m_posHi;   ///< ... the high end
 };
 
-/** @brief Which row a group of the modular voice is for. */
+/** @brief Which row a group of the modular voice is for; which part one of the guitar. */
 enum class RowPartE
 {
     NONE,      ///< no row's: another synth
     BASS,      ///< the bass row (the foundation: no modulation of the pitch)
     MAIN,      ///< the main sequence
     COUNTER,   ///< the counter rows after it
+    LINE,      ///< the guitar over the sequences: the lead's sections
+    PULSE,     ///< the guitar as a sequence, muted, into the echo
+    SWELL,     ///< the guitar where no sequence runs, each note out of nothing
 };
 
 /** @brief A group with all that belongs to it. */

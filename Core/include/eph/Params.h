@@ -103,6 +103,8 @@ enum class ModuleE : int
     SHIMMER,
     /** 25.09.2026: the pad synth, a polyphonic wavetable synth (Poly.h). */
     POLY,
+    /** 25.12.2026: the electric guitar (Guitar.h). */
+    GUITAR,
     COUNT
 };
 
@@ -134,6 +136,7 @@ enum : int
     PICK_SOUNDS,
     // 23.12.2026: a new seed keeps the key and the scale (off: it draws them as well, drawKeyAndScale).
     KEEP_KEY,
+    GUITAR,   ///< 25.12.2026: whether a piece has the electric guitar: by style, never, always (compose/Guitar.h)
     COUNT
 };
 }
@@ -625,6 +628,101 @@ enum : int
     COUNT
 };
 }
+/** @brief The guitar's tunings (guitar.tuning). */
+enum class TuningE : int
+{
+    STANDARD = 0,   ///< E A D G B E
+    DROP_D,         ///< D A D G B E
+    DADGAD,         ///< D A D G A D: an open drone
+    BARITONE,       ///< B E A D F# B, a fourth down
+    COUNT
+};
+
+/**
+ * @brief A tuning's open string.
+ * @param[in] t  the tuning
+ * @param[in] s  the string, 0 the lowest .. 5
+ * @return its MIDI note
+ */
+inline int openString( TuningE t, int s )
+{
+    static constexpr int Open[4][6] = {
+        { 40, 45, 50, 55, 59, 64 }, { 38, 45, 50, 55, 59, 64 }, { 38, 45, 50, 55, 57, 62 }, { 35, 40, 45, 50, 54, 59 }
+    };
+    const int ti = static_cast<int>( t ) < 0 || static_cast<int>( t ) > 3 ? 0 : static_cast<int>( t );
+    return Open[ti][s < 0 ? 0 : ( s > 5 ? 5 : s )];
+}
+
+/** @brief Parameters of the electric guitar (module Guitar; Guitar.h, 25.12.2026). */
+namespace guitar
+{
+enum : int
+{
+    LEVEL,                       ///< dB
+    PAN,                         ///< -1 .. 1
+    ECHO_SEND,                   ///< into the tape echo
+    REVERB_SEND,                 ///< into the hall
+    DISTANCE,                    ///< 0 near .. 1 the horizon
+    BLEND_SEND,                  ///< into the blend room
+    EARLY_SEND,                  ///< into the early reflections
+    SHIMMER_SEND,                ///< into the effect hall
+    PICK_POS,                    ///< where the pick strikes, a share of the open string from the bridge
+    PICK_HARD,                   ///< the pick, a finger 0 .. a hard pick 1
+    BRIGHT,                      ///< the strings' brightness
+    SUSTAIN,                     ///< the strings' ring at A3, s
+    INHARM,                      ///< a factor on the strings' stiffness
+    TENSION,                     ///< the tension modulation (a hard pluck starts sharp)
+    POLAR,                       ///< the second polarisation (the two-stage decay)
+    PICKUP_TYPE,                 ///< single coil or humbucker
+    PICKUP,                      ///< bridge, middle, neck, bridge and neck
+    PICKUP_HEIGHT,               ///< the strings over the pole pieces, mm
+    TONE,                        ///< the tone pot
+    SUSTAINER,                   ///< the sustainer while a note is held
+    SWELL,                       ///< the volume swell's rise, ms (0: none)
+    RELEASE,                     ///< a note let go: the fingers' damping, ms
+    COMP,                        ///< the compressor
+    PEDAL,                       ///< the drive pedal: off, the Tube Screamer, the Big Muff
+    PEDAL_GAIN,                  ///< its drive
+    PEDAL_TONE,                  ///< its tone
+    PEDAL_LEVEL,                 ///< its level
+    MOD_PEDAL,                   ///< the modulation pedal: off, the Phase 90, a flanger
+    MOD_RATE,                    ///< its rate, Hz
+    MOD_DEPTH,                   ///< its depth
+    MOD_FEEDBACK,                ///< its feedback
+    GAIN,                        ///< the amp's preamp gain
+    BASS,                        ///< the Bassman tone stack
+    MID,                         ///< ...
+    TREBLE,                      ///< ...
+    PRESENCE,                    ///< the power stage's presence
+    MASTER,                      ///< its drive
+    SAG,                         ///< the supply's sag
+    CAB,                         ///< the cabinet
+    MIC,                         ///< the microphone, the cone's centre 0 .. its edge 1
+    MIC_DIST,                    ///< its distance
+    TREM,                        ///< the tremolo's depth
+    TREM_RATE,                   ///< its rate, Hz
+    TREM_SHAPE,                  ///< optical or harmonic
+    CHORUS,                      ///< the chorus
+    WIDTH,                       ///< 0 .. 1
+    LOW_CUT,                     ///< Hz (the sound's own: a small speaker)
+    TUNING,                      ///< TuningE
+    EXCITE,                      ///< the pick, the bow, the EBow
+    VIBRATO,                     ///< the finger's vibrato on the notes that ask for it, cents
+    FEEDBACK,                    ///< the amp's sound back into the strings, 0 .. 1
+    REVERSE,                     ///< the reverse delay's level
+    REVERSE_TIME,                ///< its window, beats
+    REVERSE_FEEDBACK,            ///< its feedback
+    FREEZE,                      ///< the spectral freeze's level
+    SPRING,                      ///< the spring tank's level
+    MOD_ATTACK,                  ///< the modulation envelope, ms
+    MOD_DECAY,                   ///< ...
+    MOD_SUSTAIN,                 ///< ...
+    MOD_RELEASE,                 ///< ...
+    LFO1_RATE,                   ///< four LFOs of five knobs from here (rate, shape, sync, retrig, fade)
+    MOD1_SRC = LFO1_RATE + 20,   ///< eight slots of three from here (source, target, amount)
+    COUNT = MOD1_SRC + 24
+};
+}
 /** @brief Parameters of the springs (module Spring; Spring.h): fed from the echo's send. */
 namespace spring
 {
@@ -682,7 +780,7 @@ enum : int
  * @brief The keyboard's targets (perform.keyboard_part, 01.10.2026, Engine::queueLive): the lead, the drone, the poly
  *        synth, the tape keys, the strings, the drums (General MIDI's drum map), a row, or by channel (1 .. 8 the rows,
  *        9 the lead, 10 the drums -- General MIDI's drum channel --, 11 the drone, 12 the poly synth, 13 the tape keys,
- *        14 the strings).
+ *        14 the strings, 15 the guitar).
  */
 namespace keys
 {
@@ -704,6 +802,7 @@ enum : int
     ROW7,
     ROW8,
     BY_CHANNEL,
+    GUITAR,   ///< the electric guitar (25.12.2026; behind the rest, so a stored choice stays what it was)
     COUNT
 };
 }

@@ -188,6 +188,7 @@ bool ccFor( const ParamStore &p, int id, int &part, int &cc )
 int midiChannelOf( PartE part )
 {
     if ( part == PartE::DRUMS ) return 9;
+    if ( part == PartE::GUITAR ) return 15;   // the one the others leave free
     const int c = static_cast<int>( part ) % 15;
     return c >= 9 ? c + 1 : c;   // every part but the drums keeps off channel 10
 }

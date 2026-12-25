@@ -595,7 +595,8 @@ juce::AudioProcessor::BusesProperties EphemerisProcessor::busLayout()
     BusesProperties b = BusesProperties().withOutput( "Output", juce::AudioChannelSet::stereo(), true );
     for ( int s = 0; s < StemOuts; ++s )
     {
-        const juce::String name( s < Engine::Channels ? Engine::channelName( s ) : "rooms" );
+        const int          stem = stemOfBus( s );
+        const juce::String name( stem < Engine::Channels ? Engine::channelName( stem ) : "rooms" );
         b = b.withOutput( name.substring( 0, 1 ).toUpperCase() + name.substring( 1 ), juce::AudioChannelSet::stereo(),
                           false );
     }
@@ -733,8 +734,9 @@ void EphemerisProcessor::processBlock( juce::AudioBuffer<float> &buffer, juce::M
             if ( bus == nullptr || !bus->isEnabled() ) continue;
             auto out = getBusBuffer( buffer, false, b );
             if ( out.getNumChannels() < 2 || n > m_blockSize ) continue;
-            out.copyFrom( 0, 0, m_stemL[static_cast<size_t>( b - 1 )], n );
-            out.copyFrom( 1, 0, m_stemR[static_cast<size_t>( b - 1 )], n );
+            const auto stem = static_cast<size_t>( stemOfBus( b - 1 ) );
+            out.copyFrom( 0, 0, m_stemL[stem], n );
+            out.copyFrom( 1, 0, m_stemR[stem], n );
         }
     if ( m_link.enabled() && !m_linkFollowing.load( std::memory_order_relaxed ) &&
          n > 0 )   // alone in the session: it takes our tempo
@@ -1211,6 +1213,7 @@ juce::File presetFolder( ModuleE module )
                        : module == ModuleE::STRINGS ? "Strings"
                        : module == ModuleE::POLY    ? "Pads"
                        : module == ModuleE::DRUMS   ? "Drums"
+                       : module == ModuleE::GUITAR  ? "Guitar"
                                                     : "Atmosphere";
     return juce::File::getSpecialLocation( juce::File::userApplicationDataDirectory )
         .getChildFile( "Ephemeris" )

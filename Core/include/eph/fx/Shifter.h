@@ -8,7 +8,7 @@
  * on A5 itself; for 110 Hz 139 cents under and 219 over. harmony_check heard them as foreign, detuned tones in the
  * rooms wherever the drone, the tape keys and the atmosphere went into the shimmer (the spaces: intro, bridges, coda),
  * and the loop shifted its own lines again on every pass. Noctuary found the same in its shimmer and moved it into the
- * spectrum (its Shifter.h, 2026); this is that shifter, one channel, on Ephemeris' Fft (Wavetable.h).
+ * spectrum (its Shifter.h, 2026); this is that shifter, one channel, on Ephemeris' CycleFft (Wavetable.h).
  *
  * After Laroche and Dolson ("New phase-vocoder techniques for pitch-shifting, harmonizing and other exotic effects",
  * IEEE WASPAA 1999): every spectral peak is moved to its shifted frequency together with the bins around it, its phase
@@ -56,7 +56,7 @@ private:
      *        no more than 70 dB under the loudest; a peak's region runs to the trough before the next peak.
      */
     void frame();
-    Fft                m_fft{ N };     ///< the N-point transform
+    CycleFft           m_fft{ N };     ///< the N-point transform
     std::vector<float> m_window;       ///< the Hann window, N samples, for analysis and synthesis alike
     std::vector<float> m_in;           ///< the input ring (N)
     std::vector<float> m_out;          ///< the overlap-add ring (2 N)

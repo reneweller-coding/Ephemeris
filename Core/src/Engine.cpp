@@ -37,7 +37,75 @@ bool changed( T &last, const T &now, bool valid )
 namespace
 {
 constexpr int Cell = 32;   ///< the parameter raster in samples
+
+/**
+ * @brief The guitar's settings from its module's values (Skybreak's mapping); the modulation apart (updateCell).
+ * @param[in] v  the values (guitar::)
+ * @return the settings
+ */
+GuitarSettings guitarSettingsOf( const float *v )
+{
+    GuitarSettings gs;
+    const auto     i = []( float x ) { return static_cast<int>( std::lround( x ) ); };
+    gs.m_pickPos = v[guitar::PICK_POS];
+    gs.m_pickHard = v[guitar::PICK_HARD];
+    gs.m_bright = v[guitar::BRIGHT];
+    gs.m_sustainS = v[guitar::SUSTAIN];
+    gs.m_inharm = v[guitar::INHARM];
+    gs.m_tension = v[guitar::TENSION];
+    gs.m_polar = v[guitar::POLAR];
+    gs.m_pickupType = i( v[guitar::PICKUP_TYPE] );
+    gs.m_pickup = i( v[guitar::PICKUP] );
+    gs.m_pickupHeight = v[guitar::PICKUP_HEIGHT];
+    gs.m_tone = v[guitar::TONE];
+    gs.m_sustainer = v[guitar::SUSTAINER];
+    gs.m_swellMs = v[guitar::SWELL];
+    gs.m_releaseMs = v[guitar::RELEASE];
+    gs.m_comp = v[guitar::COMP];
+    gs.m_pedal = i( v[guitar::PEDAL] );
+    gs.m_pedalGain = v[guitar::PEDAL_GAIN];
+    gs.m_pedalTone = v[guitar::PEDAL_TONE];
+    gs.m_pedalLevel = v[guitar::PEDAL_LEVEL];
+    gs.m_modPedal = i( v[guitar::MOD_PEDAL] );
+    gs.m_modRate = v[guitar::MOD_RATE];
+    gs.m_modDepth = v[guitar::MOD_DEPTH];
+    gs.m_modFeedback = v[guitar::MOD_FEEDBACK];
+    gs.m_amp.m_gain = v[guitar::GAIN];
+    gs.m_amp.m_bass = v[guitar::BASS];
+    gs.m_amp.m_mid = v[guitar::MID];
+    gs.m_amp.m_treble = v[guitar::TREBLE];
+    gs.m_amp.m_presence = v[guitar::PRESENCE];
+    gs.m_amp.m_master = v[guitar::MASTER];
+    gs.m_amp.m_sag = v[guitar::SAG];
+    gs.m_amp.m_cab = i( v[guitar::CAB] );
+    gs.m_amp.m_mic = v[guitar::MIC];
+    gs.m_amp.m_micDist = v[guitar::MIC_DIST];
+    gs.m_trem = v[guitar::TREM];
+    gs.m_tremRate = v[guitar::TREM_RATE];
+    gs.m_tremShape = i( v[guitar::TREM_SHAPE] );
+    gs.m_chorus = v[guitar::CHORUS];
+    gs.m_width = v[guitar::WIDTH];
+    gs.m_lowCutHz = v[guitar::LOW_CUT];
+    gs.m_tuning = i( v[guitar::TUNING] );
+    gs.m_excite = i( v[guitar::EXCITE] );
+    gs.m_vibrato = v[guitar::VIBRATO];
+    gs.m_feedback = v[guitar::FEEDBACK];
+    gs.m_reverse = v[guitar::REVERSE];
+    gs.m_reverseBeats = v[guitar::REVERSE_TIME];
+    gs.m_reverseFeedback = v[guitar::REVERSE_FEEDBACK];
+    gs.m_freeze = v[guitar::FREEZE];
+    gs.m_spring = v[guitar::SPRING];
+    return gs;
 }
+
+/** @brief The guitar's own list of modulation sources (GuitarModSourceNames) on ModSourceE. */
+constexpr ModSourceE GuitarModSources[] = { ModSourceE::OFF,      ModSourceE::LFO1, ModSourceE::LFO2,
+                                            ModSourceE::LFO3,     ModSourceE::LFO4, ModSourceE::MOD_ENV,
+                                            ModSourceE::VELOCITY, ModSourceE::KEY,  ModSourceE::RANDOM };
+/** @brief The guitar's own list of modulation targets (GuitarModDestNames) on ModDestE. */
+constexpr ModDestE GuitarModDests[] = { ModDestE::OFF,   ModDestE::PITCH, ModDestE::POSITION, ModDestE::CUTOFF,
+                                        ModDestE::DECAY, ModDestE::DRIVE, ModDestE::LEVEL };
+}   // namespace
 
 void Engine::prepare( double sampleRate, int maxBlock )
 {
@@ -97,6 +165,8 @@ void Engine::load( const Score &score, bool sounds )
     // Notes onto the sample grid. A note whose predecessor on the same source slides into it is legato:
     // the voice glides instead of retriggering.
     m_events.clear();
+    m_hasGuitar = std::any_of( m_score.m_notes.begin(), m_score.m_notes.end(),
+                               []( const NoteEvent &n ) { return n.m_part == PartE::GUITAR; } );
     int  id = 0;
     bool slideInto[SOURCES] = {};
     for ( const NoteEvent &n : m_score.m_notes )
@@ -110,6 +180,7 @@ void Engine::load( const Score &score, bool sounds )
         case PartE::STRINGS: src = SRC_STRINGS; break;
         case PartE::PAD: src = SRC_POLY; break;
         case PartE::DRUMS: src = SRC_DRUMS; break;
+        case PartE::GUITAR: src = SRC_GUITAR; break;
         default:
             if ( src < 0 || src >= Rows ) continue;
         }
@@ -119,7 +190,7 @@ void Engine::load( const Score &score, bool sounds )
             static_cast<int64_t>( std::llround( m_score.m_tempo.secondsAt( n.m_beat + n.m_length ) * m_sampleRate ) ) );
         ++id;
         m_events.push_back( { on, 1, static_cast<uint8_t>( src ), n.m_accent, slideInto[src], n.m_pitch, n.m_velocity,
-                              id, n.m_bright, n.m_decay } );
+                              id, n.m_bright, n.m_decay, n.m_string, n.m_artic } );
         m_events.push_back( { off, 0, static_cast<uint8_t>( src ), false, false, n.m_pitch, 0.0f, id } );
         slideInto[src] = n.m_slide;
     }
@@ -255,6 +326,7 @@ void Engine::load( const Score &score, bool sounds )
     m_atmos.prepare( m_sampleRate, mixSeed( m_score.m_seed, 600 ) );
     m_strings.prepare( m_sampleRate, mixSeed( m_score.m_seed, 700 ) );
     m_poly.prepare( m_sampleRate, mixSeed( m_score.m_seed, 900 ) );
+    m_guitar.prepare( m_sampleRate, mixSeed( m_score.m_seed, 1000 ) );
     m_drums.prepare( m_sampleRate, mixSeed( m_score.m_seed, 800 ) );
     m_spring.prepare( m_sampleRate );
     m_comp.prepare( m_sampleRate );
@@ -532,6 +604,7 @@ void Engine::updateCell()
     m_poly.setClock( beat, beatsPerSample );
     m_tape.setClock( beat, beatsPerSample );
     m_strings.setClock( beat, beatsPerSample );
+    m_guitar.setClock( beat, beatsPerSample );
     for ( int r = 0; r < ModVoices; ++r )
     {
         const bool    row = r < Rows;
@@ -684,6 +757,32 @@ void Engine::updateCell()
     m_strips[SRC_POLY].m_blend = knob( ModuleE::POLY, poly::BLEND_SEND );
     m_strips[SRC_POLY].m_early = knob( ModuleE::POLY, poly::EARLY_SEND );
     m_strips[SRC_POLY].m_shimmer = knob( ModuleE::POLY, poly::SHIMMER_SEND );
+
+    // The electric guitar (25.12.2026): only where a piece or a player has one.
+    if ( m_hasGuitar || m_live || m_guitar.active() )
+    {
+        float v[guitar::COUNT];
+        for ( int k = 0; k < guitar::COUNT; ++k ) v[k] = played( m_params.id( ModuleE::GUITAR, 0, k ) );
+        GuitarSettings gs = guitarSettingsOf( v );
+        gs.m_mod = modSettings( ModuleE::GUITAR, 0, guitar::MOD_ATTACK, 1.0f, guitar::LFO1_RATE, Lfos, guitar::MOD1_SRC,
+                                ModSlots, false );
+        for ( ModSlot &slot : gs.m_mod.m_slot )
+        {
+            slot.m_src = static_cast<int>(
+                GuitarModSources[std::clamp( slot.m_src, 0, static_cast<int>( std::size( GuitarModSources ) ) - 1 )] );
+            slot.m_dst = static_cast<int>(
+                GuitarModDests[std::clamp( slot.m_dst, 0, static_cast<int>( std::size( GuitarModDests ) ) - 1 )] );
+        }
+        if ( changed( m_cache.m_guitar, gs, m_cache.m_valid ) ) m_guitar.set( gs );
+        m_strips[SRC_GUITAR].m_running = m_guitar.active();
+        // Its amplifier comes out 12 dB under the other synths (measured 26.12.2026 on twelve pieces' stems).
+        constexpr float MakeUpDb = 12.0f;
+        setStrip( SRC_GUITAR, v[guitar::LEVEL] + MakeUpDb, v[guitar::PAN], v[guitar::ECHO_SEND], v[guitar::REVERB_SEND],
+                  1.41421356f, 0.0f, v[guitar::DISTANCE] );
+        m_strips[SRC_GUITAR].m_blend = v[guitar::BLEND_SEND];
+        m_strips[SRC_GUITAR].m_early = v[guitar::EARLY_SEND];
+        m_strips[SRC_GUITAR].m_shimmer = v[guitar::SHIMMER_SEND];
+    }
 
     DrumSettings ds;
     ds.m_kickHz = knob( ModuleE::DRUMS, drums::KICK_HZ );
@@ -854,9 +953,9 @@ void Engine::updateCell()
 const char *Engine::channelName( int c )
 {
     static_assert( Channels == SOURCES, "a meter per source" );
-    static const char *const names[Channels] = { "Row 1",     "Row 2",   "Row 3", "Row 4", "Row 5",
-                                                 "Row 6",     "Row 7",   "Row 8", "Lead",  "Drone",
-                                                 "Tape Keys", "Strings", "Poly",  "Drums", "Atmosphere" };
+    static const char *const names[Channels] = { "Row 1", "Row 2", "Row 3",      "Row 4", "Row 5",     "Row 6",
+                                                 "Row 7", "Row 8", "Lead",       "Drone", "Tape Keys", "Strings",
+                                                 "Poly",  "Drums", "Atmosphere", "Guitar" };
     return c >= 0 && c < Channels ? names[c] : "";
 }
 
@@ -877,10 +976,10 @@ static const char *const HeardNames[ScoreLayers] = { "Drone",   "Sequences", "Le
  */
 static HeardAs heardAs( int c )
 {
-    // Lead, drone, tape keys, strings, pad, drums, atmosphere: 1 is a note of -14 dBFS (its mean square in the mix against
+    // Lead, drone, tape keys, strings, pad, drums, atmosphere, guitar (it plays the tunes: the lead's part): 1 is a note of -14 dBFS (its mean square in the mix against
     // its envelope and velocity, the median over three places in a piece of every style; testSounding).
-    static constexpr HeardAs After[7] = { { 2, 0.75f }, { 0, 1.1f }, { 3, 0.145f }, { 4, 0.145f },
-                                          { 5, 0.17f }, { 7, 1.0f }, { 6, 1.0f } };
+    static constexpr HeardAs After[8] = { { 2, 0.75f }, { 0, 1.1f }, { 3, 0.145f }, { 4, 0.145f },
+                                          { 5, 0.17f }, { 7, 1.0f }, { 6, 1.0f },   { 2, 1.0f } };
     return c < Rows ? HeardAs{ 1, 1.1f } : After[c - Rows];
 }
 
@@ -913,6 +1012,7 @@ int Engine::sounding( ScoreNote *notes, int most, ScoreLayer *layers ) const
     take( SRC_STRINGS, m_strings.sounding( notes + count, most - count ) );
     take( SRC_POLY, m_poly.sounding( notes + count, most - count ) );
     take( SRC_TAPE, m_tape.sounding( notes + count, most - count ) );
+    take( SRC_GUITAR, m_guitar.sounding( notes + count, most - count ) );
     for ( int k = 0; k < ScoreLayers; ++k ) layers[k] = m_heard[k].layer( HeardNames[k] );
     return count;
 }
@@ -1149,6 +1249,11 @@ void Engine::renderSpan( float *L, float *R, int n )
     {
         m_poly.process( bufL, bufR, n );
         mix( SRC_POLY, bufL, bufR, n, b, true, rowGain );
+    }
+    if ( m_strips[SRC_GUITAR].m_running )
+    {
+        m_guitar.process( bufL, bufR, n );
+        mix( SRC_GUITAR, bufL, bufR, n, b );
     }
     if ( m_strips[SRC_TAPE].m_running )
     {
@@ -1464,6 +1569,7 @@ void Engine::seek( double beat )
     m_tape.reset();
     m_strings.silence();
     m_poly.silence();
+    m_guitar.reset();
     m_drums.prepare( m_sampleRate, mixSeed( m_score.m_seed, 800 ) );
     m_cache.m_valid = false;   // the components were reset: every setter runs again
     for ( Track &t : m_tracks ) t.m_cursor = t.m_gestures.size();
@@ -1534,6 +1640,14 @@ void Engine::dispatch( const Ev &e )
         else
             m_poly.noteOff( e.m_id );
         break;
+    case SRC_GUITAR:
+        // (Moved by a transposition the fingering no longer holds: the guitar finds its own.)
+        if ( e.m_on )
+            m_guitar.noteOn( std::clamp( e.m_pitch + m_transpose, 0, 127 ), e.m_velocity, e.m_id,
+                             m_transpose == 0 ? e.m_string : 0, e.m_artic );
+        else
+            m_guitar.noteOff( e.m_id );
+        break;
     case SRC_TAPE:
         if ( e.m_on )
             m_tape.noteOn( std::clamp( e.m_pitch + m_transpose, 0, 127 ), e.m_velocity, e.m_id );
@@ -1598,13 +1712,14 @@ int Engine::sourceOf( int target )
     case perform::keys::TAPE_KEYS: return SRC_TAPE;
     case perform::keys::STRINGS: return SRC_STRINGS;
     case perform::keys::DRUMS: return SRC_DRUMS;
+    case perform::keys::GUITAR: return SRC_GUITAR;
     default: return target >= perform::keys::ROW1 && target <= perform::keys::ROW8 ? target - perform::keys::ROW1 : -1;
     }
 }
 
 int Engine::targetOf( int source )
 {
-    for ( int t = perform::keys::LEAD; t < perform::keys::BY_CHANNEL; ++t )
+    for ( int t = perform::keys::LEAD; t < perform::keys::COUNT; ++t )
         if ( sourceOf( t ) == source ) return t;
     return perform::keys::OFF;
 }
@@ -1620,6 +1735,7 @@ PartE Engine::partOf( int source )
     case SRC_POLY: return PartE::PAD;
     case SRC_DRUMS: return PartE::DRUMS;
     case SRC_ATMOS: return PartE::ATMOS;
+    case SRC_GUITAR: return PartE::GUITAR;
     default: return rowPart( source );
     }
 }
@@ -1638,14 +1754,14 @@ bool Engine::silenced( int source ) const
 int Engine::keyboardTarget( int channel ) const
 {
     const int part = m_params.getInt( m_params.id( ModuleE::PERFORM, 0, perform::KEYBOARD_PART ) );
-    if ( part != perform::keys::BY_CHANNEL )
-        return std::clamp( part, 0, static_cast<int>( perform::keys::BY_CHANNEL ) - 1 );
+    if ( part != perform::keys::BY_CHANNEL ) return std::clamp( part, 0, static_cast<int>( perform::keys::COUNT ) - 1 );
     // By channel: 1 .. 8 the rows, 9 the lead, 10 the drums (General MIDI's), 11 the drone, 12 the poly synth, 13 the tape
-    // keys, 14 the strings.
+    // keys, 14 the strings, 15 the guitar.
     if ( channel >= 0 && channel < Rows ) return perform::keys::ROW1 + channel;
-    static const int Channel[6] = { perform::keys::LEAD, perform::keys::DRUMS,     perform::keys::DRONE,
-                                    perform::keys::POLY, perform::keys::TAPE_KEYS, perform::keys::STRINGS };
-    return channel >= Rows && channel < Rows + 6 ? Channel[channel - Rows] : perform::keys::OFF;
+    static const int Channel[7] = { perform::keys::LEAD,  perform::keys::DRUMS,     perform::keys::DRONE,
+                                    perform::keys::POLY,  perform::keys::TAPE_KEYS, perform::keys::STRINGS,
+                                    perform::keys::GUITAR };
+    return channel >= Rows && channel < Rows + 7 ? Channel[channel - Rows] : perform::keys::OFF;
 }
 
 void Engine::queueLive( int offset, int pitch, int velocity, int channel, bool on, int target )
@@ -1677,6 +1793,7 @@ void Engine::playLive( const LiveKey &k )
     e.m_pitch = source == SRC_DRUMS ? k.m_pitch : k.m_pitch - m_transpose;
     e.m_velocity = k.m_velocity;
     e.m_id = 0x40000000 + k.m_pitch;   // a key's own id: its release finds its note
+    if ( source == SRC_GUITAR ) e.m_artic = artic::VIBRATO;
     m_liveEvent = true;
     dispatch( e );
     m_liveEvent = false;

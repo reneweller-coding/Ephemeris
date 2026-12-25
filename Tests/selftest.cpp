@@ -951,6 +951,113 @@ void testPerform()
 }
 
 /**
+ * @brief The electric guitar (25.12.2026): its parts hand notes over and invent none, everything else in the piece stays
+ *        as it was, the fingering is one a hand can play, and "Never" leaves the piece of before.
+ */
+void testGuitar()
+{
+    section( "the electric guitar" );
+    constexpr int Seeds = 24;
+    int with = 0, parts[5][4] = {}, badString = 0, changed = 0, outOfScale = 0, notes = 0, jumps = 0, slides = 0;
+    int lines = 0, pulses = 0, swells = 0;
+    for ( int style = 0; style < 5; ++style )
+        for ( int seed = 1; seed <= Seeds; ++seed )
+        {
+            ParamStore plain, p;
+            plain.set( plain.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( style ) );
+            p.copyValuesFrom( plain );
+            plain.set( plain.id( ModuleE::COMPOSE, 0, compose::GUITAR ), 1.0f );
+            const Score before = composePiece( plain, static_cast<uint64_t>( seed ), 10.0 );
+            const Score score = composePiece( p, static_cast<uint64_t>( seed ), 10.0 );
+            auto        count = []( const Score &s, PartE part )
+            {
+                return std::count_if( s.m_notes.begin(), s.m_notes.end(),
+                                      [part]( const NoteEvent &n ) { return n.m_part == part; } );
+            };
+            const auto played = count( score, PartE::GUITAR );
+            if ( count( before, PartE::GUITAR ) != 0 ) ++changed;
+            // The other notes, and where it took a line or a figure over, those with its own.
+            const auto lead = count( before, PartE::LEAD ) - count( score, PartE::LEAD );
+            long long  rows = 0;
+            for ( int k = 0; k < Rows; ++k ) rows += count( before, rowPart( k ) ) - count( score, rowPart( k ) );
+            if ( played == 0 )
+            {
+                changed += before.m_notes.size() != score.m_notes.size() || lead != 0 || rows != 0;
+                ++parts[style][0];
+                continue;
+            }
+            ++with;
+            const int part = lead > 0 ? 1 : ( rows > 0 ? 2 : 3 );
+            ++parts[style][part];
+            ( part == 1 ? lines : ( part == 2 ? pulses : swells ) )++;
+            if ( part != 3 )
+                changed += before.m_notes.size() != score.m_notes.size() || lead + rows != played;
+            else
+                changed += before.m_notes.size() + static_cast<size_t>( played ) != score.m_notes.size() || rows != 0;
+            const auto tuning = static_cast<TuningE>( p.getInt( p.id( ModuleE::GUITAR, 0, guitar::TUNING ) ) );
+            std::vector<const NoteEvent *> line;
+            for ( const NoteEvent &n : score.m_notes )
+                if ( n.m_part == PartE::GUITAR ) line.push_back( &n );
+            std::sort( line.begin(), line.end(),
+                       []( const NoteEvent *a, const NoteEvent *b ) { return a->m_beat < b->m_beat; } );
+            // Every pitch class is one that some other part of the piece had there: the notes only changed hands.
+            std::set<int> classes;
+            for ( const NoteEvent &n : before.m_notes )
+                if ( n.m_part != PartE::DRUMS ) classes.insert( n.m_pitch % 12 );
+            int lastFret = -1, lastString = 0;
+            for ( const NoteEvent *n : line )
+            {
+                ++notes;
+                outOfScale += classes.count( n->m_pitch % 12 ) == 0;
+                const int fret = n->m_string >= 1 ? n->m_pitch - openString( tuning, n->m_string - 1 ) : -1;
+                badString += n->m_string < 1 || n->m_string > 6 || fret < 0 || fret > 22;
+                if ( fret > 0 && lastFret > 0 && std::abs( fret - lastFret ) > 7 ) ++jumps;
+                if ( ( n->m_artic & artic::SLIDE ) != 0 )
+                {
+                    ++slides;
+                    badString += n->m_string != lastString;
+                }
+                if ( fret > 0 ) lastFret = fret;
+                lastString = n->m_string;
+            }
+        }
+    check( changed == 0 && outOfScale == 0, "the notes change hands: none lost, none that the piece did not have",
+           fmt( "%d pieces of %d with a guitar: %d lines, %d pulses, %d swells; %d notes, %d foreign", with, 5 * Seeds,
+                lines, pulses, swells, notes, outOfScale ) );
+    check( badString == 0 && jumps * 25 < notes, "a string and a fret for every note, the hand seldom far",
+           fmt( "%d without, %d of %d notes more than seven frets away, %d slides", badString, jumps, notes, slides ) );
+    std::string by;
+    for ( const auto &s : parts ) by += fmt( " %d/%d/%d/%d", s[0], s[1], s[2], s[3] );
+    check( lines > 0 && pulses > 0 && swells > 0 && with > Seeds && with < 3 * Seeds,
+           "in a third of the pieces, by style", "none/line/pulse/swell:" + by );
+
+    // It sounds, and falls silent.
+    ParamStore p;
+    Engine     e;
+    Score      s;
+    s.clear( 120.0 );
+    s.m_lengthBeats = 8.0;
+    s.m_notes.push_back( { 0.0, 2.0, PartE::GUITAR, 64, 0.8f, false, false } );
+    e.params().copyValuesFrom( p );
+    e.prepare( 48000.0, 256 );
+    e.load( s );
+    std::vector<float> L( 256 ), R( 256 );
+    double             on = 0.0, off = 0.0;
+    bool               finite = true;
+    for ( int done = 0; done < 48000 * 14; done += 256 )
+    {
+        e.process( L.data(), R.data(), 256 );
+        for ( size_t i = 0; i < L.size(); ++i )
+        {
+            finite = finite && std::isfinite( L[i] ) && std::isfinite( R[i] );
+            const double v = static_cast<double>( L[i] ) * L[i];
+            ( done < 48000 ? on : ( done > 48000 * 13 ? off : on ) ) += done > 48000 && done < 48000 * 13 ? 0.0 : v;
+        }
+    }
+    check( finite && on > 1e-3 && off < 1e-4 * on, "a note sounds and dies away", fmt( "%.2e, then %.2e", on, off ) );
+}
+
+/**
  * What sounds, told to a visualiser (ScoreNotes.h, Engine::sounding, NoteSheet.h): the notes stand for the sound that
  * is heard, the file keeps to the protocol (docs/score-notes.md of KaleidoscopeEnhanced), the bytes of a message do too.
  */
@@ -2599,7 +2706,7 @@ void testPresets()
     ParamStore store;
     int        total = 0, badCount = 0, dupes = 0, outside = 0, leaves = 0, detuned = 0, mixed = 0;
     for ( ModuleE m : { ModuleE::VOICE, ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE, ModuleE::STRINGS, ModuleE::POLY,
-                        ModuleE::DRUMS, ModuleE::ATMOS } )
+                        ModuleE::DRUMS, ModuleE::ATMOS, ModuleE::GUITAR } )
     {
         const std::vector<SoundPreset> &list = factoryPresets( m );
         total += static_cast<int>( list.size() );
@@ -2630,7 +2737,7 @@ void testPresets()
         }
     }
     check( total > 14000 && badCount == 0 && dupes == 0 && mixed == 0,
-           "1024 presets and more for each of the eight synths, in groups of sixty-four, every name its own",
+           "1024 presets and more for each of the nine synths, in groups of sixty-four, every name its own",
            fmt( "%d presets, %d duplicate names, %d groups astray", total, dupes, mixed ) );
     check( outside == 0 && leaves == 0,
            "every value inside its knob's range; the mix and the composer's amounts untouched",
@@ -2652,7 +2759,7 @@ void testPresets()
 
 /** @brief A synth whose presets are levelled (PresetTrims.inl), in the order of the table. */
 const ModuleE LevelledSynths[] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
-                                   ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS };
+                                   ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS, ModuleE::GUITAR };
 
 /**
  * @brief The loudest 3 s of a short phrase on @p synth with the preset @p preset, in LUFS: a bass or a sequence on a row, a
@@ -2667,7 +2774,7 @@ double presetLoudness( ModuleE synth, const SoundPreset &preset, std::vector<flo
     Engine e;
     e.params().parseText( "master.level=-20 master.motion=0 atmos.level=-60 compose.pick_sounds=0" );
     applyPreset( e.params(), synth, 0, preset );
-    for ( const char *strip : { "row1", "lead", "drone", "tape", "strings", "poly", "drums" } )
+    for ( const char *strip : { "row1", "lead", "drone", "tape", "strings", "poly", "drums", "guitar" } )
         e.params().parseText( fmt( "%s.echo=0 %s.reverb=0 %s.blend=0 %s.early=0 %s.shimmer=0 %s.distance=0", strip,
                                    strip, strip, strip, strip, strip ) );
     Score sc;
@@ -2688,6 +2795,18 @@ double presetLoudness( ModuleE synth, const SoundPreset &preset, std::vector<flo
         for ( int s = 0; s < 5; ++s ) note( 2.0 * s, 1.8, PartE::LEAD, 69 + ( s % 3 ) * 3, 0.8f );
         break;
     case ModuleE::DRONE: note( 0.0, 10.0, PartE::DRONE, 45, 0.8f ); break;
+    case ModuleE::GUITAR:
+    {
+        // As it is played: long notes for a sound that swells or is bowed, eighths for one that dies away, else a line.
+        const ParamStore &p = e.params();
+        const float       swell = p.get( p.id( synth, 0, guitar::SWELL ) );
+        const bool        dies = p.get( p.id( synth, 0, guitar::SUSTAIN ) ) < 3.5f;
+        const bool        slow = swell > 80.0f || p.getInt( p.id( synth, 0, guitar::EXCITE ) ) != 0;
+        const double      gap = slow ? 5.0 : ( dies ? 0.5 : 1.0 );
+        for ( int s = 0; s * gap < 10.0; ++s )
+            note( s * gap, 0.95 * gap, PartE::GUITAR, 57 + 7 * ( s % 2 ) + ( s / 2 % 3 ) * 3, 0.8f );
+        break;
+    }
     case ModuleE::DRUMS:
         for ( int s = 0; s < 20; ++s ) note( 0.5 * s, 0.2, PartE::DRUMS, s % 2 ? 42 : ( s % 8 == 4 ? 38 : 36 ), 0.8f );
         break;
@@ -2786,6 +2905,7 @@ void testPresetTrims()
         size_t              m_synth, m_preset;
         double              m_loud;
         std::vector<double> m_features;
+        bool                m_keeps = false;   ///< it keeps its trim: it only tells where the level lies
     };
     std::vector<Job> jobs;
     const size_t     synths = std::size( LevelledSynths );
@@ -2798,12 +2918,24 @@ void testPresetTrims()
     const size_t from = static_cast<size_t>( std::max( 0, number( "EPH_BANK_FROM", 0 ) ) ),
                  step = static_cast<size_t>( std::max( 1, number( "EPH_BANK_STEP", 1 ) ) );
     const char  *featuresPath = all ? std::getenv( "EPH_BANK_FEATURES" ) : nullptr;
-    auto         mostUp = []( size_t k ) { return LevelledSynths[k] == ModuleE::DRONE ? 8.0 : 12.0; };
+    const bool   limitedOnly = number( "EPH_BANK_LIMITED", 0 ) != 0;   // only the ones at their limit again
+    // How far a trim goes. The guitar's farther: its amplifier driven is that much louder than clean.
+    auto mostUp = []( size_t k )
+    { return LevelledSynths[k] == ModuleE::DRONE ? 8.0 : ( LevelledSynths[k] == ModuleE::GUITAR ? 18.0 : 12.0 ); };
+    auto mostDown = []( size_t k ) { return LevelledSynths[k] == ModuleE::GUITAR ? 30.0 : 12.0; };
     for ( size_t k = 0; k < synths; ++k )
         if ( only < 0 || only == static_cast<int>( k ) )
         {
+            if ( limitedOnly )
+            {
+                const std::vector<SoundPreset> &list = factoryPresets( LevelledSynths[k] );
+                for ( size_t i = 0; i < list.size(); ++i )
+                    if ( std::fabs( list[i].m_trimDb ) > 11.9f || i % 13 == 0 )
+                        jobs.push_back( { k, i, 0.0, {}, std::fabs( list[i].m_trimDb ) <= 11.9f } );
+                continue;
+            }
             for ( size_t i = 0; i < from && i < factoryPresets( LevelledSynths[k] ).size(); i += 13 )
-                jobs.push_back( { k, i, 0.0, {} } );   // (the ones before keep their trims: where the level lies)
+                jobs.push_back( { k, i, 0.0, {}, true } );   // (the ones before keep their trims)
             for ( size_t i = all ? from : ( 37 * k ) % 64; i < factoryPresets( LevelledSynths[k] ).size();
                   i += all ? step : 64 )
                 jobs.push_back( { k, i, 0.0, {} } );
@@ -2842,7 +2974,7 @@ void testPresetTrims()
                 raw.push_back( j.m_loud );
                 trimmed.push_back( j.m_loud +
                                    static_cast<double>( factoryPresets( LevelledSynths[k] )[j.m_preset].m_trimDb ) );
-                if ( j.m_preset < from ) before.push_back( trimmed.back() );
+                if ( j.m_keeps ) before.push_back( trimmed.back() );
             }
         auto median = []( std::vector<double> v )
         {
@@ -2857,21 +2989,24 @@ void testPresetTrims()
             const SoundPreset &pr = factoryPresets( LevelledSynths[k] )[j.m_preset];
             // A trim at its limit may leave a very dark or thin preset under the others, by a few dB.
             const double d = trimmed[n++] - level;
-            const bool   limited = pr.m_trimDb < -11.9f || pr.m_trimDb > static_cast<float>( mostUp( k ) ) - 0.1f;
+            const bool   limited = pr.m_trimDb < 0.1f - static_cast<float>( mostDown( k ) ) ||
+                                   pr.m_trimDb > static_cast<float>( mostUp( k ) ) - 0.1f;
             silent += j.m_loud < middle - 20.0;
             if ( std::fabs( d ) > ( limited ? 9.0 : 2.0 ) && off++ == 0 )
                 worst = fmt( "; first %s/%s %+.1f dB", pr.m_group.c_str(), pr.m_name.c_str(), d );
-            if ( j.m_preset >= from )
-                table[k][j.m_preset] =
-                    static_cast<short>( std::lround( 10.0 * std::clamp( middle - j.m_loud, -12.0, mostUp( k ) ) ) );
+            if ( !j.m_keeps )
+                table[k][j.m_preset] = static_cast<short>(
+                    std::lround( 10.0 * std::clamp( middle - j.m_loud, -mostDown( k ), mostUp( k ) ) ) );
         }
         std::sort( raw.begin(), raw.end() );
-        static const char *const Names[] = { "voice", "lead", "drone", "tape", "strings", "pad", "drums" };
+        static const char *const Names[] = { "voice", "lead", "drone", "tape", "strings", "pad", "drums", "guitar" };
         info += fmt( " %s %.0f (%.0f..%.0f)", Names[k], middle, raw.front(), raw.back() );
     }
     if ( all )
     {
-        static const char *const Names[] = { "voice", "lead", "drone", "tape keys", "strings", "pad", "drums" };
+        static const char *const Names[] = {
+            "voice", "lead", "drone", "tape keys", "strings", "pad", "drums", "guitar"
+        };
         std::string text = "// Generated by eph_selftest --only testPresetTrims with EPH_BANK_TRIMS=<this file> "
                            "(Tests/selftest.cpp).\r\n"
                            "// Each preset's level correction in tenths of a dB, a table a synth (no more than were "
@@ -2884,7 +3019,8 @@ void testPresetTrims()
                              i % 32 == 31 || i + 1 == table[k].size() ? "\r\n" : "" );
             text += fmt( "};   ///< %s\r\n", Names[k] );
         }
-        text += fmt( "/// How many synths have a table: voice, lead, drone, tape keys, strings, pad, drums.\r\n"
+        text += fmt( "/// How many synths have a table: voice, lead, drone, tape keys, strings, pad, drums, "
+                     "guitar.\r\n"
                      "static const int PresetTrimSynths = %zu;\r\n"
                      "/// The tables of every synth.\r\n"
                      "static const Trims PresetTrims[PresetTrimSynths] = { ",
@@ -4479,7 +4615,7 @@ void testVcos()
                     0.35875 - 0.48829 * std::cos( w ) + 0.14128 * std::cos( 2 * w ) - 0.01168 * std::cos( 3 * w );
                 re[static_cast<size_t>( n )] = static_cast<float>( x[static_cast<size_t>( n )] * win );
             }
-            Fft fft( N );
+            CycleFft fft( N );
             fft.transform( re.data(), im.data(), false );
             double harm = 0.0, alias = 0.0;
             for ( int k = 20; k < static_cast<int>( 20000.0 / fs * N ); ++k )
@@ -5156,6 +5292,7 @@ const TestSection Sections[] = {
     { "testPerform", testPerform },
     { "testCues", testCues },
     { "testSounding", testSounding },
+    { "testGuitar", testGuitar },
     { "testRooms", testRooms },
     { "testStrings", testStrings },
     { "testHarmony", testHarmony },

@@ -18,7 +18,8 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PAGES = [("Set", 0, None), ("Arrange", 1, None), ("Rack", 2, None),
          ("Row Voices", 3, 0), ("Lead", 3, 1), ("Drone", 3, 2), ("Poly", 3, 3), ("Tape Keys", 3, 4), ("Strings", 3, 5),
          ("Atmosphere", 4, None), ("Drums", 5, None), ("Echo + Spring", 6, 0), ("Hall", 6, 1),
-         ("Console", 7, 0), ("Master", 7, 1), ("Perform", 8, None), ("Export", 9, None), ("Style", 10, None)]
+         ("Console", 7, 0), ("Master", 7, 1), ("Perform", 8, None), ("Export", 9, None), ("Style", 10, None),
+         ("Guitar", 3, 6)]   # (behind the rest, so the other pictures keep their numbers)
 RACK = 2
 
 

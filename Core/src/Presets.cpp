@@ -1205,6 +1205,22 @@ const Synth &polySynth()
 }
 
 /**
+ * @brief The electric guitar: its adjectives; all of its groups stand in PresetsMore.cpp.
+ * @return the guitar's names
+ */
+const Synth &guitarSynth()
+{
+    static const Synth s = { {
+                                 { "Buried", "Shaded", "Ashen", "Mellow", "Amber", "Clear", "Gleaming", "Blazing" },
+                                 { "Nocturnal", "Dusky", "Smoky", "Muted", "Warm", "Open", "Bright", "Radiant" },
+                                 { "Coal", "Umber", "Rust", "Copper", "Bronze", "Brass", "Silver", "Chrome" },
+                                 { "Hushed", "Veiled", "Soft", "Calm", "Lucid", "Crisp", "Sharp", "Piercing" },
+                             },
+                             {} };
+    return s;
+}
+
+/**
  * @brief The names and groups of module @p m, null for a module without presets.
  * @param[in] m  the module
  * @return its names and groups, null for a module without presets
@@ -1221,6 +1237,7 @@ const Synth *synthOf( ModuleE m )
     case ModuleE::DRUMS: return &drumsSynth();
     case ModuleE::ATMOS: return &atmosSynth();
     case ModuleE::POLY: return &polySynth();
+    case ModuleE::GUITAR: return &guitarSynth();
     default: return nullptr;
     }
 }
@@ -2023,6 +2040,23 @@ const std::vector<ModAtom> &modPool( ModuleE m )
         { false,
           { { "lfo@_rate", 0.03f, 0.15f }, { "mod#_src", -1, -1 }, { "mod#_dst", 4, 4 }, { "mod#_amt", 0.2f, 0.5f } } },
     };
+    static const AT guitars = {
+        // the guitar: pitch 1, the pick's place 2, brightness 3, sustain 4, drive 5, level 6; the sources 6 velocity, 8 random
+        { false,
+          { { "lfo@_rate", 0.03f, 0.15f },
+            { "mod#_src", -1, -1 },
+            { "mod#_dst", 3, 3 },
+            { "mod#_amt", 0.08f, 0.22f } } },
+        { false, { { "mod#_src", 8, 8 }, { "mod#_dst", 2, 2 }, { "mod#_amt", 0.03f, 0.12f } } },
+        { false, { { "mod#_src", 6, 6 }, { "mod#_dst", 3, 3 }, { "mod#_amt", 0.08f, 0.2f } } },
+        { false,
+          { { "lfo@_shape", 6, 6 },
+            { "lfo@_rate", 0.2f, 0.9f },
+            { "mod#_src", -1, -1 },
+            { "mod#_dst", 1, 1 },
+            { "mod#_amt", 0.03f, 0.05f } } },
+        { false, { { "mod#_src", 8, 8 }, { "mod#_dst", 3, 3 }, { "mod#_amt", 0.04f, 0.12f } } },
+    };
     static const AT none;
     switch ( m )
     {
@@ -2032,6 +2066,7 @@ const std::vector<ModAtom> &modPool( ModuleE m )
     case ModuleE::POLY: return pads;
     case ModuleE::TAPE:
     case ModuleE::STRINGS: return small;
+    case ModuleE::GUITAR: return guitars;
     default: return none;
     }
 }
@@ -2401,7 +2436,7 @@ struct Trims
 #include "PresetTrims.inl"
 /** @brief The synths in the order of PresetTrims.inl. */
 const ModuleE TrimmedSynths[PresetTrimSynths] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
-                                                  ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS };
+                                                  ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS, ModuleE::GUITAR };
 }   // namespace
 
 const std::vector<SoundPreset> &factoryPresets( ModuleE module )
@@ -2451,6 +2486,9 @@ bool presetLeaves( ModuleE module, int k )
         return k == poly::LEVEL || k == poly::PAN || k == poly::ECHO_SEND || k == poly::REVERB_SEND ||
                k == poly::LOW_CUT || k == poly::DISTANCE || k == poly::BLEND_SEND || k == poly::EARLY_SEND ||
                k == poly::SHIMMER_SEND;
+    case ModuleE::GUITAR:
+        return k == guitar::LEVEL || k == guitar::PAN || k == guitar::ECHO_SEND || k == guitar::REVERB_SEND ||
+               k == guitar::DISTANCE || k == guitar::BLEND_SEND || k == guitar::EARLY_SEND || k == guitar::SHIMMER_SEND;
     case ModuleE::ATMOS:
         return k == atmos::WIND || k == atmos::SWEEPS || k == atmos::BLEEPS || k == atmos::GRAINS ||
                k == atmos::LEVEL || k == atmos::ECHO_SEND || k == atmos::REVERB_SEND || k == atmos::LOW_CUT ||
@@ -2471,6 +2509,7 @@ int presetLevel( const ParamStore &params, ModuleE module, int instance )
     case ModuleE::DRUMS: return params.id( module, instance, drums::LEVEL );
     case ModuleE::POLY: return params.id( module, instance, poly::LEVEL );
     case ModuleE::ATMOS: return params.id( module, instance, atmos::LEVEL );
+    case ModuleE::GUITAR: return params.id( module, instance, guitar::LEVEL );
     default: return -1;
     }
 }

@@ -63,7 +63,9 @@ track's own score cues (the bars, the sections, the drops). `Tools/demo/make_dem
   move the timbre against the notes.
 * **The moves.** A player's two hands, never more: the filters opening towards the peak and closing in the coda, the
   echo thrown now and then, the wind rising and falling -- as offsets on the knobs you set.
-* **The sounds and the mix.** 14,336 factory presets over eight synths, 1,024 to 3,072 each, most of them with
+* **An electric guitar** in some of the pieces: it takes the lead's solo over, plays a row's figure muted into the tape
+  echo, or swells over the quiet parts -- a model from the string to the microphone, with pedals and a tube amplifier.
+* **The sounds and the mix.** 15,936 factory presets over nine synths, 1,024 to 3,072 each, most of them with
   modulation; the composer chooses them for every piece and sets them, with the piece's mix, on the knobs themselves -- the pages show what plays, and a
   knob you turn moves from there.
 * **Every piece as loud as its style means:** its loudest part measured and brought to its style's level -- while

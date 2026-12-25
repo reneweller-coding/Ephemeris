@@ -2,7 +2,7 @@
  * @file Shifter.cpp
  * @brief The spectral pitch shifter: frame analysis, peak-locked shifting and overlap-add (Shifter.h).
  *
- * Noctuary's SpectralShifter (its Core/src/Shifter.cpp), one channel, on Ephemeris' complex Fft: the forward
+ * Noctuary's SpectralShifter (its Core/src/Shifter.cpp), one channel, on Ephemeris' complex CycleFft: the forward
  * transform takes the windowed frame with a zero imaginary part, the inverse takes the shifted half-spectrum mirrored
  * into its conjugate, so its real part is the signal.
  * @author Rene Weller

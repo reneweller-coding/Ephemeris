@@ -1,6 +1,9 @@
 /**
  * @file Spring.cpp
  * @brief Two dispersive springs.
+ * @note Copied from Ephemeris `Core/src/fx/Spring.cpp` at 8305bb2 (19.10.2026); namespace cine, prefix CINE_.
+ * @note Copied from Nacreous `Core/src/fx/Spring.cpp` at 3f5f341 (21.10.2026); namespace skybreak, prefix BRK_.
+ * @note Shared by the generators; its home is in Skybreak: change it there, then run Tools/family/sync_shared.py.
  * @author Rene Weller
  */
 #include "eph/fx/Spring.h"
@@ -34,6 +37,19 @@ void Spring::prepare( double sampleRate )
         t.m_y = 0.0f;
     }
     set( 2.5f, 4500.0f );
+}
+
+void Spring::reset()
+{
+    for ( Tank &t : m_tanks )
+    {
+        std::fill( t.m_line.begin(), t.m_line.end(), 0.0f );
+        t.m_write = 0;
+        std::fill( std::begin( t.m_ap ), std::end( t.m_ap ), 0.0f );
+        t.m_lp.reset();
+        t.m_hp.reset();
+        t.m_y = 0.0f;
+    }
 }
 
 void Spring::set( float decaySeconds, float toneHz )

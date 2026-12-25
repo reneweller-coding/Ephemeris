@@ -647,6 +647,17 @@ private:
     // The stems as outputs of their own (02.10.2026): a stereo bus per channel strip and one for the rooms (Engine::setStems),
     // off until the host switches one on; pre-master, as the export's stems.
     static constexpr int          StemOuts = eph::Engine::Channels + 1;   ///< the strips and the rooms
+    /**
+     * @brief The stem on a bus behind the main one: the strips, the rooms, and behind them the guitar's strip (25.12.2026),
+     *        so a host's routing of the others stays what it was.
+     * @param[in] bus  the bus, 0 the first behind the main one
+     * @return the stem (Engine::setStems), Engine::Channels the rooms
+     */
+    static constexpr int stemOfBus( int bus )
+    {
+        constexpr int Last = eph::Engine::Channels - 1;
+        return bus < Last ? bus : ( bus == Last ? eph::Engine::Channels : Last );
+    }
     std::vector<float>            m_stemBuf;                              ///< StemOuts x 2 x block (prepareToPlay)
     std::array<float *, StemOuts> m_stemL{};                              ///< per stem: its left channel in m_stemBuf
     std::array<float *, StemOuts> m_stemR{};                              ///< per stem: its right channel in m_stemBuf

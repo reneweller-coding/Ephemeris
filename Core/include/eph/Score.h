@@ -45,6 +45,7 @@ enum class PartE : int
     DRONE,
     ATMOS,
     DRUMS,
+    GUITAR,   ///< the electric guitar (Guitar.h; 25.12.2026)
     COUNT
 };
 constexpr int            NumParts = static_cast<int>( PartE::COUNT );   ///< number of parts
@@ -59,6 +60,18 @@ constexpr PartE rowPart( int r )
     return static_cast<PartE>( static_cast<int>( PartE::ROW1 ) + r );
 }
 
+/** @brief The guitar's articulations, flags of NoteEvent::m_artic (Guitar.h). */
+namespace artic
+{
+constexpr uint8_t HARMONIC = 1;   ///< a natural harmonic: a finger touches the string at a node as it is picked
+constexpr uint8_t PALM = 2;       ///< palm muted: the hand's edge on the strings by the bridge
+constexpr uint8_t SLIDE = 4;      ///< slid into from the string's last note, not picked again
+constexpr uint8_t BEND = 8;       ///< bent up into the note from a whole tone (a half below a semitone step) under it
+constexpr uint8_t VIBRATO = 16;   ///< the finger's vibrato on the held note
+constexpr uint8_t RING = 32;      ///< let ring: not damped at its end
+constexpr uint8_t UP = 64;        ///< an upstroke
+}   // namespace artic
+
 /** @brief One note. */
 struct NoteEvent
 {
@@ -72,6 +85,8 @@ struct NoteEvent
     float  m_bright =
         0.0f;   ///< the modulation sequencer's step: octaves on the filter's cutoff for this note (25.09.2026)
     float m_decay = 0.0f;   ///< the second lane's step: the filter envelope's decay times 2^decay for this note
+    uint8_t m_string = 0;     ///< the guitar's string, 1 the lowest .. 6; 0 the guitar's choice
+    uint8_t m_artic = 0;      ///< the guitar's articulations (artic::)
 };
 
 /** @brief How a gesture moves between its two values. */

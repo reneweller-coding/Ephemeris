@@ -81,6 +81,14 @@ MixerConsole::MixerConsole( EphemerisProcessor &proc )
             reverbSend = drums::REVERB_SEND;
             colour = juce::Colour( 0xffc76b6b );
         }
+        else if ( c == Rows + 7 )
+        {
+            m = MT::GUITAR;
+            level = guitar::LEVEL;
+            pan = guitar::PAN;
+            echoSend = guitar::ECHO_SEND;
+            reverbSend = guitar::REVERB_SEND;
+        }
         else
         {
             m = MT::ATMOS;
@@ -107,6 +115,8 @@ MixerConsole::MixerConsole( EphemerisProcessor &proc )
             blendSend = poly::BLEND_SEND;
         else if ( m == MT::DRUMS )
             blendSend = drums::BLEND_SEND;
+        else if ( m == MT::GUITAR )
+            blendSend = guitar::BLEND_SEND;
         // Send A, the early reflections, where the source has one; then the blend room, the hall, send D.
         int earlySend = -1, shimmerSend = -1;
         if ( c < Rows )
@@ -130,6 +140,11 @@ MixerConsole::MixerConsole( EphemerisProcessor &proc )
         {
             earlySend = poly::EARLY_SEND;
             shimmerSend = poly::SHIMMER_SEND;
+        }
+        else if ( m == MT::GUITAR )
+        {
+            earlySend = guitar::EARLY_SEND;
+            shimmerSend = guitar::SHIMMER_SEND;
         }
         else if ( m == MT::DRUMS )
             earlySend = drums::EARLY_SEND;

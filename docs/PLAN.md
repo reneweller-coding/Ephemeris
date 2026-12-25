@@ -9,6 +9,27 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Die E-Gitarre (26.12.2026)
+
+Nutzer: „Dazu auch die Sachen die du unter ‚weitere Kandidaten‘ genannt hast.“ Die Gitarre gehört seit Edgar Froese und Manuel
+Göttsching zu dieser Musik. Das Modell ist Skybreaks (Saite, Tonabnehmer, Pedale, Röhrenverstärker, Lautsprecher, Mikrofon), als
+geteilte Dateien über `Tools/family/sync_shared.py`; Ephemeris' eigene `float`-Transformation heißt seither `CycleFft`.
+
+- **Sie erfindet keine Töne** (`compose/Guitar.h`). `writeGuitar` läuft nach `easeFrictions` auf einem eigenen Zufallsstrom und gibt ihr
+  Noten, die schon geprüft sind: die Linie (Soli des Leads, ganz oder im Wechsel), den Puls (eine Gegenreihe im letzten Aufbau oder im
+  Höhepunkt, gedämpft, Akzente offen) oder den Schweller (höchster Ton der Flächen, wo keine Sequenz läuft). Alle anderen Stimmen,
+  Klänge und Züge bleiben, wie sie ohne sie wären.
+- **Anteil nach Stil:** Cosmic 35 %, Doom 15 %, Melodic 40 %, Modern 30 %, Drift 25 % (`compose.guitar`: Nach Stil, Nie, Immer).
+- **Fingersatz** (`fingerGuitar`) nach der Wahl des Klangs, denn erst dann steht die Stimmung fest.
+- **25 Gruppen, 1600 Presets**, auf gleiche Lautheit gemessen. Die Korrektur reicht hier von -30 bis +18 dB: Der übersteuerte
+  Verstärker ist so viel lauter als der saubere. `EPH_BANK_LIMITED=1` misst nur die am Anschlag nach.
+- **Pegel** an den Einzelspuren von zwölf Stücken eingestellt: Der Verstärker kommt 12 dB leiser heraus als die anderen Synths (feste
+  Anhebung in `Engine::updateCell`); Linie auf Höhe des Leads, Puls knapp unter den Reihen, Schweller unter den Flächen.
+- **Rechenzeit:** ein Stück mit Gitarre rendert etwa zehn Prozent länger.
+- Der Bus der Gitarre im Host steht hinter den Räumen (`stemOfBus`), damit ein gespeichertes Routing bleibt.
+
+`testGuitar` prüft 120 Stücke: 39 mit Gitarre, kein fremder Ton, jede Note greifbar. Gehört hat es noch niemand.
+
 ## Mehr Klänge, Stimmen, die kommen und gehen, der Ausgleich beim Klang (25.12.2026)
 
 Nutzer: „noch deutlich mehr, jeweils den an die Genres angepasste Presets … Studiere die SOTA-Literatur zur

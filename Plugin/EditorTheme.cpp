@@ -30,7 +30,7 @@ juce::Colour familyColour( Family f )
 juce::Colour channelColour( int channel )
 {
     // The rows the sources' amber, the lead the filter's copper, the drone the room's blue, the tape keys a warm
-    // sand, the strings sage, the pad synth teal, the drums a brick red, the atmosphere a dusk lavender.
+    // sand, the strings sage, the pad synth teal, the drums a brick red, the atmosphere a dusk lavender, the guitar rose.
     if ( channel < eph::Rows ) return juce::Colour( 0xffe0a458 );
     switch ( channel - eph::Rows )
     {
@@ -40,6 +40,7 @@ juce::Colour channelColour( int channel )
     case 3: return juce::Colour( 0xff9fbf6f );
     case 4: return juce::Colour( 0xff6fb8ae );
     case 5: return juce::Colour( 0xffc4695a );
+    case 7: return juce::Colour( 0xffcf7f98 );
     default: return juce::Colour( 0xff8f93c8 );
     }
 }
@@ -126,6 +127,24 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
                       { "Ensemble", F::MOTION, { "*chorus" } } },
                     lfos4 ),
               with( { { "Mix", F::SPACE, { "*level", "pan", "low_cut", "distance" } } }, sends ) );
+    static const std::vector<GroupSpec> guitar = with(
+        with(
+            { { "Strings",
+                F::SOURCE,
+                { "excite", "*pick_pos", "*pick_hard", "*bright", "sustain", "tuning", "inharm", "tension", "polar" } },
+              { "Hand", F::ENVELOPE, { "swell", "sustainer", "release", "vibrato", "comp" } },
+              { "Pickup", F::FILTER, { "pickup", "pickup_type", "pickup_height", "*tone" } },
+              { "Drive Pedal", F::MOTION, { "pedal", "*pedal_gain", "pedal_tone", "pedal_level" } },
+              { "Amplifier", F::FILTER, { "*gain", "bass", "mid", "treble", "presence", "master", "sag", "feedback" } },
+              { "Cabinet", F::SPACE, { "cab", "mic", "mic_dist", "low_cut" } },
+              { "Mod Pedal", F::MOTION, { "mod_pedal", "mod_rate", "mod_depth", "mod_feedback" } },
+              { "Tremolo and Chorus", F::MOTION, { "trem", "trem_rate", "trem_shape", "chorus", "width" } },
+              { "Reverse, Freeze, Spring",
+                F::SPACE,
+                { "reverse", "reverse_time", "reverse_feedback", "freeze", "spring" } },
+              { "Mod Envelope", F::ENVELOPE, { "mod_attack", "mod_decay", "mod_sustain", "mod_release" } } },
+            lfos4 ),
+        with( { { "Mix", F::SPACE, { "*level", "pan", "distance" } } }, sends ) );
     static const std::vector<GroupSpec> atmos = {
         { "Wind", F::SOURCE, { "*wind", "wind_tone" } },      { "Sweeps", F::MOTION, { "sweeps", "sweep_level" } },
         { "Bleeps", F::SOURCE, { "bleeps", "bleep_level" } }, { "Grains", F::MOTION, { "grains", "grain_density" } },
@@ -165,7 +184,7 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
     static const std::vector<GroupSpec> compose = {
         { "Composer",
           F::SOURCE,
-          { "style", "key", "scale", "keep_key", "bpm", "style_tempo", "piece_minutes", "pick_sounds" } },
+          { "style", "key", "scale", "keep_key", "bpm", "style_tempo", "piece_minutes", "pick_sounds", "guitar" } },
         { "Concert", F::MOTION, { "concert_minutes", "night_set", "morph_to", "concert_arc", "album" } }
     };
     static const std::vector<GroupSpec> cue = { { "Cues", F::SPACE, { "enabled", "port" } } };
@@ -202,6 +221,7 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
     case ModuleE::TAPE: return tape;
     case ModuleE::STRINGS: return strings;
     case ModuleE::POLY: return poly;
+    case ModuleE::GUITAR: return guitar;
     case ModuleE::ATMOS: return atmos;
     case ModuleE::DRUMS: return drums;
     case ModuleE::ECHO: return echo;

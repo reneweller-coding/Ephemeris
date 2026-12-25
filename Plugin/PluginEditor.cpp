@@ -978,7 +978,7 @@ void ArrangeView::rebuild()
         const int part = static_cast<int>( n.m_part );
         if ( part < Rows )
             lane = 0;
-        else if ( n.m_part == PartE::LEAD )
+        else if ( n.m_part == PartE::LEAD || n.m_part == PartE::GUITAR )
             lane = 1;
         else if ( n.m_part == PartE::TAPE_KEYS )
             lane = 2;
@@ -1747,6 +1747,7 @@ EphemerisEditor::EphemerisEditor( EphemerisProcessor &p ) : juce::AudioProcessor
         add( "Poly", MT::POLY, 1, ephui::Family::MOTION );
         add( "Tape Keys", MT::TAPE, 1, ephui::Family::SOURCE );
         add( "Strings", MT::STRINGS, 1, ephui::Family::ENVELOPE );
+        add( "Guitar", MT::GUITAR, 1, ephui::Family::FILTER );
         m_tabs.addTab( "Synths", Panel, synths.release(), true );
     }
     page( "Atmosphere", { { MT::ATMOS, 0 } }, 1 );

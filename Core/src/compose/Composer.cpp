@@ -7,6 +7,7 @@
 #include "../PresetGroups.h"
 #include "eph/compose/Form.h"
 #include "eph/compose/GestureEngine.h"
+#include "eph/compose/Guitar.h"
 #include "eph/compose/Harmony.h"
 #include "eph/compose/Lead.h"
 #include "eph/compose/Pads.h"
@@ -246,6 +247,7 @@ struct Piece
     bool                m_bleepsOn = false;            ///< the layers' draw for the atmosphere's bleeps
     bool                m_grainsOn = false;            ///< the layers' last draw: the granular cloud
     double              m_stringsFrom = -1.0;          ///< first beat of the string machine, -1 if the piece has none
+    GuitarPartE         m_guitar = GuitarPartE::NONE;   ///< what the guitar does (Guitar.h)
     double              m_polyFrom = -1.0;             ///< first beat of the pad synth, -1 if the piece has none
     std::vector<std::pair<double, int>>    m_chords;   ///< the chord track: degrees of the mode over time (Harmony.h)
     std::vector<std::pair<double, int>>    m_kinds;    ///< the chords' kinds over time (planChordKinds)
@@ -1129,7 +1131,7 @@ void settleMix( Piece &c )
     ParamStore              &p = c.m_p;
     auto                    &gestures = c.m_s.m_gestures;
     for ( ModuleE m : { ModuleE::ROW, ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE, ModuleE::STRINGS, ModuleE::POLY,
-                        ModuleE::DRUMS, ModuleE::ATMOS } )
+                        ModuleE::DRUMS, ModuleE::ATMOS, ModuleE::GUITAR } )
     {
         const int instances = m == ModuleE::ROW ? Rows : 1;
         for ( int inst = 0; inst < instances; ++inst )
@@ -1571,7 +1573,17 @@ void writeSounds( Piece &c )
               nullptr, nullptr );
         break;
     }
+    // The guitar last, where the piece has one, so the sounds above are the ones they were: a group for its part.
+    if ( c.m_guitar != GuitarPartE::NONE )
+        pick( ModuleE::GUITAR, 0, {}, nullptr, nullptr,
+              c.m_guitar == GuitarPartE::LINE    ? bank::RowPartE::LINE
+              : c.m_guitar == GuitarPartE::PULSE ? bank::RowPartE::PULSE
+                                                 : bank::RowPartE::SWELL );
 }
+
+/// The guitar's fader by its part, dB, over sounds that are all as loud as each other (PresetTrims.inl): beside the lead,
+/// beside the counter rows, beside the pads.
+constexpr float GuitarLineDb = -8.0f, GuitarPulseDb = -11.0f, GuitarSwellDb = -14.0f;
 
 /**
  * @brief Step 5, the settings of the piece as steps at its start: tape set, hall, loudness.
@@ -1611,6 +1623,19 @@ void writeSettings( Piece &c )
     }
     setTo( p.id( ModuleE::LEAD, 0, lead::PAN ), -side * ( 0.1f + 0.1f * pans.uniform() ) );
     setTo( p.id( ModuleE::DRONE, 0, lead::PAN ), 0.0f );   // (its auto pan, drone.auto_pan, lets it wander)
+    // The guitar by its part: the line across from the lead in echo and hall, the pulse out to one side in the tape
+    // echo's dotted eighths, the swell a little back in the hall and the shimmer.
+    if ( c.m_guitar != GuitarPartE::NONE )
+    {
+        const bool line = c.m_guitar == GuitarPartE::LINE, pulse = c.m_guitar == GuitarPartE::PULSE;
+        auto       id = [&]( int k ) { return p.id( ModuleE::GUITAR, 0, k ); };
+        setTo( id( guitar::LEVEL ), line ? GuitarLineDb : ( pulse ? GuitarPulseDb : GuitarSwellDb ) );
+        setTo( id( guitar::PAN ), side * ( line ? 0.15f : ( pulse ? 0.4f : 0.25f ) ) );
+        setTo( id( guitar::ECHO_SEND ), line ? 0.35f : ( pulse ? 0.5f : 0.15f ) );
+        setTo( id( guitar::REVERB_SEND ), line ? 0.35f : ( pulse ? 0.2f : 0.55f ) );
+        setTo( id( guitar::SHIMMER_SEND ), line || pulse ? 0.0f : 0.15f );
+        setTo( id( guitar::DISTANCE ), line || pulse ? 0.0f : 0.1f );
+    }
     // Each layer its own delay (4.4, 4.5): the main sequence on the tape echo's dotted eighths, the other counter
     // rows on the second echo in eighths or quarter triplets, with less of the first.
     const int   e2time = p.id( ModuleE::ECHO2, 0, echo2::TIME );
@@ -2140,7 +2165,12 @@ Score composePiece( const ParamStore &params, uint64_t seed, double minutes, int
     writeAtmosphere( c );   // step 4
     writeEvents( c );       // (the addon's events in the stages without a sequence)
     easeFrictions( s, key, c.m_scale );
+    // The guitar (25.12.2026): notes that are right already change hands. Its own stream on the layers' unit.
+    c.m_guitar = writeGuitar( s, form, style, p.getInt( p.id( ModuleE::COMPOSE, 0, compose::GUITAR ) ), c.m_counters,
+                              mixSeed( seedOf( S_LAYERS ), 0x67756974u ) );
     writeSettings( c );      // step 5
+    if ( c.m_guitar != GuitarPartE::NONE )
+        fingerGuitar( s, static_cast<TuningE>( p.getInt( p.id( ModuleE::GUITAR, 0, guitar::TUNING ) ) ) );
     writeHands( c );         // step 6
     settleMix( c );          // the mix's settings onto the faders
     writePhaseSounds( c );   // the second phase's main sequence in another sound

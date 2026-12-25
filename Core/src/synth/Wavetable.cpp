@@ -21,9 +21,9 @@ using CoeffsT = std::vector<std::complex<double>>;   ///< A table frame's harmon
 constexpr double PiD = 3.14159265358979323846;       ///< pi
 }   // namespace
 
-// ---------------------------------------------------------------- Fft
+// ---------------------------------------------------------------- CycleFft
 
-Fft::Fft( int n ) : m_n( n )
+CycleFft::CycleFft( int n ) : m_n( n )
 {
     m_cos.resize( static_cast<size_t>( n / 2 ) );
     m_sin.resize( static_cast<size_t>( n / 2 ) );
@@ -44,7 +44,7 @@ Fft::Fft( int n ) : m_n( n )
     }
 }
 
-void Fft::transform( float *re, float *im, bool inverse ) const
+void CycleFft::transform( float *re, float *im, bool inverse ) const
 {
     for ( int i = 0; i < m_n; ++i )
     {
@@ -100,7 +100,7 @@ namespace
  * @param[in,out] im   scratch for the imaginary parts
  * @return the harmonics' complex amplitudes
  */
-CoeffsT analyseCycle( const float *x, int len, const Fft &fft, std::vector<float> &re, std::vector<float> &im )
+CoeffsT analyseCycle( const float *x, int len, const CycleFft &fft, std::vector<float> &re, std::vector<float> &im )
 {
     const int top = std::min( CycleTable::levelHarmonics( 0 ), ( len - 1 ) / 2 );
     CoeffsT   c( static_cast<size_t>( std::max( top, 0 ) ) );
@@ -125,7 +125,7 @@ CoeffsT analyseCycle( const float *x, int len, const Fft &fft, std::vector<float
  * @param[in,out] im     scratch for the imaginary parts
  * @param[out]    out    the cycle and its guards
  */
-void synthesise( const CoeffsT &c, double gain, int level, const Fft &fft, std::vector<float> &re,
+void synthesise( const CoeffsT &c, double gain, int level, const CycleFft &fft, std::vector<float> &re,
                  std::vector<float> &im, float *out )
 {
     const int len = CycleTable::levelLength( level );
@@ -173,11 +173,11 @@ bool CycleTable::buildFromHarmonics( const std::vector<CoeffsT> &in )
     }
     m_data.assign( total, 0.0f );
     std::vector<float>   re( static_cast<size_t>( StoreLen ) ), im( static_cast<size_t>( StoreLen ) );
-    std::unique_ptr<Fft> fft;
+    std::unique_ptr<CycleFft> fft;
     for ( int l = 0; l < Levels; ++l )
     {
         const int len = levelLength( l );
-        if ( fft == nullptr || fft->size() != len ) fft = std::make_unique<Fft>( len );
+        if ( fft == nullptr || fft->size() != len ) fft = std::make_unique<CycleFft>( len );
         for ( int k = 0; k < count; ++k )
         {
             float *out = m_data.data() + static_cast<size_t>( m_offset[l] ) +
@@ -195,7 +195,7 @@ bool CycleTable::build( const float *mono, int n, int cycleLen )
     if ( mono == nullptr || cycleLen < 8 || n < cycleLen || ( cycleLen & ( cycleLen - 1 ) ) != 0 ) return false;
     const int            total = n / cycleLen;
     const int            keep = std::min( total, MaxFrames );
-    Fft                  fft( cycleLen );
+    CycleFft             fft( cycleLen );
     std::vector<float>   re( static_cast<size_t>( cycleLen ) ), im( static_cast<size_t>( cycleLen ) );
     std::vector<CoeffsT> frameCoeffs( static_cast<size_t>( keep ) );
     for ( int k = 0; k < keep; ++k )

@@ -40,6 +40,7 @@
 #include "eph/ScoreNotes.h"
 #include "eph/fx/Spring.h"
 #include "eph/synth/StringMachine.h"
+#include "eph/synth/Guitar.h"
 #include "eph/synth/Poly.h"
 #include "eph/fx/TapeEcho.h"
 #include "eph/fx/Rooms.h"
@@ -260,7 +261,7 @@ public:
 
     /** @brief The channel strips, in the order they are mixed: the eight rows, the lead, the drone, the tape
      *         keys, the string machine, the drums, the atmosphere. */
-    static constexpr int Channels = Rows + 7;
+    static constexpr int Channels = Rows + 8;
     /**
      * @brief Name of channel @p c, for a display.
      * @param[in] c  the channel
@@ -323,7 +324,7 @@ public:
 private:
     /**
      * @brief The sources, in the order they are mixed: the rows' voices, the lead and the drone (all
-     *        ModVoices), then the tape keys, the string machine, the drums and the atmosphere.
+     *        ModVoices), then the tape keys, the string machine, the drums, the atmosphere and the guitar.
      */
     enum SourceE : int
     {
@@ -334,6 +335,7 @@ private:
         SRC_POLY,
         SRC_DRUMS,
         SRC_ATMOS,
+        SRC_GUITAR,
         SOURCES
     };
     static constexpr int ModVoices = SRC_TAPE;   ///< sources that are a ModVoice
@@ -351,6 +353,8 @@ private:
         int     m_id;              ///< pairs an off with its on
         float   m_bright = 0.0f;   ///< the note's cutoff offset in octaves (NoteEvent::bright)
         float   m_decay = 0.0f;    ///< the note's filter decay in octaves of its time (NoteEvent::decay)
+        uint8_t m_string = 0;      ///< the guitar's string (NoteEvent::m_string)
+        uint8_t m_artic = 0;       ///< the guitar's articulations (artic::)
     };
     /**
      * @brief Hands event @p e to its source.
@@ -547,6 +551,8 @@ private:
     TapeKeys        m_tape;                       ///< the tape keys
     StringMachine   m_strings;                    ///< the string machine
     PolySynth       m_poly;                       ///< the pad synth (Part::Pad)
+    Guitar          m_guitar;                     ///< the electric guitar (Part::Guitar)
+    bool            m_hasGuitar = false;          ///< the piece has notes for it
     DrumKit         m_drums;                      ///< the drum machine
     Atmos           m_atmos;                      ///< the atmosphere
     TapeEcho        m_echo;                       ///< the tape echo
@@ -706,6 +712,7 @@ private:
         TapeSettings   m_tape;                     ///< TapeKeys::set
         StringSettings m_strings;                  ///< StringMachine::set
         PolySettings   m_poly;                     ///< PolySynth::set
+        GuitarSettings m_guitar;                   ///< Guitar::set
         DrumSettings   m_drums;                    ///< DrumKit::set
         AtmosSettings  m_atmos;                    ///< Atmos::set
         EchoSettings   m_echo;                     ///< TapeEcho::set, BbdEcho::set

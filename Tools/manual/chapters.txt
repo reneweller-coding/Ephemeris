@@ -245,9 +245,9 @@ in every generator of the family. The MIDI socket beside each binds any controll
 plugin's state. While a headset sends its hands, a box beside the controls shows what they do (The panel).
 
 The keyboard (the Keyboard group): Keyboard Plays sends the keys of a MIDI keyboard to a voice instead of the
-transposition -- the lead, the drone, the poly synth, the tape keys, the strings, the drums (General MIDI's drum map), a
+transposition -- the lead, the drone, the poly synth, the tape keys, the strings, the guitar, the drums (General MIDI's drum map), a
 row, or by channel (1 to 8 the rows, 9 the lead, 10 the drums, 11 the drone, 12 the poly synth, 13 the tape keys, 14 the
-strings) -- with the sound its page has, untransposed. Replace leaves that voice's
+strings, 15 the guitar) -- with the sound its page has, untransposed. Replace leaves that voice's
 generated notes out, Layer plays over them; Composer off leaves every generated note out, and only what is played
 sounds, through the mix and the effects as composed. The keys play while the music runs, each on its sample; an export
 plays what was composed.
@@ -598,6 +598,27 @@ pieces in five of Drift have them, fewer than half of Doom. Its 2048 presets com
 Pad, Juno Strings, Oberheim Brass, Vocal Pad, Glass Pad and PPG Choir to the transistor and the drawbar organ, the
 violins, the theremin and pads that swell, tremble or are gated by the bar -- and the composer's sounds choose
 among them by style.
+
+== Guitar | guitar | 18 ==
+
+An electric guitar, as this music has had one from its start: the solo over the sequences, the guitar that is a sequence itself, muted
+and into the tape echo, and the note that swells out of nothing where nothing else runs. Guitar on the Set page says whether a piece has one: By
+Style leaves it to the style (from one piece in seven in Doom to two in five in Melodic), Never, Always.
+
+It invents nothing. A piece that has it gives it one of three parts, and each plays notes the piece already has. As the line it takes
+the lead's sections over, all of them or every other one, so that synth and guitar answer each other: the lead's glides become slides on
+the string, long notes get the finger's vibrato, some are bent up to. As the pulse it takes a counter row over for a build or the peak, the
+palm on the strings, the accents open; before and after, the row's own voice plays the figure. As the swell it plays the highest note of the
+pads' chords in the atmosphere, the breakdowns, the bridges and the coda, there or an octave above.
+
+The sound is a model from the string to the microphone: six strings with their stiffness and their two planes of swing, struck by a
+finger or a pick (or bowed, or held by an EBow: Excite), a single coil or a humbucker in three places, a compressor, a drive pedal (the Tube
+Screamer or the Big Muff), a phaser or a flanger, a tube amplifier with its tone stack and its sagging supply, a loudspeaker and a microphone
+before it, then tremolo, chorus, a spring tank, a reversed delay and a freeze. Feedback lets the amplifier's sound back into the strings, as
+standing close to it does. The factory's 1,600 presets stand in 25 groups: ten for the line, eight for the pulse, seven for the swell.
+
+The hand is a hand: every note has a string and a fret, chosen so that it moves as little as it can. In an exported MIDI file the guitar is
+on channel 16, and a keyboard plays it as Keyboard Plays: Guitar, or by channel on 15.
 
 == Atmosphere | atmos | 9 ==
 

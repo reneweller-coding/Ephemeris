@@ -38,6 +38,12 @@ add_library(EphemerisCore STATIC
     src/synth/Wavetable.cpp
     src/synth/WavetableData.cpp
     src/synth/Poly.cpp
+    src/synth/Guitar.cpp
+    src/synth/GuitarString.cpp
+    src/fx/GuitarAmp.cpp
+    src/fx/GuitarPedals.cpp
+    src/fx/GuitarSpace.cpp
+    src/compose/Guitar.cpp
 )
 target_include_directories(EphemerisCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(WIN32)

@@ -36,14 +36,14 @@ namespace eph
 {
 
 /** @brief A complex radix-2 FFT of a fixed power-of-two size, in place (Noctuary's). The inverse divides by n. */
-class Fft
+class CycleFft
 {
 public:
     /**
      * builds the tables for size @p n (a power of two)
      * @param[in] n  the transform length, a power of two
      */
-    explicit Fft( int n );
+    explicit CycleFft( int n );
     /**
      * in place; the inverse scaled by 1 / n
      * @param[in,out] re       the real parts, transformed in place
