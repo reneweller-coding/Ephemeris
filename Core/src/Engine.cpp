@@ -4,6 +4,7 @@
  * @author Rene Weller
  */
 #include "eph/Engine.h"
+#include "eph/Presets.h"
 #include "eph/Dsp.h"
 #include "eph/Rack.h"
 #include <algorithm>
@@ -43,6 +44,12 @@ void Engine::prepare( double sampleRate, int maxBlock )
     m_sampleRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     m_maxBlock = std::max( 1, maxBlock );
     m_sample = 0;
+    if ( m_handTrims.empty() )
+    {
+        m_handTrims = std::vector<std::atomic<float>>( static_cast<size_t>( m_params.count() ) );
+        for ( std::atomic<float> &t : m_handTrims )
+            t.store( std::numeric_limits<float>::quiet_NaN(), std::memory_order_relaxed );
+    }
 }
 
 void Engine::load( const Score &score, bool sounds )
@@ -66,6 +73,26 @@ void Engine::load( const Score &score, bool sounds )
         while ( m_knobCursor < m_score.m_knobs.size() && m_score.m_knobs[m_knobCursor].m_beat <= 1e-9 ) ++m_knobCursor;
         if ( m_knobCursor > 0 ) m_soundGroup = 0.0;
     }
+    // The presets' loudness, looked up here, off the audio thread. Where the knobs hold their sounds already a preset put
+    // on by hand may be among them: it keeps its own.
+    m_presetTrims.clear();
+    for ( const SoundPick &s : m_score.m_sounds )
+    {
+        const auto                      m = static_cast<ModuleE>( s.m_module );
+        const int                       level = presetLevel( m_params, m, s.m_instance );
+        const std::vector<SoundPreset> &bank = factoryPresets( m );
+        if ( level >= 0 && s.m_preset >= 0 && s.m_preset < static_cast<int>( bank.size() ) )
+            m_presetTrims.push_back( { s.m_beat, level, bank[static_cast<size_t>( s.m_preset )].m_trimDb } );
+    }
+    std::stable_sort( m_presetTrims.begin(), m_presetTrims.end(),
+                      []( const PresetTrim &a, const PresetTrim &b ) { return a.m_beat < b.m_beat; } );
+    m_trims.assign( static_cast<size_t>( m_params.count() ), 0.0f );
+    m_trimFrom.assign( static_cast<size_t>( m_params.count() ), -1 );
+    std::vector<float> byHand( m_handTrims.size() );
+    for ( size_t i = 0; i < byHand.size(); ++i ) byHand[i] = m_handTrims[i].load( std::memory_order_relaxed );
+    takePresetTrims( 0.0 );
+    for ( size_t i = 0; i < byHand.size(); ++i )
+        m_handTrims[i].store( sounds ? std::numeric_limits<float>::quiet_NaN() : byHand[i], std::memory_order_relaxed );
 
     // Notes onto the sample grid. A note whose predecessor on the same source slides into it is legato:
     // the voice glides instead of retriggering.
@@ -256,6 +283,17 @@ void Engine::load( const Score &score, bool sounds )
 }
 
 float Engine::played( int id ) const
+{
+    // On a voice's fader its preset's loudness on top, off the knob's range (a fader all the way down stays shut).
+    const float value = moved( id );
+    if ( id < 0 || id >= static_cast<int>( m_trims.size() ) ) return value;
+    float       trim = m_trims[static_cast<size_t>( id )];
+    const float hand = m_handTrims[static_cast<size_t>( id )].load( std::memory_order_relaxed );
+    if ( hand == hand ) trim = hand;
+    return trim != 0.0f && value > m_params.desc( id ).m_minValue ? value + trim : value;
+}
+
+float Engine::moved( int id ) const
 {
     const float knob = m_params.get( id );
     const int   t = id >= 0 && id < static_cast<int>( m_trackOf.size() ) ? m_trackOf[static_cast<size_t>( id )] : -1;
@@ -454,6 +492,8 @@ void Engine::updateCell()
     // A concert's next piece brings its sounds: the composer's knob settings on the knobs, where it begins.
     if ( m_knobCursor < m_score.m_knobs.size() && m_score.m_knobs[m_knobCursor].m_beat <= beat + 1e-9 )
         applyKnobs( beat );
+    if ( m_presetNext < m_presetTrims.size() && m_presetTrims[m_presetNext].m_beat <= beat + 1e-9 )
+        takePresetTrims( beat );
     auto knob = [&]( ModuleE m, int index ) { return played( m_params.id( m, 0, index ) ); };
     // Hold (perform.hold): the hands let go, every gesture stands where it is until they take the knobs again.
     const bool hold = knob( ModuleE::PERFORM, perform::HOLD ) >= 0.5f;
@@ -1300,6 +1340,23 @@ void Engine::applyKnobs( double beat )
     if ( any ) m_soundsVersion.fetch_add( 1, std::memory_order_relaxed );
 }
 
+void Engine::takePresetTrims( double beat )
+{
+    m_presetNext = 0;
+    while ( m_presetNext < m_presetTrims.size() && m_presetTrims[m_presetNext].m_beat <= beat + 1e-9 ) ++m_presetNext;
+    for ( size_t i = 0; i < m_presetNext; ++i )
+    {
+        const PresetTrim &s = m_presetTrims[i];
+        const size_t      level = static_cast<size_t>( s.m_level );
+        bool              later = false;   // another preset has followed it on this voice
+        for ( size_t k = i + 1; k < m_presetNext && !later; ++k ) later = m_presetTrims[k].m_level == s.m_level;
+        if ( later || m_trimFrom[level] == static_cast<int>( i ) ) continue;
+        m_trims[level] = s.m_trim;
+        m_trimFrom[level] = static_cast<int>( i );
+        m_handTrims[level].store( std::numeric_limits<float>::quiet_NaN(), std::memory_order_relaxed );
+    }
+}
+
 void Engine::seek( double beat )
 {
     // A jump into another piece (a concert) takes that piece's sounds, as playing into it would have; a jump inside the
@@ -1334,6 +1391,7 @@ void Engine::seek( double beat )
                                                    []( double b, const KnobSet &k ) { return b < k.m_beat; } ) -
                                  m_score.m_knobs.begin() );
     }
+    takePresetTrims( beat );
     m_sample = std::llround( m_score.m_tempo.secondsAt( std::max( 0.0, beat ) ) * m_sampleRate );
     m_evCursor = static_cast<size_t>( std::lower_bound( m_events.begin(), m_events.end(), m_sample,
                                                         []( const Ev &e, int64_t s ) { return e.m_sample < s; } ) -

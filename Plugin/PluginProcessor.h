@@ -43,6 +43,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <atomic>
+#include <limits>
 #include <memory>
 #include <mutex>
 
@@ -419,6 +420,11 @@ public:
      * @return the parameters
      */
     eph::ParamStore &store() { return m_engine.params(); }
+    /**
+     * @brief The parameters (read only).
+     * @return the parameters
+     */
+    const eph::ParamStore &store() const { return m_engine.params(); }
     /** @brief The host parameter of store id @p id, or null. */
     /**
      * @brief Applies factory preset @p index of @p module (Presets.h) to instance @p instance, through the host's
@@ -439,12 +445,15 @@ public:
      * @brief Plays @p values (store id, real value) while a preset is listened to in the browser -- in the store only: no
      *        undo step, nothing to the host --; endPreview() takes them back.
      * @param[in] values  (store id, real value) of the knobs
+     * @param[in] level   the fader the preset's loudness trim corrects (presetLevel), -1 for none
+     * @param[in] trim    the trim in dB, NaN for the one that plays
      */
-    void previewKnobs( const std::vector<std::pair<int, float>> &values );
+    void previewKnobs( const std::vector<std::pair<int, float>> &values, int level, float trim );
     /** @brief Back to the knobs as they were before previewKnobs (nothing when no preview plays). */
     void endPreview();
     /**
-     * @brief Applies @p preset (a factory or a user preset) to instance @p instance of @p module, through the host.
+     * @brief Applies @p preset (a factory or a user preset) to instance @p instance of @p module, through the host, and
+     *        its loudness trim beside its fader (Engine::setPresetTrim).
      * @param[in] module    the synth
      * @param[in] instance  its instance
      * @param[in] preset    the preset
@@ -596,6 +605,8 @@ private:
     frame::UndoHistory m_history;                        ///< undo and redo (message thread)
     bool               m_restoring = false;              ///< an undo or the headset moves knobs: no step of their own
     std::vector<std::pair<int, float>> m_previewSaved;   ///< the knobs a preview replaced (store id, real value)
+    int                                m_previewLevel = -1;   ///< the fader whose trim a preview replaced, -1: none
+    float m_previewTrim = std::numeric_limits<float>::quiet_NaN();   ///< the trim it replaced (Engine::presetTrim)
     frame::Headset                     m_headset;        ///< the Quest's hands (message thread)
     juce::TimedCallback m_headsetTick{ [this] { pollHeadset(); } };   ///< polls the headset 30 times a second
     void run() override;                                              ///< the composer thread

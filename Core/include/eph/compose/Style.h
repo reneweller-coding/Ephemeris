@@ -55,6 +55,8 @@ struct StyleProfile
     float            m_levelDb;              ///< master offset towards the profile's measured loudness
     float            m_grainChance = 0.0f;   ///< chance of the atmosphere's granular cloud in a piece (25.09.2026)
     float            m_peakLufs = -12.0f;    ///< what a piece's loudest part should measure (26.09.2026, Leveler.h)
+    float            m_stillBars = 40.0f;    ///< how long the same layers may play on before one moves (25.12.2026)
+    float            m_evenChance = 0.0f;    ///< chance that all rows are as long as the bar (25.12.2026)
     // The night sets (25.09.2026, composeNightSet): a piece that overlaps its neighbours as a DJ mixes two tracks.
     int  m_introBars = 0;      ///< the atmosphere before the first phase in bars (0: introShare)
     int  m_entryBars = 0;      ///< the first phase's entry (the bass alone) in bars (0: its share)

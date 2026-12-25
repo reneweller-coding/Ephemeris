@@ -1745,6 +1745,205 @@ void testFormAndSpace()
 }
 
 /**
+ * The knobs from piece to piece (25.12.2026): in the plugin a piece's settings go on the knobs and the next piece is
+ * composed from them. Composed so or from fresh knobs, a piece sets the same -- the presets' loudness trims stood on the
+ * faders until then and added up from piece to piece. The engine adds them now (Engine::played): the voice plays with its
+ * preset's trim, the fader stays where the mix has it, the second phase's sequence comes with its own, and a preset put on
+ * by hand brings its own until the composer changes that voice's sound.
+ */
+void testComposeAgain()
+{
+    section( "the knobs from piece to piece" );
+    auto        fresh = std::make_unique<ParamStore>(), shown = std::make_unique<ParamStore>();
+    int         differ = 0, settings = 0;
+    std::string first;
+    for ( uint64_t seed = 1; seed <= 10; ++seed )
+    {
+        auto start = []( const Score &s )
+        {
+            std::map<int, float> m;
+            for ( const KnobSet &k : s.m_knobs )
+                if ( k.m_beat <= 1e-9 ) m[k.m_param] = k.m_value;
+            return m;
+        };
+        const int style = fresh->id( ModuleE::COMPOSE, 0, compose::STYLE );
+        fresh->set( style, static_cast<float>( seed % 5 ) );
+        shown->set( style, static_cast<float>( seed % 5 ) );
+        const Score                a = composePiece( *fresh, seed, 8.0 ), b = composePiece( *shown, seed, 8.0 );
+        const std::map<int, float> ka = start( a ), kb = start( b );
+        bool                       same = ka.size() == kb.size() && a.m_notes.size() == b.m_notes.size();
+        for ( const auto &[id, v] : ka )
+        {
+            ++settings;
+            const auto it = kb.find( id );
+            if ( it != kb.end() && std::fabs( it->second - v ) <= 1e-3f * ( 1.0f + std::fabs( v ) ) ) continue;
+            same = false;
+            if ( first.empty() )
+                first = fmt( "; first: seed %d, %s", static_cast<int>( seed ), fresh->key( id ).c_str() );
+        }
+        differ += same ? 0 : 1;
+        for ( const auto &[id, v] : kb ) shown->set( id, v );
+    }
+    check( differ == 0, "a piece composed after others sets the same as one composed from fresh knobs",
+           fmt( "%d of 10 pieces differ, %d settings compared%s", differ, settings, first.c_str() ) );
+
+    // The trims as they are played: at the start, in the second phase, after a jump back, under a hand's preset.
+    ParamStore p;
+    Score      s;
+    double     second = -1.0;
+    for ( uint64_t seed = 1; seed <= 40 && second < 0.0; ++seed )
+    {
+        s = composePiece( p, seed, 20.0 );
+        for ( const SoundPick &k : s.m_sounds )
+            if ( k.m_beat > 1e-9 && second < 0.0 ) second = k.m_beat;
+    }
+    auto e = std::make_unique<Engine>();
+    e->prepare( 48000.0, 256 );
+    e->load( s );
+    std::vector<float> L( 256 ), R( 256 );
+    auto               off = [&]( double beat )
+    {
+        // How many voices do not play their preset's trim at @p beat.
+        e->seek( beat );
+        e->process( L.data(), R.data(), 256 );
+        std::map<int, float> want;
+        for ( const SoundPick &k : s.m_sounds )
+        {
+            const auto m = static_cast<ModuleE>( k.m_module );
+            if ( k.m_beat <= beat + 1e-9 )
+                want[presetLevel( e->params(), m, k.m_instance )] =
+                    factoryPresets( m )[static_cast<size_t>( k.m_preset )].m_trimDb;
+        }
+        int wrong = 0;
+        for ( const auto &[id, trim] : want )
+        {
+            const float moved = e->playedNow( id );
+            const bool  shut = moved <= e->params().desc( id ).m_minValue;
+            wrong += std::fabs( e->played( id ) - moved - ( shut ? 0.0f : trim ) ) > 0.01f;
+        }
+        return want.empty() ? 99 : wrong;
+    };
+    const int atStart = off( 0.0 ), later = second > 0.0 ? off( second + 1.0 ) : 99, back = off( 0.0 );
+    check( atStart == 0 && later == 0 && back == 0,
+           "every voice plays with its preset's trim, the second phase's too, and after a jump back",
+           fmt( "%d, %d and %d voices off", atStart, later, back ) );
+    const int row = e->params().id( ModuleE::ROW, 1, row::LEVEL ),
+              lead = e->params().id( ModuleE::LEAD, 0, lead::LEVEL );
+    e->setPresetTrim( row, 3.0f );
+    e->setPresetTrim( lead, 3.0f );
+    const float byHand = e->played( row ) - e->playedNow( row );
+    e->load( s, false );   // (a new host tempo: the same piece again, the knobs as they are)
+    const bool kept = e->presetTrim( row ) == 3.0f;
+    e->seek( second + 1.0 );
+    check( std::fabs( byHand - 3.0f ) < 0.01f && kept && std::isnan( e->presetTrim( row ) ) &&
+               e->presetTrim( lead ) == 3.0f,
+           "a preset put on by hand brings its own, until the composer changes that voice's sound",
+           fmt( "%+.1f dB on the row", static_cast<double>( byHand ) ) );
+}
+
+/**
+ * The layer moves of the long sections (25.12.2026, planLayerMoves): in every style a row falls silent for a few bars and
+ * comes back, the bass leaves the sequence alone, the main sequence rests or goes an octave up; nothing that stops inside
+ * a section stays away, the peak keeps its bass and its main sequence, and the same rows never play on for much longer
+ * than the style lets them.
+ */
+void testLayerMoves()
+{
+    section( "the rows come and go within a section" );
+    static const char *Styles[] = { "Cosmic", "Doom", "Melodic", "Modern", "Drift" };
+    constexpr double   Bar = 4.0;
+    int                rests[3] = {}, lifts = 0, lost = 0, holes = 0, tooLong = 0;
+    std::string        text, first;
+    for ( int st = 0; st < 5; ++st )
+    {
+        std::vector<int> longest;
+        for ( uint64_t seed = 1; seed <= 8; ++seed )
+        {
+            ParamStore p;
+            p.parseText( std::string( "compose.style=" ) + Styles[st] );
+            Score s = composePiece( p, seed, 20.0 );
+            s.sort();
+            auto sectionAt = [&]( double beat )
+            {
+                std::string name;
+                for ( const Marker &m : s.m_markers )
+                    if ( m.m_beat <= beat + 1e-6 ) name = m.m_text;
+                return name;
+            };
+            auto border = [&]( double beat )
+            {
+                for ( const Marker &m : s.m_markers )
+                    if ( std::abs( m.m_beat - beat ) < 1e-6 ) return true;
+                return false;
+            };
+            // The rows that play in every bar, by the rack's own switches.
+            const int         bars = static_cast<int>( s.m_lengthBeats / Bar );
+            std::vector<int>  mask( static_cast<size_t>( std::max( 1, bars ) ), 0 );
+            std::vector<bool> on( Rows, false );
+            bool              lifted = false;
+            size_t            e = 0;
+            for ( int bar = 0; bar < bars; ++bar )
+            {
+                for ( ; e < s.m_rack.size() && s.m_rack[e].m_beat <= Bar * bar + 1e-6; ++e )
+                {
+                    const RackEvent &r = s.m_rack[e];
+                    if ( r.m_row < 0 || r.m_row >= Rows - 1 ) continue;   // (the transposer is not heard)
+                    if ( r.m_op == RackOpE::START ) on[static_cast<size_t>( r.m_row )] = true;
+                    if ( r.m_op == RackOpE::TRANSPOSE && r.m_row == 1 )
+                    {
+                        lifted = r.m_value == 12;
+                        lifts += lifted;
+                    }
+                    if ( r.m_op != RackOpE::STOP || !on[static_cast<size_t>( r.m_row )] ) continue;
+                    on[static_cast<size_t>( r.m_row )] = false;
+                    // (In the coda they go for good, one after the other.)
+                    if ( border( r.m_beat ) || sectionAt( r.m_beat ).rfind( "Ausklang", 0 ) == 0 ) continue;
+                    double back = -1.0;
+                    for ( const RackEvent &later : s.m_rack )
+                        if ( back < 0.0 && later.m_row == r.m_row && later.m_op == RackOpE::START &&
+                             later.m_beat > r.m_beat )
+                            back = later.m_beat;
+                    ++rests[std::min( r.m_row, 2 )];
+                    lost += back < 0.0 || back > r.m_beat + 8.0 * Bar + 1e-6;
+                }
+                for ( int r = 0; r < Rows - 1; ++r )
+                    if ( on[static_cast<size_t>( r )] ) mask[static_cast<size_t>( bar )] |= 1 << r;
+                if ( lifted && mask[static_cast<size_t>( bar )] != 0 ) mask[static_cast<size_t>( bar )] |= 1 << Rows;
+            }
+            int run = 0, best = 0, end = 0;
+            for ( int bar = 0; bar < bars; ++bar )
+            {
+                const int m = mask[static_cast<size_t>( bar )];
+                run = m != 0 && bar > 0 && m == mask[static_cast<size_t>( bar - 1 )] ? run + 1 : ( m != 0 ? 1 : 0 );
+                if ( run > best ) best = run, end = bar;
+                const std::string name = sectionAt( Bar * bar );
+                if ( name.rfind( "Hoehepunkt", 0 ) != 0 ) continue;
+                holes += ( m & 1 ) == 0 || ( p.getInt( p.id( ModuleE::ROW, 1, row::ACTIVE ) ) > 0 && ( m & 2 ) == 0 );
+            }
+            longest.push_back( best );
+            const double still = styleProfile( static_cast<StyleE>( st ) ).m_stillBars;
+            if ( best > 2.0 * still + 8.0 )
+            {
+                ++tooLong;
+                if ( first.empty() )
+                    first = fmt( "; first %s, seed %d: %d bars to bar %d (%s)", Styles[st], static_cast<int>( seed ),
+                                 best, end + 1, sectionAt( Bar * end ).c_str() );
+            }
+        }
+        std::sort( longest.begin(), longest.end() );
+        text += fmt( "%s%s %d..%d..%d", st ? ", " : "", Styles[st], longest.front(), longest[longest.size() / 2],
+                     longest.back() );
+    }
+    check( rests[0] >= 5 && rests[1] >= 5 && rests[2] >= 15 && lifts >= 3,
+           "the bass, the main sequence and the counter rows rest, and the sequence is lifted",
+           fmt( "%d, %d and %d rests, %d lifts in 40 pieces", rests[0], rests[1], rests[2], lifts ) );
+    check( lost == 0, "whoever rests inside a section is back within eight bars", fmt( "%d are not", lost ) );
+    check( holes == 0, "the peak keeps its bass and its main sequence", fmt( "%d bars without", holes ) );
+    check( tooLong <= 2, "the same rows never play on for long",
+           fmt( "%d of 40 pieces too long; %s", tooLong, text.c_str() ) + first );
+}
+
+/**
  * The style guide's further rules: shifts by a third between the phases, a mode of its own for a later phase
  * (the suite's parts), quantised random steps.
  */
@@ -2222,7 +2421,7 @@ void testAddon()
 }
 
 /**
- * The factory presets (Presets.h): 1024 per synth, every name unique within its synth, every value inside its knob's
+ * The factory presets (Presets.h): 1024 and more per synth, every name unique within its synth, every value inside its knob's
  * range, the mix and the composer's amounts left alone, and the tuning kept: the foundation's detune under 3 cents,
  * elsewhere at most 12, the drift at most 7, the vibrato at most 40 cents, the tapes' wobble inside its defaults'.
  */
@@ -2230,14 +2429,17 @@ void testPresets()
 {
     section( "factory presets" );
     ParamStore store;
-    int        total = 0, badCount = 0, dupes = 0, outside = 0, leaves = 0, detuned = 0;
-    for ( ModuleE m : { ModuleE::VOICE, ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE, ModuleE::STRINGS, ModuleE::DRUMS,
-                        ModuleE::ATMOS } )
+    int        total = 0, badCount = 0, dupes = 0, outside = 0, leaves = 0, detuned = 0, mixed = 0;
+    for ( ModuleE m : { ModuleE::VOICE, ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE, ModuleE::STRINGS, ModuleE::POLY,
+                        ModuleE::DRUMS, ModuleE::ATMOS } )
     {
         const std::vector<SoundPreset> &list = factoryPresets( m );
         total += static_cast<int>( list.size() );
-        badCount += list.size() == 1024 ? 0 : 1;
-        std::set<std::string> names;
+        badCount += list.size() >= 1024 && list.size() % 64 == 0 ? 0 : 1;
+        std::set<std::string> names, groups;
+        for ( size_t i = 0; i < list.size(); ++i )
+            mixed += i % 64 == 0 ? ( groups.insert( list[i].m_group ).second ? 0 : 1 )
+                                 : ( list[i].m_group == list[i - 1].m_group ? 0 : 1 );
         for ( const SoundPreset &pr : list )
         {
             dupes += names.insert( pr.m_name ).second ? 0 : 1;
@@ -2259,9 +2461,9 @@ void testPresets()
             }
         }
     }
-    check( total == 7 * 1024 && badCount == 0 && dupes == 0,
-           "1024 presets for each of the seven synths, every name its own",
-           fmt( "%d presets, %d duplicate names", total, dupes ) );
+    check( total > 14000 && badCount == 0 && dupes == 0 && mixed == 0,
+           "1024 presets and more for each of the eight synths, in groups of sixty-four, every name its own",
+           fmt( "%d presets, %d duplicate names, %d groups astray", total, dupes, mixed ) );
     check( outside == 0 && leaves == 0,
            "every value inside its knob's range; the mix and the composer's amounts untouched",
            fmt( "%d outside, %d on a knob a preset leaves", outside, leaves ) );
@@ -2287,11 +2489,12 @@ const ModuleE LevelledSynths[] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRO
 /**
  * @brief The loudest 3 s of a short phrase on @p synth with the preset @p preset, in LUFS: a bass or a sequence on a row, a
  *        melody, a held tone, chords or a bar of drums, dry, 20 dB under the limiter.
- * @param[in] synth   the synth
- * @param[in] preset  the preset
+ * @param[in]  synth   the synth
+ * @param[in]  preset  the preset
+ * @param[out] sound   receives what was played, mono (null: not kept)
  * @return the loudness, LUFS
  */
-double presetLoudness( ModuleE synth, const SoundPreset &preset )
+double presetLoudness( ModuleE synth, const SoundPreset &preset, std::vector<float> *sound = nullptr )
 {
     Engine e;
     e.params().parseText( "master.level=-20 master.motion=0 atmos.level=-60 compose.pick_sounds=0" );
@@ -2308,8 +2511,7 @@ double presetLoudness( ModuleE synth, const SoundPreset &preset )
     {
     case ModuleE::VOICE:
     {
-        const std::string &g = preset.m_group;
-        const bool         bass = g == "Ladder Bass" || g == "Deep Ostinato" || g == "Dark Throb" || g == "Warm Unison";
+        const bool bass = presetIsFoundation( synth, preset );
         for ( int s = 0; s < 40; ++s )
             note( 0.25 * s, 0.2, PartE::ROW1, ( bass ? 33 : 57 ) + ( s % 4 == 3 ? 12 : ( s % 4 ) * 3 ), 0.8f );
         break;
@@ -2338,8 +2540,63 @@ double presetLoudness( ModuleE synth, const SoundPreset &preset )
     {
         e.process( l.data(), r.data(), 256 );
         meter.process( l.data(), r.data(), 256 );
+        for ( size_t i = 0; sound != nullptr && i < l.size(); ++i ) sound->push_back( 0.5f * ( l[i] + r[i] ) );
     }
     return meter.report().m_shortTermMax;
+}
+
+/**
+ * @brief What a sound is like, as numbers (Tools/presets/variety.py compares the groups by them): the level of 84 bands of
+ *        a semitone from 65 Hz against the loudest -- the phrase's notes stay the same, so its partials show --, and how
+ *        far each of 24 bands of a third of an octave moves in time, both in dB.
+ * @param[in] sound  the sound, mono at 48 kHz
+ * @return 84 levels, then 24 deviations
+ */
+std::vector<double> soundFeatures( const std::vector<float> &sound )
+{
+    std::vector<double> out;
+    auto                analyse = [&sound]( int size, int hop, int bands, double perOctave, std::vector<double> &power,
+                                            std::vector<double> &moves )
+    {
+        std::vector<std::complex<double>> buf( static_cast<size_t>( size ) );
+        std::vector<double>               mean( static_cast<size_t>( bands ), 0.0 ), square = mean, band = mean;
+        power = mean;
+        moves = mean;
+        int frames = 0;
+        for ( size_t at = 0; at + static_cast<size_t>( size ) <= sound.size();
+              at += static_cast<size_t>( hop ), ++frames )
+        {
+            for ( int i = 0; i < size; ++i )
+                buf[static_cast<size_t>( i )] = static_cast<double>( sound[at + static_cast<size_t>( i )] ) *
+                                                ( 0.5 - 0.5 * std::cos( 6.283185307 * i / size ) );
+            fft( buf );
+            std::fill( band.begin(), band.end(), 0.0 );
+            for ( int k = 1; k < size / 2; ++k )
+            {
+                const int b = static_cast<int>( std::floor( perOctave * std::log2( k * 48000.0 / size / 65.0 ) ) );
+                if ( b >= 0 && b < bands ) band[static_cast<size_t>( b )] += std::norm( buf[static_cast<size_t>( k )] );
+            }
+            for ( size_t b = 0; b < band.size(); ++b )
+            {
+                const double db = 10.0 * std::log10( band[b] + 1e-6 );
+                mean[b] += db;
+                square[b] += db * db;
+                power[b] += band[b];
+            }
+        }
+        const double n = std::max( 1, frames ), top = *std::max_element( power.begin(), power.end() ) + 1e-9;
+        for ( size_t b = 0; b < band.size(); ++b )
+        {
+            power[b] = std::max( -60.0, 10.0 * std::log10( power[b] / top + 1e-9 ) );
+            moves[b] = std::sqrt( std::max( 0.0, square[b] / n - mean[b] * mean[b] / ( n * n ) ) );
+        }
+    };
+    std::vector<double> levels, moves, unused;
+    analyse( 8192, 4096, 84, 12.0, levels, unused );
+    analyse( 2048, 1024, 24, 3.0, unused, moves );
+    out.insert( out.end(), levels.begin(), levels.end() );
+    out.insert( out.end(), moves.begin(), moves.end() );
+    return out;
 }
 
 /**
@@ -2347,7 +2604,9 @@ double presetLoudness( ModuleE synth, const SoundPreset &preset )
  * engine, lies with its trim where the synth's others do, and none is next to silent. With EPH_BANK_TRIMS=\<file\>
  * every preset is played and the table written there: the synth's median less the preset's loudness, at most 12 dB (a
  * drone at most 8 up: what is dark there is the lowest tone alone). EPH_BANK_SYNTH=\<index\> measures one synth of the
- * table and keeps the others' trims.
+ * table and keeps the others' trims. EPH_BANK_FROM=\<index\> measures the presets from that one on and keeps the trims
+ * before it (a sample of those says where the synth's level lies), EPH_BANK_STEP=\<n\> every n-th of them, and
+ * EPH_BANK_FEATURES=\<file\> writes what each one sounds like (Tools/presets/variety.py).
  */
 void testPresetTrims()
 {
@@ -2356,57 +2615,73 @@ void testPresetTrims()
     const bool  all = path != nullptr && path[0] != 0;
     struct Job
     {
-        size_t m_synth, m_preset;
-        double m_loud;
+        size_t              m_synth, m_preset;
+        double              m_loud;
+        std::vector<double> m_features;
     };
     std::vector<Job> jobs;
     const size_t     synths = std::size( LevelledSynths );
-    const char      *one = std::getenv( "EPH_BANK_SYNTH" );
-    const int        only = all && one != nullptr && one[0] != 0 ? std::atoi( one ) : -1;
-    auto             mostUp = []( size_t k ) { return LevelledSynths[k] == ModuleE::DRONE ? 8.0 : 12.0; };
+    auto             number = [all]( const char *name, int without )
+    {
+        const char *text = std::getenv( name );
+        return all && text != nullptr && text[0] != 0 ? std::atoi( text ) : without;
+    };
+    const int    only = number( "EPH_BANK_SYNTH", -1 );
+    const size_t from = static_cast<size_t>( std::max( 0, number( "EPH_BANK_FROM", 0 ) ) ),
+                 step = static_cast<size_t>( std::max( 1, number( "EPH_BANK_STEP", 1 ) ) );
+    const char  *featuresPath = all ? std::getenv( "EPH_BANK_FEATURES" ) : nullptr;
+    auto         mostUp = []( size_t k ) { return LevelledSynths[k] == ModuleE::DRONE ? 8.0 : 12.0; };
     for ( size_t k = 0; k < synths; ++k )
         if ( only < 0 || only == static_cast<int>( k ) )
-            for ( size_t i = all ? 0 : ( 37 * k ) % 64; i < factoryPresets( LevelledSynths[k] ).size();
-                  i += all ? 1 : 64 )
-                jobs.push_back( { k, i, 0.0 } );
+        {
+            for ( size_t i = 0; i < from && i < factoryPresets( LevelledSynths[k] ).size(); i += 13 )
+                jobs.push_back( { k, i, 0.0, {} } );   // (the ones before keep their trims: where the level lies)
+            for ( size_t i = all ? from : ( 37 * k ) % 64; i < factoryPresets( LevelledSynths[k] ).size();
+                  i += all ? step : 64 )
+                jobs.push_back( { k, i, 0.0, {} } );
+        }
     std::atomic<size_t>      next{ 0 };
     std::vector<std::thread> pool;
     auto                     work = [&]()
     {
         const DenormalGuard guard;
         for ( size_t j = next++; j < jobs.size(); j = next++ )
+        {
+            std::vector<float> sound;
+            const bool         keep = featuresPath != nullptr;
             jobs[j].m_loud = presetLoudness( LevelledSynths[jobs[j].m_synth],
-                                             factoryPresets( LevelledSynths[jobs[j].m_synth] )[jobs[j].m_preset] );
+                                             factoryPresets( LevelledSynths[jobs[j].m_synth] )[jobs[j].m_preset],
+                                             keep ? &sound : nullptr );
+            if ( keep ) jobs[j].m_features = soundFeatures( sound );
+        }
     };
     const unsigned threads = std::clamp( std::thread::hardware_concurrency(), 1u, 4u );
     for ( unsigned k = 0; k < threads; ++k ) pool.emplace_back( work );
     for ( std::thread &th : pool ) th.join();
-    std::vector<std::vector<short>> table( synths, std::vector<short>( 1024, 0 ) );
-    std::string                     info, worst;
-    int                             off = 0, silent = 0;
+    std::vector<std::vector<short>> table( synths );   // what is not measured keeps its trim
+    for ( size_t k = 0; k < synths; ++k )
+        for ( const SoundPreset &pr : factoryPresets( LevelledSynths[k] ) )
+            table[k].push_back( static_cast<short>( std::lround( 10.0f * pr.m_trimDb ) ) );
+    std::string info, worst;
+    int         off = 0, silent = 0;
     for ( size_t k = 0; k < synths; ++k )
     {
-        if ( only >= 0 && only != static_cast<int>( k ) )
-        {
-            for ( size_t i = 0; i < table[k].size() && i < factoryPresets( LevelledSynths[k] ).size(); ++i )
-                table[k][i] =
-                    static_cast<short>( std::lround( 10.0f * factoryPresets( LevelledSynths[k] )[i].m_trimDb ) );
-            continue;
-        }
-        std::vector<double> raw, trimmed;
+        if ( only >= 0 && only != static_cast<int>( k ) ) continue;
+        std::vector<double> raw, trimmed, before;
         for ( const Job &j : jobs )
             if ( j.m_synth == k )
             {
                 raw.push_back( j.m_loud );
                 trimmed.push_back( j.m_loud +
                                    static_cast<double>( factoryPresets( LevelledSynths[k] )[j.m_preset].m_trimDb ) );
+                if ( j.m_preset < from ) before.push_back( trimmed.back() );
             }
         auto median = []( std::vector<double> v )
         {
             std::nth_element( v.begin(), v.begin() + static_cast<std::ptrdiff_t>( v.size() / 2 ), v.end() );
             return v[v.size() / 2];
         };
-        const double middle = median( raw ), level = median( trimmed );
+        const double middle = before.empty() ? median( raw ) : median( before ), level = median( trimmed );
         size_t       n = 0;
         for ( const Job &j : jobs )
         {
@@ -2418,8 +2693,9 @@ void testPresetTrims()
             silent += j.m_loud < middle - 20.0;
             if ( std::fabs( d ) > ( limited ? 9.0 : 2.0 ) && off++ == 0 )
                 worst = fmt( "; first %s/%s %+.1f dB", pr.m_group.c_str(), pr.m_name.c_str(), d );
-            table[k][j.m_preset] =
-                static_cast<short>( std::lround( 10.0 * std::clamp( middle - j.m_loud, -12.0, mostUp( k ) ) ) );
+            if ( j.m_preset >= from )
+                table[k][j.m_preset] =
+                    static_cast<short>( std::lround( 10.0 * std::clamp( middle - j.m_loud, -12.0, mostUp( k ) ) ) );
         }
         std::sort( raw.begin(), raw.end() );
         static const char *const Names[] = { "voice", "lead", "drone", "tape", "strings", "pad", "drums" };
@@ -2427,26 +2703,42 @@ void testPresetTrims()
     }
     if ( all )
     {
+        static const char *const Names[] = { "voice", "lead", "drone", "tape keys", "strings", "pad", "drums" };
         std::string text = "// Generated by eph_selftest --only testPresetTrims with EPH_BANK_TRIMS=<this file> "
-                           "(Tests/selftest.cpp).\n"
-                           "/// How many synths the table has: voice, lead, drone, tape keys, strings, pad, drums.\n"
-                           "static const int PresetTrimSynths = 7;\n"
-                           "/// Each preset's level correction in tenths of a dB, 1024 a synth.\n"
-                           "static const short PresetTrimTenths[PresetTrimSynths][1024] = {\n";
+                           "(Tests/selftest.cpp).\r\n"
+                           "// Each preset's level correction in tenths of a dB, a table a synth (no more than were "
+                           "measured).\r\n";
         for ( size_t k = 0; k < synths; ++k )
         {
-            text += "{";
-            for ( size_t i = 0; i < 1024; ++i )
-                text += fmt( "%d%s%s", table[k][i], i + 1 < 1024 ? "," : "", i % 32 == 31 && i + 1 < 1024 ? "\n" : "" );
-            text += k + 1 < synths ? "},\n" : "}\n";
+            text += fmt( "static const short PresetTrims%zu[] = {\r\n", k );
+            for ( size_t i = 0; i < table[k].size(); ++i )
+                text += fmt( "%d%s%s", table[k][i], i + 1 < table[k].size() ? "," : "",
+                             i % 32 == 31 || i + 1 == table[k].size() ? "\r\n" : "" );
+            text += fmt( "};   ///< %s\r\n", Names[k] );
         }
-        text += "};\n";
+        text += fmt( "/// How many synths have a table: voice, lead, drone, tape keys, strings, pad, drums.\r\n"
+                     "static const int PresetTrimSynths = %zu;\r\n"
+                     "/// The tables of every synth.\r\n"
+                     "static const Trims PresetTrims[PresetTrimSynths] = { ",
+                     synths );
+        for ( size_t k = 0; k < synths; ++k )
+            text += fmt( "{ PresetTrims%zu, %zu }%s", k, table[k].size(), k + 1 < synths ? ", " : " };\r\n" );
         std::FILE *f = std::fopen( path, "wb" );
         if ( f != nullptr )
         {
             std::fwrite( text.data(), 1, text.size(), f );
             std::fclose( f );
         }
+        std::FILE *g = featuresPath != nullptr ? std::fopen( featuresPath, "wb" ) : nullptr;
+        for ( const Job &j : jobs )
+        {
+            if ( g == nullptr ) break;
+            const SoundPreset &pr = factoryPresets( LevelledSynths[j.m_synth] )[j.m_preset];
+            std::fprintf( g, "%zu,%zu,%s", j.m_synth, j.m_preset, pr.m_group.c_str() );
+            for ( const double v : j.m_features ) std::fprintf( g, ",%.1f", v );
+            std::fprintf( g, "\n" );
+        }
+        if ( g != nullptr ) std::fclose( g );
         check( f != nullptr, "the table of trims written", path + info );
         return;
     }
@@ -2832,6 +3124,12 @@ void testVariations()
             for ( const RackEvent &e : s.m_rack )
             {
                 if ( e.m_op != RackOpE::STOP || e.m_row != 0 ) continue;
+                // (The bass alone may rest as well: planLayerMoves. In a break the main sequence stops with it.)
+                bool together = false;
+                for ( const RackEvent &o : s.m_rack )
+                    together = together ||
+                               ( o.m_op == RackOpE::STOP && o.m_row == 1 && std::fabs( o.m_beat - e.m_beat ) < 1e-6 );
+                if ( !together ) continue;
                 for ( const RackEvent &f : s.m_rack )
                 {
                     if ( f.m_op != RackOpE::START || f.m_row != 0 ) continue;
@@ -2913,8 +3211,7 @@ void testSounds()
     const std::vector<SoundPreset> &voices = factoryPresets( ModuleE::VOICE );
     const std::string               bassGroup = bass >= 0 ? voices[static_cast<size_t>( bass )].m_group : "",
                                     mainGroup = main >= 0 ? voices[static_cast<size_t>( main )].m_group : "";
-    const bool bassFits = bassGroup == "Ladder Bass" || bassGroup == "Deep Ostinato" || bassGroup == "Dark Throb" ||
-                          bassGroup == "Warm Unison";
+    const bool bassFits = bass >= 0 && presetIsFoundation( ModuleE::VOICE, voices[static_cast<size_t>( bass )] );
     {
         // Within a piece no two rows from one group (23.12.2026).
         int pieces = 0, twice = 0;
@@ -2957,7 +3254,12 @@ void testSounds()
     };
     const float cut = at0( a, p.id( ModuleE::VOICE, 0, voice::CUTOFF ) ),
                 res = at0( a, p.id( ModuleE::VOICE, 1, voice::RESONANCE ) );
-    check( cut <= 421.0f && res >= 0.449f, "nudged to the part: a dark enough bass, a resonant main sequence",
+    // (One of the further groups, behind the first sixteen, keeps the resonance it has.)
+    float own = 0.449f;
+    if ( main >= 16 * 64 )
+        for ( const auto &v : voices[static_cast<size_t>( main )].m_values )
+            if ( v.first == voice::RESONANCE ) own = v.second - 0.001f;
+    check( cut <= 421.0f && res >= own, "nudged to the part: a dark enough bass, a resonant main sequence",
            fmt( "%.0f Hz, resonance %.2f", cut, res ) );
     std::vector<int> basses;
     for ( uint64_t seed : { 1u, 2u, 3u, 4u, 5u } )
@@ -3113,7 +3415,7 @@ void testSounds()
 
 /**
  * The wavetables and the pad synth (Wavetable.h, Poly.h): every table built; a high note reads a poorer level; the
- * synth sounds, scans its table, fades after the key and does not care how the blocks are cut; 1024 presets with
+ * synth sounds, scans its table, fades after the key and does not care how the blocks are cut; 1024 presets and more with
  * names of their own; the composer's pads never make a third plane.
  */
 void testPoly()
@@ -3206,8 +3508,8 @@ void testPoly()
     std::vector<std::string>        names;
     for ( const SoundPreset &pr : list ) names.push_back( pr.m_name );
     std::sort( names.begin(), names.end() );
-    check( list.size() == 1024 && std::unique( names.begin(), names.end() ) == names.end(),
-           "1024 pad presets, every name its own", fmt( "%zu", list.size() ) );
+    check( list.size() >= 1024 && std::unique( names.begin(), names.end() ) == names.end(),
+           "1024 pad presets and more, every name its own", fmt( "%zu", list.size() ) );
 
     int pieces = 0, third = 0;
     for ( const char *st : { "Cosmic", "Doom", "Melodic", "Modern", "Drift" } )
@@ -3927,11 +4229,7 @@ void testSynthModulation()
                     ++n;
                     if ( std::find( targets.begin(), targets.end(), static_cast<int>( dst ) ) == targets.end() )
                         targets.push_back( static_cast<int>( dst ) );
-                    const bool ground = m == ModuleE::DRONE || pr.m_group == "Ladder Bass" ||
-                                        pr.m_group == "Deep Ostinato" || pr.m_group == "Dark Throb" ||
-                                        pr.m_group == "Warm Unison";
-                    if ( ground && m != ModuleE::TAPE && m != ModuleE::STRINGS && static_cast<int>( dst ) == 1 )
-                        u.m_pitchOnGround = true;
+                    if ( presetIsFoundation( m, pr ) && static_cast<int>( dst ) == 1 ) u.m_pitchOnGround = true;
                 }
                 with += n > 0;
                 total += n;
@@ -4695,6 +4993,8 @@ const TestSection Sections[] = {
     { "testSequencing", testSequencing },
     { "testFrictionAndTheme", testFrictionAndTheme },
     { "testFormAndSpace", testFormAndSpace },
+    { "testLayerMoves", testLayerMoves },
+    { "testComposeAgain", testComposeAgain },
     { "testGuideExtras", testGuideExtras },
     { "testLoudness", testLoudness },
     { "testMixBus", testMixBus },

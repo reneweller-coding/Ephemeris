@@ -1,9 +1,11 @@
 /**
  * @file Presets.cpp
- * @brief The factory presets: sixteen groups per synth, sixty-four presets per group (Presets.h).
+ * @brief The factory presets: groups of sixty-four, the first sixteen of every synth here, more in PresetsMore.cpp
+ *        (Presets.h).
  * @author Rene Weller
  */
 #include "eph/Presets.h"
+#include "PresetGroups.h"
 #include "eph/synth/Wavetable.h"
 #include "eph/synth/Filters.h"
 #include "eph/synth/Modulation.h"
@@ -17,17 +19,10 @@
 namespace eph
 {
 
+using namespace bank;
+
 namespace
 {
-
-/** @brief A knob's range in a group and the axis that moves it: 'A' the adjective's, 'B' the noun's, 'R' a draw. */
-struct Axis
-{
-    int   m_k;      ///< the knob (its index in the module)
-    float m_lo;     ///< the low end of its range in the group
-    float m_hi;     ///< the high end
-    char  m_axis;   ///< what moves it: 'A' the adjective, 'B' the noun, 'R' a draw
-};
 
 /** @brief A group: its name, which of the synth's four adjective rows it uses, its nouns and its knobs. */
 struct Group
@@ -38,11 +33,11 @@ struct Group
     std::vector<Axis> m_axes;         ///< its knobs
 };
 
-/** @brief A synth: four rows of adjectives, each from dark to bright, and its sixteen groups. */
+/** @brief A synth: four rows of adjectives, each from dark to bright, and its first sixteen groups. */
 struct Synth
 {
     const char        *m_adjectives[4][8];   ///< four rows of eight adjectives, each from dark to bright
-    std::vector<Group> m_groups;             ///< its sixteen groups
+    std::vector<Group> m_groups;             ///< its first sixteen groups (more: PresetsMore.cpp)
 };
 
 // --- The modular voice of the rows --------------------------------------------------------------------------
@@ -1040,17 +1035,6 @@ const Synth &atmosSynth()
 // --- The pad synth: analog pads on the PWM table, the Oberheim's brass, the PPG's and Waldorf's planes -----------------
 namespace po = poly;
 /**
- * @brief The index of a wavetable by name (Wavetable.h), as a knob value.
- * @param[in] name  the wavetable's name
- * @return its index as a knob value
- */
-float tableOf( const char *name )
-{
-    for ( int i = 0; i < WavetableCount; ++i )
-        if ( std::string( WavetableNames[i] ) == name ) return static_cast<float>( i );
-    return 1.0f;
-}
-/**
  * @brief The pad synth's names and groups.
  * @return the pad synth's names and groups
  */
@@ -1244,15 +1228,6 @@ const Synth *synthOf( ModuleE m )
 // --- The filters of the groups (26.09.2026, Filters.h) -------------------------------------------------------------
 constexpr int XpanderModel = static_cast<int>( FilterModelE::XPANDER );   ///< the pole-mixing filter's number
 
-/** @brief A filter a group's presets may take: the model, the range of its mode, and how much filter FM. */
-struct FilterChoice
-{
-    int   m_model;    ///< the filter model (Filters.h)
-    float m_modeLo;   ///< the low end of its mode's range
-    float m_modeHi;   ///< ... the high end
-    float m_fm;       ///< how much filter FM
-};
-
 /**
  * @brief The filters a group draws from, by the instruments its sounds come from: the basses on the Moog ladder (now
  *        and then the diode ladder), the squelch on the diode ladder and the Korg35, glass on the Xpander's high and
@@ -1372,20 +1347,6 @@ const std::vector<FilterChoice> &filterChoices( ModuleE m, const std::string &gr
 }
 
 // --- The modulation of the groups (26.09.2026, Modulation.h) ---------------------------------------------------------
-/** @brief A knob a modulation sets, by key, drawn from its range. In an atom of modulation "lfo@_..." is the LFO the
- *         atom is given, "mod#_..." its slot of the matrix, and a source of -1 that LFO. */
-struct KnobRange
-{
-    const char *m_key;   ///< the knob's key ("lfo@_rate", "mod#_amount" ...)
-    float       m_lo;    ///< the low end of its range
-    float       m_hi;    ///< ... the high end
-};
-/** @brief A modulation a group's presets may carry: how often, and its knobs. */
-struct ModRecipe
-{
-    float                  m_chance;   ///< how often a preset of the group carries it, 0..1
-    std::vector<KnobRange> m_knobs;    ///< the knobs it sets
-};
 /** @brief One modulation of a synth's pool; @p pitch: it moves the pitch (never on the foundation, the bass and the drone). */
 struct ModAtom
 {
@@ -2084,23 +2045,13 @@ const std::vector<ModAtom> &modPool( ModuleE m )
  */
 bool foundation( ModuleE m, const std::string &group )
 {
+    for ( const MoreGroup &g : moreGroups( m ) )
+        if ( group == g.m_name ) return m == ModuleE::DRONE || g.m_part == RowPartE::BASS;
     return m == ModuleE::DRONE || ( m == ModuleE::VOICE && ( group == "Ladder Bass" || group == "Deep Ostinato" ||
                                                              group == "Dark Throb" || group == "Warm Unison" ) );
 }
 
 // --- The oscillators of the groups (26.09.2026, Vco.h) ---------------------------------------------------------------
-/** @brief A VCO a group's presets may take: the model, hard sync (VCO 2's interval and the filter envelope's sweep of
- *         it, the Prophet's Poly-Mod), and cross mod. */
-struct VcoChoice
-{
-    int   m_model;    ///< the VCO model (Vco.h)
-    bool  m_sync;     ///< hard sync
-    float m_osc2Lo;   ///< VCO 2's interval: the low end of its range, semitones
-    float m_osc2Hi;   ///< ... the high end
-    float m_sweep;    ///< the filter envelope's sweep of it (the Prophet's Poly-Mod)
-    float m_cross;    ///< cross mod
-};
-
 /**
  * @brief The VCOs a group draws from, by the instruments its sounds come from: the basses on the Moog (the sub basses
  *        on the steady E-mu), the sync sweeps on the Prophet, the round pulses and pads on the SEM, the plucks and the
@@ -2185,13 +2136,6 @@ const std::vector<VcoChoice> &vcoChoices( ModuleE m, const std::string &group )
     return none;
 }
 
-/** @brief The pad synth's analog groups on the VCO models' waves (Wavetable.h): a table and the range of its place. */
-struct PolyTable
-{
-    const char *m_table;   ///< the table's name
-    float       m_posLo;   ///< the low end of its place's range
-    float       m_posHi;   ///< ... the high end
-};
 /**
  * @brief The tables and places the pad synth's analog group @p group draws from (empty for the others).
  * @param[in] group  the pad synth's group
@@ -2217,28 +2161,36 @@ const std::vector<PolyTable> &polyTables( const std::string &group )
 }
 
 /**
- * @brief The sixty-four presets of every group of a synth, the knob values from the axes (Presets.h).
+ * @brief The sixty-four presets of every group of a synth, the knob values from the axes (Presets.h): the first sixteen
+ *        groups, whose filters, modulations and oscillators stand in the tables above, and the further ones, which carry
+ *        their own (PresetsMore.cpp).
  * @param[in] m  the module
  * @param[in] s  its names and groups
  * @return the presets of every group
  */
 std::vector<SoundPreset> build( ModuleE m, const Synth &s )
 {
-    ParamStore               store;
-    std::vector<SoundPreset> out;
-    out.reserve( s.m_groups.size() * 64 );
-    for ( size_t g = 0; g < s.m_groups.size(); ++g )
+    ParamStore                    store;
+    std::vector<SoundPreset>      out;
+    const std::vector<MoreGroup> &more = moreGroups( m );
+    const size_t                  first = s.m_groups.size();
+    out.reserve( ( first + more.size() ) * 64 );
+    for ( size_t g = 0; g < first + more.size(); ++g )
     {
-        const Group &grp = s.m_groups[g];
+        const MoreGroup         *extra = g >= first ? &more[g - first] : nullptr;
+        const std::string        group = extra ? extra->m_name : s.m_groups[g].m_name;
+        const char *const       *nouns = extra ? extra->m_nouns : s.m_groups[g].m_nouns;
+        const int                row = extra ? extra->m_adjectives : s.m_groups[g].m_adjectives;
+        const std::vector<Axis> &axes = extra ? extra->m_axes : s.m_groups[g].m_axes;
         for ( int v = 0; v < 64; ++v )
         {
             const int   a = v / 8, n = v % 8;
             SoundPreset p;
-            p.m_group = grp.m_name;
-            p.m_name = std::string( s.m_adjectives[grp.m_adjectives][a] ) + " " + grp.m_nouns[n];
+            p.m_group = group;
+            p.m_name = std::string( s.m_adjectives[row][a] ) + " " + nouns[n];
             Rng rng;
             rng.seed( mixSeed( 0x5E7u + 131u * static_cast<uint64_t>( m ) + 17u * g, static_cast<uint64_t>( v ) ) );
-            for ( const Axis &ax : grp.m_axes )
+            for ( const Axis &ax : axes )
             {
                 // Where on the knob's range: the adjective's row or the noun's column (with a little of its own), or a draw.
                 float t = ax.m_axis == 'A' ? a / 7.0f : ( ax.m_axis == 'B' ? n / 7.0f : rng.uniform() );
@@ -2255,7 +2207,7 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
                 p.m_values.push_back( { ax.m_k, value } );
             }
             // The filter (26.09.2026): drawn after the axes, so every other knob keeps the value it had.
-            const std::vector<FilterChoice> &filters = filterChoices( m, grp.m_name );
+            const std::vector<FilterChoice> &filters = extra ? extra->m_filters : filterChoices( m, group );
             if ( !filters.empty() )
             {
                 const FilterChoice &fc =
@@ -2345,17 +2297,30 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
                     }
                     return true;
                 };
-                const std::vector<ModRecipe> &recipes = modRecipes( m, grp.m_name );
+                const std::vector<ModRecipe> &recipes = extra ? extra->m_mods : modRecipes( m, group );
                 if ( !recipes.empty() )
                 {
                     const ModRecipe &r =
                         recipes[static_cast<size_t>( rng.below( static_cast<int>( recipes.size() ) ) )];
-                    if ( rng.uniform() < r.m_chance ) apply( r.m_knobs );
+                    if ( rng.uniform() < r.m_chance )
+                    {
+                        // A "+" parts a recipe into modulations of their own, each with its LFO and its slot.
+                        std::vector<KnobRange> part;
+                        for ( const KnobRange &kr : r.m_knobs )
+                            if ( kr.m_key[0] == '+' )
+                            {
+                                apply( part );
+                                part.clear();
+                            }
+                            else
+                                part.push_back( kr );
+                        apply( part );
+                    }
                 }
                 const std::vector<ModAtom> &pool = modPool( m );
                 if ( !pool.empty() )
                 {
-                    const bool         steady = foundation( m, grp.m_name );
+                    const bool         steady = foundation( m, group );
                     std::vector<bool>  used( pool.size(), false );
                     static const float More[3] = { 0.85f, 0.55f, 0.25f };
                     for ( float chance : More )
@@ -2373,7 +2338,7 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
                 }
                 // The VCO (Vco.h), drawn after all of the above, which keeps its values. The sync sweep takes the next
                 // free slot: the filter envelope on VCO 2's pitch.
-                const std::vector<VcoChoice> &vcos = vcoChoices( m, grp.m_name );
+                const std::vector<VcoChoice> &vcos = extra ? extra->m_vcos : vcoChoices( m, group );
                 if ( !vcos.empty() )
                 {
                     const VcoChoice &vc = vcos[static_cast<size_t>( rng.below( static_cast<int>( vcos.size() ) ) )];
@@ -2393,6 +2358,10 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
                             p.m_values.push_back( { indexOf( sweep + "_amt" ), amount } );
                         }
                     }
+                    else if ( vc.m_osc2Hi != 0.0f )   // VCO 2 an interval away, as it is
+                        p.m_values.push_back(
+                            { indexOf( "osc2_pitch" ),
+                              std::round( vc.m_osc2Lo + ( vc.m_osc2Hi - vc.m_osc2Lo ) * rng.uniform() ) } );
                     if ( vc.m_cross > 0.0f )
                         p.m_values.push_back(
                             { indexOf( "cross_mod" ), vc.m_cross * ( 0.5f + 0.5f * rng.uniform() ) } );
@@ -2401,7 +2370,7 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
             // The pad synth's analog groups, on a VCO model's waves now and then (Wavetable.h).
             if ( m == ModuleE::POLY )
             {
-                const std::vector<PolyTable> &tables = polyTables( grp.m_name );
+                const std::vector<PolyTable> &tables = extra ? extra->m_tables : polyTables( group );
                 if ( !tables.empty() )
                 {
                     const PolyTable &pt = tables[static_cast<size_t>( rng.below( static_cast<int>( tables.size() ) ) )];
@@ -2423,6 +2392,12 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
 
 namespace
 {
+/** @brief A synth's level corrections (PresetTrims.inl). */
+struct Trims
+{
+    const short *m_tenths;   ///< a preset's correction in tenths of a dB, by index
+    int          m_count;    ///< how many were measured
+};
 #include "PresetTrims.inl"
 /** @brief The synths in the order of PresetTrims.inl. */
 const ModuleE TrimmedSynths[PresetTrimSynths] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
@@ -2443,8 +2418,10 @@ const std::vector<SoundPreset> &factoryPresets( ModuleE module )
     {
         built[i] = build( module, *s );
         for ( int k = 0; k < PresetTrimSynths; ++k )
-            for ( size_t n = 0; TrimmedSynths[k] == module && n < std::min<size_t>( 1024, built[i].size() ); ++n )
-                built[i][n].m_trimDb = 0.1f * static_cast<float>( PresetTrimTenths[k][n] );
+            for ( size_t n = 0; TrimmedSynths[k] == module && n < built[i].size() &&
+                                n < static_cast<size_t>( PresetTrims[k].m_count );
+                  ++n )
+                built[i][n].m_trimDb = 0.1f * static_cast<float>( PresetTrims[k].m_tenths[n] );
         done[i] = true;
     }
     return built[i];
@@ -2482,6 +2459,22 @@ bool presetLeaves( ModuleE module, int k )
     }
 }
 
+int presetLevel( const ParamStore &params, ModuleE module, int instance )
+{
+    switch ( module )
+    {
+    case ModuleE::VOICE: return params.id( ModuleE::ROW, instance, row::LEVEL );
+    case ModuleE::LEAD: return params.id( module, instance, lead::LEVEL );
+    case ModuleE::DRONE: return params.id( module, instance, drone::LEVEL );
+    case ModuleE::TAPE: return params.id( module, instance, tape::LEVEL );
+    case ModuleE::STRINGS: return params.id( module, instance, strings::LEVEL );
+    case ModuleE::DRUMS: return params.id( module, instance, drums::LEVEL );
+    case ModuleE::POLY: return params.id( module, instance, poly::LEVEL );
+    case ModuleE::ATMOS: return params.id( module, instance, atmos::LEVEL );
+    default: return -1;
+    }
+}
+
 std::vector<std::pair<int, float>> presetKnobs( ModuleE module, const SoundPreset &preset )
 {
     ParamStore                         store;
@@ -2498,7 +2491,12 @@ std::vector<std::pair<int, float>> presetKnobs( ModuleE module, const SoundPrese
     return out;
 }
 
-std::string presetText( const ParamStore &params, ModuleE module, int instance )
+bool presetIsFoundation( ModuleE module, const SoundPreset &preset )
+{
+    return foundation( module, preset.m_group );
+}
+
+std::string presetText( const ParamStore &params, ModuleE module, int instance, float trimDb )
 {
     std::string out;
     const int   count = ParamStore::moduleCount( module );
@@ -2509,6 +2507,12 @@ std::string presetText( const ParamStore &params, ModuleE module, int instance )
         char      line[96];
         std::snprintf( line, sizeof( line ), "%s=%.6g\n", params.desc( id ).m_key,
                        static_cast<double>( params.get( id ) ) );
+        out += line;
+    }
+    if ( trimDb != 0.0f )
+    {
+        char line[32];
+        std::snprintf( line, sizeof( line ), "trim=%.1f\n", static_cast<double>( trimDb ) );
         out += line;
     }
     return out;
@@ -2531,6 +2535,7 @@ bool presetFromText( ModuleE module, const std::string &name, const std::string 
         const size_t eq = line.find( '=' );
         if ( eq == std::string::npos ) continue;
         const std::string key = line.substr( 0, eq );
+        if ( key == "trim" ) out.m_trimDb = static_cast<float>( std::atof( line.c_str() + eq + 1 ) );
         for ( int k = 0; k < count; ++k )
         {
             const ParamDesc &d = store.desc( store.id( module, 0, k ) );

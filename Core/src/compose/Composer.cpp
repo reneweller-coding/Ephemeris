@@ -4,6 +4,7 @@
  * @author Rene Weller
  */
 #include "eph/compose/Composer.h"
+#include "../PresetGroups.h"
 #include "eph/compose/Form.h"
 #include "eph/compose/GestureEngine.h"
 #include "eph/compose/Harmony.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <numeric>
 #include <string>
 
 namespace eph
@@ -295,6 +297,11 @@ void setUpRows( Piece &c )
     std::vector<int> lengths = c.m_prof.m_counterLengths;
     for ( size_t i = lengths.size(); i > 1; --i )
         std::swap( lengths[i - 1], lengths[static_cast<size_t>( cfg.below( static_cast<int>( i ) ) )] );
+    // Now and then every row as long as the bar (25.12.2026): the sequences of Jarre's and the melodic school's pieces
+    // loop in eight, sixteen or thirty-two steps, and not every piece lives from rows that drift apart. Its own draw.
+    Rng even;
+    even.seed( mixSeed( c.m_seedOf( S_ROWS ), 0x6576656Eu ) );
+    if ( even.uniform() < c.m_prof.m_evenChance ) lengths = { 16, 8 };
     auto rowSet = [&]( int r, int index, float v ) { p.set( p.id( ModuleE::ROW, r, index ), v ); };
     for ( int r = 0; r < Rows; ++r ) rowSet( r, row::ACTIVE, 0.0f );
     // The bass ostinato: eight or sixteen steps (the style guide's 4.2), its gate long (4.4).
@@ -333,6 +340,129 @@ double cycleBeats( const ParamStore &p, int r )
     return std::clamp( static_cast<int>( p.get( p.id( ModuleE::ROW, r, row::LENGTH ) ) ), 1, MaxSteps ) *
            rowDivisionBeats(
                static_cast<RowDivisionE>( static_cast<int>( p.get( p.id( ModuleE::ROW, r, row::DIVISION ) ) ) ) );
+}
+
+/** @brief The moves a player makes on the rows' mute switches while a section stands (planLayerMoves). */
+enum class LayerMoveE
+{
+    REST,       ///< a counter row falls silent and comes back
+    TURNS,      ///< two counter rows take turns
+    BASS_OUT,   ///< the bass leaves the sequence alone for a moment
+    ALONE,      ///< the main sequence plays on by itself
+    MAIN_OUT,   ///< the main sequence rests, the others go on
+    LIFT,       ///< the main sequence an octave up
+    COUNT
+};
+
+/**
+ * @brief The layer moves of a phase (25.12.2026). Where the same rows would play on for longer than the style lets them
+ *        (StyleProfile::m_stillBars), one falls silent for four or eight bars and comes back, two counter rows take turns,
+ *        the bass leaves the sequence alone, or the main sequence goes on by itself or an octave up. The recordings of
+ *        the reference change what sounds every 25 to 60 seconds, and their longest calm stretch lasts 70 to 215
+ *        (docs/research); the rows of a long section stood still for up to 160 bars here. At the peak only a counter row
+ *        moves, or the main sequence's octave: it stays the fullest part. A row that comes back does so whole or with
+ *        rests that fill up.
+ * @param[in]     c        the piece
+ * @param[in,out] ev       the phase's rack events; the moves come behind them
+ * @param[in]     ph       the phase
+ * @param[in]     from     where its rows may begin to move: the first build
+ * @param[in]     to       where they stop: the breakdown, or the phase's end
+ * @param[in]     running  whether a row plays at a beat, by @p ev as it stands
+ */
+void planLayerMoves( const Piece &c, std::vector<RackEvent> &ev, int ph, double from, double to,
+                     const std::function<bool( int, double )> &running )
+{
+    constexpr double Eight = 8.0 * BeatsPerBar, Four = 4.0 * BeatsPerBar;
+    Rng              r;
+    r.seed( mixSeed( c.m_seedOf( S_RACK ), 0x6D6F7665u + static_cast<uint64_t>( ph ) ) );
+    const double still = c.m_prof.m_stillBars * ( 0.85f + 0.3f * r.uniform() ) * BeatsPerBar;
+    if ( still < 2.0 * Eight ) return;
+    // Where the phase changes by itself: a row in or out, the lead's section, the peak.
+    std::vector<double> at = { from, to };
+    for ( const RackEvent &e : ev )
+        if ( e.m_row >= 0 && e.m_row <= c.m_counters && ( e.m_op == RackOpE::START || e.m_op == RackOpE::STOP ) &&
+             e.m_beat > from + 1e-6 && e.m_beat < to - 1e-6 )
+            at.push_back( e.m_beat );
+    for ( const Section &sec : c.m_form.m_sections )
+        if ( sec.m_phase == ph && ( sec.m_type == SectionTypeE::LEAD || sec.m_type == SectionTypeE::PEAK ) &&
+             sec.m_beat > from + 1e-6 && sec.m_beat < to - 1e-6 )
+            at.push_back( sec.m_beat );
+    std::sort( at.begin(), at.end() );
+    int  last = -1;   // the row that moved last
+    auto rest = [&]( int row, double b0, double b1 )
+    {
+        ev.push_back( { b0, row, RackOpE::STOP, 0 } );
+        ev.push_back( { b1, row, RackOpE::START, 0 } );
+        if ( row > 0 && r.uniform() < 0.35f )
+        {
+            ev.push_back( { b1, row, RackOpE::THIN, 4 } );
+            for ( int f = 1; f <= 4; ++f ) ev.push_back( { b1 + f * BeatsPerBar, row, RackOpE::FILL, 1 } );
+        }
+        last = row;
+    };
+    for ( size_t i = 0; i + 1 < at.size(); ++i )
+    {
+        const double a = at[i], b = at[i + 1];
+        const int    moves = static_cast<int>( ( b - a ) / still );
+        for ( int k = 0; k < moves; ++k )
+        {
+            // On the stretch's eight-bar grid, sixteen bars in at the earliest (a row that comes in fills up until then),
+            // back eight bars before its end.
+            const double t =
+                std::max( a + 2.0 * Eight, a + std::round( ( k + 1 ) * ( b - a ) / ( moves + 1 ) / Eight ) * Eight );
+            double hold = r.uniform() < 0.6f ? Eight : Four;
+            if ( t + hold > b - Eight + 1e-6 ) hold = Four;
+            if ( t + hold > b - Eight + 1e-6 ) continue;
+            SectionTypeE section = SectionTypeE::BUILD;
+            for ( const Section &sec : c.m_form.m_sections )
+                if ( sec.m_phase == ph && t >= sec.m_beat - 1e-6 && t < sec.m_beat + sec.m_length - 1e-6 )
+                    section = sec.m_type;
+            const bool       build = section == SectionTypeE::BUILD, peak = section == SectionTypeE::PEAK;
+            const bool       bass = running( 0, t ), main = c.m_counters > 0 && running( 1, t );
+            std::vector<int> others;
+            for ( int row = 2; row <= c.m_counters; ++row )
+                if ( running( row, t ) ) others.push_back( row );
+            const size_t sounding = others.size() + ( bass ? 1 : 0 ) + ( main ? 1 : 0 );
+            const bool   solo = c.m_form.find( SectionTypeE::LEAD, ph ) != nullptr;   // (it plays at the peak as well)
+            const bool   turn = others.size() >= 2 && t + 2.0 * hold <= b - Eight + 1e-6;
+            float        w[static_cast<size_t>( LayerMoveE::COUNT )] = {};
+            w[static_cast<size_t>( LayerMoveE::REST )] = others.empty() ? 0.0f : 3.0f;
+            w[static_cast<size_t>( LayerMoveE::TURNS )] = turn ? 2.0f : 0.0f;
+            w[static_cast<size_t>( LayerMoveE::BASS_OUT )] = !bass || !main || peak ? 0.0f : ( build ? 1.5f : 0.6f );
+            w[static_cast<size_t>( LayerMoveE::ALONE )] = main && build && sounding >= 3 ? 1.0f : 0.0f;
+            w[static_cast<size_t>( LayerMoveE::MAIN_OUT )] = main && !peak && sounding >= 2 ? 1.0f : 0.0f;
+            w[static_cast<size_t>( LayerMoveE::LIFT )] = main && ( build || ( peak && !solo ) ) ? 0.8f : 0.0f;
+            if ( last == 0 ) w[static_cast<size_t>( LayerMoveE::BASS_OUT )] *= 0.3f;
+            if ( last == 1 ) w[static_cast<size_t>( LayerMoveE::MAIN_OUT )] *= 0.3f;
+            float x = r.uniform() * std::accumulate( std::begin( w ), std::end( w ), 0.0f );
+            int   move = 0;
+            while ( move + 1 < static_cast<int>( LayerMoveE::COUNT ) && ( x -= w[move] ) >= 0.0f ) ++move;
+            if ( w[move] <= 0.0f ) continue;
+            // (The other counter row than the last time, where there are two.)
+            const size_t first =
+                others.empty() ? 0 : static_cast<size_t>( r.below( static_cast<int>( others.size() ) ) );
+            const size_t second = others.empty() ? 0 : ( first + 1 ) % others.size();
+            switch ( static_cast<LayerMoveE>( move ) )
+            {
+            case LayerMoveE::REST: rest( others[others[first] == last ? second : first], t, t + hold ); break;
+            case LayerMoveE::TURNS:
+                rest( others[first], t, t + hold );
+                rest( others[second], t + hold, t + 2.0 * hold );
+                break;
+            case LayerMoveE::BASS_OUT: rest( 0, t, t + ( r.uniform() < 0.3f ? hold : Four ) ); break;
+            case LayerMoveE::ALONE:
+                if ( bass ) rest( 0, t, t + hold );
+                for ( const int row : others ) rest( row, t, t + hold );
+                break;
+            case LayerMoveE::MAIN_OUT: rest( 1, t, t + ( others.empty() ? Four : hold ) ); break;
+            default:
+                ev.push_back( { t, 1, RackOpE::TRANSPOSE, 12 } );
+                ev.push_back( { t + hold, 1, RackOpE::TRANSPOSE, 0 } );
+                last = 1;
+                break;
+            }
+        }
+    }
 }
 
 /**
@@ -498,6 +628,8 @@ void writeRack( Piece &c )
                 if ( e.m_row == r && e.m_op == RackOpE::STOP && e.m_beat > on && e.m_beat <= b ) return false;
             return true;
         };
+        // The layer moves of the long sections, before the variations: those leave a silent row alone.
+        if ( build0 != nullptr ) planLayerMoves( c, ev, ph, build0->m_beat, chordsEnd, running );
         // The variations (the style guide's 4.3: no sequence runs more than sixteen bars unchanged): every 8 to 16
         // bars one planned event -- a step gated, a step an octave off, the row a step or two shorter for four or
         // eight bars (skip), its direction turned for as long, or the row back to its theme -- on the main sequence
@@ -644,6 +776,34 @@ void writeRack( Piece &c )
 }
 
 /**
+ * @brief A plane's span with rests in it (25.12.2026): where it would stand longer than the style lets the same layers
+ *        play, it falls silent for eight or sixteen bars and comes back, and what lay under it is heard.
+ * @param[in]     b0     the span's start, in beats
+ * @param[in]     b1     its end
+ * @param[in]     still  how long a layer may stand, in bars
+ * @param[in,out] r      the random stream
+ * @return the spans it plays
+ */
+std::vector<std::pair<double, double>> breathing( double b0, double b1, float still, Rng &r )
+{
+    constexpr double                       Eight = 8.0 * BeatsPerBar;
+    std::vector<std::pair<double, double>> out;
+    double                                 at = b0;
+    for ( ;; )
+    {
+        const double plays = std::max( 2.0f, std::round( still * ( 0.7f + 0.5f * r.uniform() ) / 8.0f ) ) * Eight;
+        const double rests = ( r.uniform() < 0.6f ? 1.0 : 2.0 ) * Eight;
+        if ( still <= 0.0f || at + plays + rests > b1 - 2.0 * Eight )
+        {
+            out.push_back( { at, b1 } );
+            return out;
+        }
+        out.push_back( { at, at + plays } );
+        at += plays + rests;
+    }
+}
+
+/**
  * @brief Step 3, what follows the rack's roots: the drone throughout, the tape keys from the second build
  *        to the end of the peak and in the bridges, the string machine at the peak and in the breakdown,
  *        the lead in its section and at the peak, the drums from the second build -- each with the
@@ -706,8 +866,16 @@ void writeLayers( Piece &c )
         for ( const Section &sec : form.m_sections )
             if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD && ( b1 == nullptr || sec.m_index == 1 ) )
                 b1 = &sec;
+        // (With rests on the way to the peak; there they stay to its end.)
         if ( tapeOn && b1 != nullptr && peak != nullptr )
-            writeChords( s, pp, b1->m_beat, peak->m_beat + peak->m_length, pads );
+        {
+            Rng rests;
+            rests.seed( mixSeed( c.m_seedOf( S_PADS ), 0x72657374u + static_cast<uint64_t>( ph ) ) );
+            std::vector<std::pair<double, double>> spans =
+                breathing( b1->m_beat, peak->m_beat, prof.m_stillBars, rests );
+            spans.back().second = peak->m_beat + peak->m_length;
+            for ( const auto &span : spans ) writeChords( s, pp, span.first, span.second, pads );
+        }
         if ( stringsOn && peak != nullptr )
         {
             writeChords( s, sp, peak->m_beat,
@@ -816,7 +984,8 @@ void writeLayers( Piece &c )
                 if ( tape && strings ) return;
                 pl.m_low = strings ? 41 : 48;
                 pl.m_high = strings ? 60 : 70;
-                writeChords( s, pl, b0, b1, voicing );
+                for ( const auto &part : breathing( b0, b1, prof.m_stillBars, on ) )
+                    writeChords( s, pl, part.first, part.second, voicing );
                 if ( c.m_polyFrom < 0.0 ) c.m_polyFrom = b0;
             };
             const Section &atmo = form.m_sections.front();
@@ -1002,42 +1171,6 @@ void settleMix( Piece &c )
     }
 }
 
-/**
- * @brief The presets' loudness evened out (23.12.2026): what brings each chosen preset to its synth's middle loudness
- *        (SoundPreset::m_trimDb) onto the fader of its voice. Within one group of sounds they lay up to 15 dB apart, so a
- *        voice stood in front in one piece and was lost in the next. After settleMix: every later move of the fader is
- *        an offset from the knob and comes along.
- * @param[in,out] c  the piece
- */
-void trimFaders( Piece &c )
-{
-    ParamStore &p = c.m_p;
-    for ( const SoundPick &s : c.m_s.m_sounds )
-    {
-        const auto                      synth = static_cast<ModuleE>( s.m_module );
-        const std::vector<SoundPreset> &list = factoryPresets( synth );
-        if ( s.m_preset < 0 || s.m_preset >= static_cast<int>( list.size() ) ) continue;
-        const float trim = list[static_cast<size_t>( s.m_preset )].m_trimDb;
-        if ( trim == 0.0f ) continue;
-        const ModuleE strip = synth == ModuleE::VOICE ? ModuleE::ROW : synth;
-        int           id = -1;
-        for ( int k = 0; k < ParamStore::moduleCount( strip ) && id < 0; ++k )
-            if ( std::string( p.desc( p.id( strip, s.m_instance, k ) ).m_key ) == "level" )
-                id = p.id( strip, s.m_instance, k );
-        if ( id < 0 ) continue;
-        const float value = std::clamp( p.get( id ) + trim, p.desc( id ).m_minValue, p.desc( id ).m_maxValue );
-        p.set( id, value );
-        bool there = false;
-        for ( KnobSet &k : c.m_s.m_knobs )
-            if ( k.m_param == id && k.m_beat <= 1e-9 )
-            {
-                k.m_value = value;
-                there = true;
-            }
-        if ( !there ) c.m_s.m_knobs.push_back( { 0.0, id, value, static_cast<int>( strip ), s.m_instance, 1 } );
-    }
-}
-
 using ValuesT = std::vector<std::pair<int, float>>;   ///< a sound: its knobs, by index in the synth, and their values
 
 /**
@@ -1101,12 +1234,44 @@ void deepen( ValuesT &v, float least )
 }
 
 /**
- * @brief Whether a group of the voice's presets suits the main sequence: squelchy, resonant, plucked.
+ * @brief The further group a preset is from (PresetsMore.cpp), which says itself what it is for.
+ * @param[in] m       the synth
+ * @param[in] preset  the preset's index
+ * @return its group, null for one of the synth's first sixteen
+ */
+const bank::MoreGroup *moreGroupOf( ModuleE m, int preset )
+{
+    const std::vector<bank::MoreGroup> &more = bank::moreGroups( m );
+    const int                           first = static_cast<int>( factoryPresets( m ).size() / 64 - more.size() );
+    return preset / 64 >= first ? &more[static_cast<size_t>( preset / 64 - first )] : nullptr;
+}
+
+/**
+ * @brief A draw among weighted choices.
+ * @param[in]     weights  their weights, one at least above 0
+ * @param[in,out] r        the random stream (one number)
+ * @return the index drawn
+ */
+size_t drawWeighted( const std::vector<float> &weights, Rng &r )
+{
+    float at = r.uniform() * std::accumulate( weights.begin(), weights.end(), 0.0f );
+    for ( size_t i = 0; i < weights.size(); ++i )
+        if ( ( at -= weights[i] ) < 0.0f && weights[i] > 0.0f ) return i;
+    size_t last = weights.size() - 1;
+    while ( last > 0 && weights[last] <= 0.0f ) --last;
+    return last;
+}
+
+/**
+ * @brief Whether a group of the voice's presets suits the main sequence: squelchy, resonant, plucked (the further groups
+ *        say it themselves, PresetsMore.cpp).
  * @param[in] group  the group's name
  * @return true if it does
  */
 bool isMainSequence( const std::string &group )
 {
+    for ( const bank::MoreGroup &g : bank::moreGroups( ModuleE::VOICE ) )
+        if ( group == g.m_name ) return g.m_part == bank::RowPartE::MAIN;
     static const char *const Groups[] = { "Squelch Arp",   "Resonant Sweep", "Pluck Sequence",
                                           "Tape Sequence", "Staccato Pulse", "Accent Ratchet",
                                           "Bright Stab",   "Hollow Pulse",   "Cosmic Drip" };
@@ -1131,8 +1296,8 @@ void nudgeMainSequence( ValuesT &v )
  *        the phase's bass comes in -- the row is silent then, its build brings it back -- and a third phase returns to the
  *        first one's. The cutoff's knob stays where it is and the resonance does not rise: every filter run of the piece
  *        was laid from there. The new preset is as bright as the first, passes the same side of its filter, and comes
- *        with its own trim on the fader.
- * @param[in,out] c  the piece, its mix on the faders (settleMix, trimFaders)
+ *        with its own loudness trim (Engine::played).
+ * @param[in,out] c  the piece, its mix on the faders (settleMix)
  */
 void writePhaseSounds( Piece &c )
 {
@@ -1151,42 +1316,38 @@ void writePhaseSounds( Piece &c )
     if ( first < 0 ) return;
     auto       knob = [&]( int k ) { return p.id( ModuleE::VOICE, MainRow, k ); };
     const bool highs = filterPassesHighs( p.getInt( knob( voice::FILTER ) ), p.get( knob( voice::FILTER_MODE ) ) );
-    std::vector<int> fits;
+    std::vector<int>   fits;
+    std::vector<float> weights;
     for ( int i = 0; i < static_cast<int>( list.size() ); ++i )
     {
-        const SoundPreset &preset = list[static_cast<size_t>( i )];
-        if ( i % 64 / 8 != first % 64 / 8 || !isMainSequence( preset.m_group ) ||
+        const SoundPreset     &preset = list[static_cast<size_t>( i )];
+        const bank::MoreGroup *extra = moreGroupOf( ModuleE::VOICE, i );
+        const float            weight = extra ? extra->m_fit[std::clamp( static_cast<int>( c.m_style ), 0, 4 )] : 1.0f;
+        if ( i % 64 / 8 != first % 64 / 8 || weight <= 0.0f || !isMainSequence( preset.m_group ) ||
              std::find( taken.begin(), taken.end(), i / 64 ) != taken.end() )
             continue;
-        if ( passesHighs( presetValues( p, ModuleE::VOICE, MainRow, preset ) ) == highs ) fits.push_back( i );
+        if ( passesHighs( presetValues( p, ModuleE::VOICE, MainRow, preset ) ) != highs ) continue;
+        fits.push_back( i );
+        weights.push_back( weight );
     }
     if ( fits.empty() ) return;
     Rng r;
     r.seed( mixSeed( c.m_seedOf( S_SOUNDS ), 0x7068u ) );
-    const int second = fits[static_cast<size_t>( r.below( static_cast<int>( fits.size() ) ) )];
+    const int second = fits[drawWeighted( weights, r )];
     ValuesT   values = presetValues( p, ModuleE::VOICE, MainRow, list[static_cast<size_t>( second )] );
-    nudgeMainSequence( values );
+    if ( moreGroupOf( ModuleE::VOICE, second ) == nullptr ) nudgeMainSequence( values );
     const float cutoff = p.get( knob( voice::CUTOFF ) ), resonance = p.get( knob( voice::RESONANCE ) );
     change( values, voice::CUTOFF, [cutoff]( float ) { return cutoff; } );
     change( values, voice::RESONANCE, [resonance]( float x ) { return std::min( x, resonance ); } );
-    // The knobs that differ, and the fader; what holds at the start is on them already (a jump back needs it).
+    // The knobs that differ; what holds at the start is on them already (a jump back needs it).
     struct Change
     {
-        int     m_id;
-        ModuleE m_module;
-        float   m_first, m_second;
+        int   m_id;
+        float m_first, m_second;
     };
     std::vector<Change> changes;
     for ( const auto &[k, v] : values )
-        if ( v != p.get( knob( k ) ) ) changes.push_back( { knob( k ), ModuleE::VOICE, p.get( knob( k ) ), v } );
-    const int   level = p.id( ModuleE::ROW, MainRow, row::LEVEL );
-    const float trim = list[static_cast<size_t>( second )].m_trimDb - list[static_cast<size_t>( first )].m_trimDb;
-    changes.push_back(
-        { level, ModuleE::ROW, p.get( level ),
-          std::clamp( p.get( level ) + trim, p.desc( level ).m_minValue, p.desc( level ).m_maxValue ) } );
-    if ( std::none_of( c.m_s.m_knobs.begin(), c.m_s.m_knobs.end(),
-                       [&]( const KnobSet &k ) { return k.m_param == level; } ) )
-        c.m_s.m_knobs.push_back( { 0.0, level, p.get( level ), static_cast<int>( ModuleE::ROW ), MainRow, 1 } );
+        if ( v != p.get( knob( k ) ) ) changes.push_back( { knob( k ), p.get( knob( k ) ), v } );
     for ( int ph = 1; ph < c.m_phases; ++ph )
     {
         const Section *entry = c.m_form.find( SectionTypeE::ENTRY, ph );
@@ -1194,7 +1355,7 @@ void writePhaseSounds( Piece &c )
         const bool other = ph % 2 == 1;
         for ( const Change &k : changes )
             c.m_s.m_knobs.push_back( { entry->m_beat, k.m_id, other ? k.m_second : k.m_first,
-                                       static_cast<int>( k.m_module ), MainRow, PartKnob } );
+                                       static_cast<int>( ModuleE::VOICE ), MainRow, PartKnob } );
         c.m_s.m_sounds.push_back(
             { entry->m_beat, static_cast<int>( ModuleE::VOICE ), MainRow, other ? second : first } );
     }
@@ -1206,8 +1367,9 @@ void writePhaseSounds( Piece &c )
  *        rows glass, hollow or plucked, the lead and the kit the style's, the tape keys a group of the style's tape
  *        set -- on a row of the dark-to-bright grid near the style's darkness. Set on the knobs themselves as the piece
  *        begins (setKnob, 26.09.2026: a program change, no longer an offset), nudged where the part needs it (a bass not
- *        too bright, a main sequence with resonance and a deep envelope), and noted in the score for the pages. Its own
- *        stream: "reroll sounds" draws them again.
+ *        too bright, a main sequence with resonance and a deep envelope), and noted in the score for the pages. The
+ *        further groups (PresetsMore.cpp) say themselves how well they fit the style and which row they are for, and keep
+ *        the sound they have. Its own stream: "reroll sounds" draws them again.
  * @param[in,out] c  the piece
  */
 void writeSounds( Piece &c )
@@ -1215,62 +1377,73 @@ void writeSounds( Piece &c )
     ParamStore &p = c.m_p;
     Rng         r = c.stream( S_SOUNDS );
     const float centre = std::clamp( 3.5f + 12.0f * c.m_prof.m_darkness, 1.0f, 6.0f );
-    auto        pick = [&]( ModuleE m, int inst, std::initializer_list<const char *> groups,
-                            const std::function<bool( const SoundPreset & )> &fits,
-                            const std::function<void( ValuesT & )>           &nudge )
+    const int   style = std::clamp( static_cast<int>( c.m_style ), 0, 4 );
+    // The rows whose sound is one of the further groups': it brings its oscillators and envelopes, and keeps them.
+    std::vector<int> own;
+    auto pick = [&]( ModuleE m, int inst, std::initializer_list<const char *> groups,
+                     const std::function<bool( const SoundPreset & )> &fits,
+                     const std::function<void( ValuesT & )> &nudge, bank::RowPartE part = bank::RowPartE::NONE )
     {
         const std::vector<SoundPreset> &list = factoryPresets( m );
         std::vector<int>                starts;
+        std::vector<float>              weights;
         for ( size_t g = 0; g * 64 < list.size(); ++g )
         {
-            const SoundPreset &first = list[g * 64];
-            bool               named = groups.size() == 0;
-            for ( const char *n : groups ) named = named || first.m_group == n;
-            if ( named && ( !fits || fits( first ) ) ) starts.push_back( static_cast<int>( g * 64 ) );
+            const SoundPreset     &first = list[g * 64];
+            const int              start = static_cast<int>( g * 64 );
+            const bank::MoreGroup *extra = moreGroupOf( m, start );
+            float                  weight = groups.size() == 0 ? 1.0f : 0.0f;
+            for ( const char *n : groups )
+                if ( first.m_group == n ) weight = 1.0f;
+            if ( extra ) weight = extra->m_part == part ? extra->m_fit[style] : 0.0f;
+            if ( weight <= 0.0f || ( fits && !fits( first ) ) ) continue;
+            starts.push_back( start );
+            weights.push_back( weight );
         }
         if ( starts.empty() ) return;
         // No two rows from one group (23.12.2026: two sequences with nearly one sound do not stand apart).
-        std::vector<int> fresh;
-        for ( const int start : starts )
-        {
-            bool taken = false;
+        std::vector<float> fresh = weights;
+        for ( size_t i = 0; i < starts.size(); ++i )
             for ( const SoundPick &s : c.m_s.m_sounds )
-                taken = taken || ( s.m_module == static_cast<int>( m ) && s.m_preset / 64 == start / 64 );
-            if ( !taken ) fresh.push_back( start );
-        }
-        if ( !fresh.empty() ) starts = fresh;
+                if ( s.m_module == static_cast<int>( m ) && s.m_preset / 64 == starts[i] / 64 ) fresh[i] = 0.0f;
+        if ( std::any_of( fresh.begin(), fresh.end(), []( float w ) { return w > 0.0f; } ) ) weights = fresh;
         const int bright =
             std::clamp( static_cast<int>( std::lround( centre + 5.0f * ( r.uniform() - 0.5f ) ) ), 0, 7 );
-        const int index =
-            starts[static_cast<size_t>( r.below( static_cast<int>( starts.size() ) ) )] + 8 * bright + r.below( 8 );
+        const int          start = starts[drawWeighted( weights, r )];
+        const int          index = start + 8 * bright + r.below( 8 );
         const SoundPreset &preset = list[static_cast<size_t>( index )];
         ValuesT            values = presetValues( p, m, inst, preset );
-        if ( nudge ) nudge( values );
+        const bool         extra = moreGroupOf( m, index ) != nullptr;
+        if ( extra && m == ModuleE::VOICE ) own.push_back( inst );
+        if ( nudge && ( !extra || part == bank::RowPartE::BASS ) ) nudge( values );
         for ( const auto &[k, v] : values ) setKnob( c, m, inst, p.id( m, inst, k ), v );
         c.m_s.m_sounds.push_back( { 0.0, static_cast<int>( m ), inst, index } );
     };
     // The rows: the bass round and not too bright, the main sequence squelchy (resonance, a deep envelope, accents,
     // a short decay), the other counter rows with an envelope that speaks.
-    pick( ModuleE::VOICE, 0, { "Ladder Bass", "Deep Ostinato", "Dark Throb", "Warm Unison" }, nullptr,
-          [&]( ValuesT &v )
-          {
-              change( v, voice::CUTOFF, []( float x ) { return std::min( x, 420.0f ); } );
-              change( v, voice::RESONANCE, []( float x ) { return std::min( x, 0.45f ); } );
-          } );
+    pick(
+        ModuleE::VOICE, 0, { "Ladder Bass", "Deep Ostinato", "Dark Throb", "Warm Unison" }, nullptr,
+        [&]( ValuesT &v )
+        {
+            change( v, voice::CUTOFF, []( float x ) { return std::min( x, 420.0f ); } );
+            change( v, voice::RESONANCE, []( float x ) { return std::min( x, 0.45f ); } );
+        },
+        bank::RowPartE::BASS );
     for ( int k = 0; k < c.m_counters; ++k )
     {
         if ( k == 0 )
         {
             pick(
                 ModuleE::VOICE, 1, {}, []( const SoundPreset &first ) { return isMainSequence( first.m_group ); },
-                nudgeMainSequence );
+                nudgeMainSequence, bank::RowPartE::MAIN );
         }
         else
         {
-            pick( ModuleE::VOICE, k + 1,
-                  { "Glass Arp", "Hollow Pulse", "Pluck Sequence", "Cosmic Drip", "Bright Stab", "Legato Glide",
-                    "Tape Sequence", "Squelch Arp", "Staccato Pulse", "Soft Pad Voice" },
-                  nullptr, [&]( ValuesT &v ) { deepen( v, 2.0f ); } );
+            pick(
+                ModuleE::VOICE, k + 1,
+                { "Glass Arp", "Hollow Pulse", "Pluck Sequence", "Cosmic Drip", "Bright Stab", "Legato Glide",
+                  "Tape Sequence", "Squelch Arp", "Staccato Pulse", "Soft Pad Voice" },
+                nullptr, [&]( ValuesT &v ) { deepen( v, 2.0f ); }, bank::RowPartE::COUNTER );
         }
     }
     // The lead and the kit by style (Cosmic, Doom, Melodic, Modern, Drift).
@@ -1339,13 +1512,12 @@ void writeSounds( Piece &c )
     // Wavetables on the counter rows after the main sequence (the style guide's 7.1: the counter sequence "thinner,
     // PWM, sync or wavetable" -- Stürtzer's and Quaeschning's Waldorfs, Redshift's PPG), the place in the table moved
     // from note to note by the row's modulation lane; in Modern now and then the main sequence as well. By style,
-    // from draws of their own after all the others.
+    // from draws of their own after all the others. A row on one of the further groups keeps the sound it has.
     {
         static const float       Table[] = { 0.4f, 0.2f, 0.3f, 0.6f, 0.3f };   // Cosmic, Doom, Melodic, Modern, Drift
         static const char *const Choice[] = { "PPG 00", "PPG 03",   "PPG 06",      "PPG 07", "PPG 12",  "PPG 17",
                                               "PPG 22", "PPG 25",   "PPG Upper",   "Sync",   "Formant", "Glass",
                                               "Vocal",  "FM Synth", "Overtones 1", "Morph 1" };
-        const int                si = std::clamp( static_cast<int>( c.m_style ), 0, 4 );
         Rng                      wt;
         wt.seed( mixSeed( c.m_seedOf( S_SOUNDS ), 0x7774u ) );
         auto table = [&]( int r )
@@ -1354,12 +1526,14 @@ void writeSounds( Piece &c )
             int         index = 0;
             for ( int i = 0; i < WavetableCount; ++i )
                 if ( std::string( WavetableNames[i] ) == name ) index = i;
+            const float position = 0.1f + 0.6f * wt.uniform(), amount = 0.3f + 0.5f * wt.uniform();
+            if ( std::find( own.begin(), own.end(), r ) != own.end() ) return;
             setKnob( c, ModuleE::VOICE, r, p.id( ModuleE::VOICE, r, voice::TABLE ), static_cast<float>( index + 1 ) );
-            setKnob( c, ModuleE::VOICE, r, p.id( ModuleE::VOICE, r, voice::TABLE_POS ), 0.1f + 0.6f * wt.uniform() );
-            setKnob( c, ModuleE::VOICE, r, p.id( ModuleE::VOICE, r, voice::TABLE_MOD ), 0.3f + 0.5f * wt.uniform() );
+            setKnob( c, ModuleE::VOICE, r, p.id( ModuleE::VOICE, r, voice::TABLE_POS ), position );
+            setKnob( c, ModuleE::VOICE, r, p.id( ModuleE::VOICE, r, voice::TABLE_MOD ), amount );
         };
         for ( int k = 1; k < c.m_counters; ++k )
-            if ( wt.uniform() < Table[si] ) table( k + 1 );
+            if ( wt.uniform() < Table[style] ) table( k + 1 );
         if ( c.m_counters > 0 && c.m_style == StyleE::MODERN && wt.uniform() < 0.25f ) table( 1 );
     }
     // The pad synth by style: analog and PPG planes in Cosmic, dark tubes and drones in Doom, the analog pad, Juno
@@ -1969,7 +2143,6 @@ Score composePiece( const ParamStore &params, uint64_t seed, double minutes, int
     writeSettings( c );      // step 5
     writeHands( c );         // step 6
     settleMix( c );          // the mix's settings onto the faders
-    trimFaders( c );         // the presets' loudness evened out
     writePhaseSounds( c );   // the second phase's main sequence in another sound
     // Where the piece's loudness is measured (Leveler.h): its peak, else its section of the most energy.
     {
@@ -2069,7 +2242,6 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     writeSettings( c );
     writeHands( c );
     settleMix( c );
-    trimFaders( c );
     s.sort();
     return s;
 }

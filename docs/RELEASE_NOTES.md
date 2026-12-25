@@ -2,6 +2,16 @@
 
 ## 1.4.0 (16.10.2026, not released)
 
+**Many more sounds** (25.12.2026). 96 new groups of presets, 6144 in all: 32 for the sequencer's voice, 16 for the lead and
+the pads each, 12 for the tape keys and the string machine, 8 for the drone -- 14336 presets where there were 8192. The
+composer takes them by how well they suit the style. A piece saved before keeps its sounds.
+
+**Rows that come and go** (25.12.2026). In a long section the same rows used to play on for eighty bars and more. Now a
+counter row rests for a few bars, two take turns, the bass leaves the sequence alone, or the main sequence plays on by
+itself or an octave up, and long planes of strings and pads breathe. Doom, Modern and Drift change their chords nearly
+twice as often as before, about as often as their models do. In some pieces all rows run with the bar, in the others
+they drift apart as ever.
+
 **Harmony that agrees, melodies that come back** (23.12.2026). All pads play one plan of chords, the rows and the lead
 bend to what is held under them, and the drone goes along where it would grind. Over sixty pieces the time two notes
 spend a semitone apart fell from 6 to 14 percent (the median of each style) to under half a percent. The lead now has a
@@ -32,8 +42,8 @@ rows of a piece take theirs from one group.
 another sound; a third phase returns to the first one's.
 
 **Presets of one loudness** (23.12.2026). Within a synth the presets lay up to 20 dB apart, so a voice stood in front in one
-piece and was lost in the next. The composer now evens them out on the faders. A preset loaded by hand leaves the fader
-where it is.
+piece and was lost in the next. Now every preset brings along what puts it on its synth's level. This is part of the
+sound: the faders stay where the mix or your hand puts them, whether the composer or you chose the preset.
 
 **Voices that had gone under** (23.12.2026). In the darker styles the filters were darkened twice, by the choice of the
 sound and again by the hands: leads, basses and drones spent long stretches under their own fundamental. Now once, and no

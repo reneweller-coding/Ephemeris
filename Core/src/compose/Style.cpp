@@ -61,6 +61,8 @@ const StyleProfile Profiles[] = {
         .m_levelDb = 4.8f,
         .m_grainChance = 0.6f,
         .m_peakLufs = -14.5f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
+        .m_stillBars = 40.0f,
+        .m_evenChance = 0.25f,
     },
     // Doom: slow, low, dark, dissonant roots; strings tapes; few layers; much dynamics.
     {
@@ -93,6 +95,8 @@ const StyleProfile Profiles[] = {
         .m_levelDb = 2.8f,
         .m_grainChance = 0.3f,
         .m_peakLufs = -15.7f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
+        .m_stillBars = 40.0f,
+        .m_evenChance = 0.2f,
     },
     // Melodic: brighter, more rows and chord changes, leads, drums later in the piece, shorter pieces.
     {
@@ -125,6 +129,8 @@ const StyleProfile Profiles[] = {
         .m_levelDb = 3.3f,
         .m_grainChance = 0.2f,
         .m_peakLufs = -13.4f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
+        .m_stillBars = 48.0f,
+        .m_evenChance = 0.0f,
     },
     // Modern: hybrid and polished, cinematic pads, wider moves, sparse drums.
     {
@@ -157,6 +163,8 @@ const StyleProfile Profiles[] = {
         .m_levelDb = 4.5f,
         .m_grainChance = 0.4f,
         .m_peakLufs = -12.8f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
+        .m_stillBars = 36.0f,
+        .m_evenChance = 0.3f,
     },
     // Drift: long, improvised, ambient phases between sequence episodes, tempo and key drift.
     {
@@ -189,6 +197,8 @@ const StyleProfile Profiles[] = {
         .m_levelDb = 4.0f,
         .m_grainChance = 0.7f,
         .m_peakLufs = -15.7f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
+        .m_stillBars = 28.0f,
+        .m_evenChance = 0.2f,
     },
 };
 
@@ -238,6 +248,8 @@ StyleProfile morphProfile( const StyleProfile &a, const StyleProfile &b, float t
     m.m_levelDb = mix( a.m_levelDb, b.m_levelDb );
     m.m_grainChance = mix( a.m_grainChance, b.m_grainChance );
     m.m_peakLufs = mix( a.m_peakLufs, b.m_peakLufs );
+    m.m_stillBars = mix( a.m_stillBars, b.m_stillBars );
+    m.m_evenChance = mix( a.m_evenChance, b.m_evenChance );
     return m;
 }
 

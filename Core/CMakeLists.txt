@@ -31,6 +31,7 @@ add_library(EphemerisCore STATIC
     src/Loudness.cpp
     src/Leveler.cpp
     src/Presets.cpp
+    src/PresetsMore.cpp
     src/fx/Plate.cpp
     src/fx/Shifter.cpp
     src/fx/Bbd.cpp

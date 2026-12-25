@@ -213,6 +213,20 @@ function(family_varietycheck target)
     set_tests_properties(varietycheck PROPERTIES LABELS "sound;slow" SKIP_RETURN_CODE 77 TIMEOUT 1800)
 endfunction()
 
+# family_formcheck(<render target>): the form check (Tools/formcheck.py, 25.12.2026) as the ctest "formcheck", labelled sound
+# and slow: what comes back in the scores and what is new, how the harmony opens and how long nothing changes, against bounds
+# around what transcriptions of real pieces measure. No audio. Python with numpy; without it the test is skipped (77).
+function(family_formcheck target)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(NOT Python3_Interpreter_FOUND OR NOT TARGET ${target} OR NOT EXISTS "${CMAKE_SOURCE_DIR}/Tools/formcheck.py")
+        message(STATUS "formcheck: no python or no ${target}, no test")
+        return()
+    endif()
+    add_test(NAME formcheck COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/Tools/formcheck.py"
+                                    --exe "$<TARGET_FILE:${target}>" --work "${CMAKE_BINARY_DIR}/formcheck")
+    set_tests_properties(formcheck PROPERTIES LABELS "sound;slow" SKIP_RETURN_CODE 77 TIMEOUT 1800)
+endfunction()
+
 # family_link(<target>): Ableton Link (GPL-2.0-or-later) for the standalone's tempo, bar phase and start/stop with
 # other apps (02.10.2026, Plugin/LinkClock.h): this repository's ThirdParty/link, else the sibling Phosphene's, else
 # fetched from GitHub (Link-4.1 with its asio). Link's own CMakeLists (examples, tests) is never added: only its config.

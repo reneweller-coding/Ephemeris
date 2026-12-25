@@ -16,6 +16,7 @@
 #include "EphemerisData.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <cstdlib>
 
@@ -120,9 +121,11 @@ frame::SubTabs *findSubTabs( juce::Component *c )
  * @param[in]     m         the synth
  * @param[in]     instance  its instance
  * @param[in]     menuId    the menu id
+ * @param[out]    trim      its loudness trim in dB (NaN when there is no such preset), or null
  * @return (parameter id, value) of the preset's knobs
  */
-std::vector<std::pair<int, float>> knobsOf( EphemerisProcessor &p, ModuleE m, int instance, int menuId )
+std::vector<std::pair<int, float>> knobsOf( EphemerisProcessor &p, ModuleE m, int instance, int menuId,
+                                            float *trim = nullptr )
 {
     std::vector<std::pair<int, float>> out;
     const ParamStore                  &s = p.store();
@@ -139,6 +142,7 @@ std::vector<std::pair<int, float>> knobsOf( EphemerisProcessor &p, ModuleE m, in
         if ( menuId >= 1 && menuId <= static_cast<int>( list.size() ) )
             preset = &list[static_cast<size_t>( menuId - 1 )];
     }
+    if ( trim != nullptr ) *trim = preset != nullptr ? preset->m_trimDb : std::numeric_limits<float>::quiet_NaN();
     if ( preset != nullptr )
         for ( const auto &[k, v] : presetKnobs( m, *preset ) ) out.emplace_back( s.id( m, instance, k ), v );
     return out;
@@ -2411,7 +2415,11 @@ void EphemerisEditor::browsePresets( ModuleE m, int inst, std::function<void( in
     for ( size_t i = 0; i < list.size(); ++i )
         bank.m_entries.push_back( { list[i].m_name, list[i].m_group, {}, static_cast<int>( i ) + 1, false, {} } );
     bank.m_preview = [this, m, inst]( const frame::PresetBrowser::Entry &e )
-    { m_proc.previewKnobs( knobsOf( m_proc, m, inst, e.m_index ) ); };
+    {
+        float      trim = 0.0f;
+        const auto knobs = knobsOf( m_proc, m, inst, e.m_index, &trim );
+        m_proc.previewKnobs( knobs, presetLevel( m_proc.store(), m, inst ), trim );
+    };
     bank.m_endPreview = [this] { m_proc.endPreview(); };
     bank.m_choose = [this, m, inst, chosen]( const frame::PresetBrowser::Entry &e )
     {

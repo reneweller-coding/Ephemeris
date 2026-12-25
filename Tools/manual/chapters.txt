@@ -349,8 +349,10 @@ sequences. The composer gives the counter rows after the main sequence a table n
 of five, Doom in one), and in Modern sometimes the main sequence.
 
 Presets. Every synth page -- the voices, the lead, the drone, the tape keys, the strings, the drums and the
-atmosphere -- has 1024 factory presets above its knobs, in sixteen groups of sixty-four ("Ladder Bass",
-"Glass Arp", "Cathedral Choir", "Slow Swell", "Solar Wind" ...); the arrows step through them. Each name is
+atmosphere -- has its factory presets above its knobs, in groups of sixty-four ("Ladder Bass", "Glass Arp",
+"Cathedral Choir", "Slow Swell", "Solar Wind" ...): 3072 for the voices of the rows, 2048 for the lead and the pads,
+1792 for the tape keys and the strings, 1536 for the drone, 1024 for the drums and the atmosphere. The arrows step
+through them. Each name is
 two words: the first runs from dark to bright ("Umbral" ... "Radiant"), the second is the group's own, so
 "Umbral Keel" is the darkest and "Radiant Piston" the brightest of the ladder basses. On the voices page a
 preset goes to the row chosen on the left. The disk keeps the synth's knobs as they stand under a name of
@@ -592,9 +594,9 @@ and then into a narrowing pulse -- the analog pads read them now and then instea
 The composer brings the pads in where the other planes leave room: in the atmosphere under the drone, from the
 first build until the tape keys come in, in the breakdowns and the bridges -- never as a third plane beside the
 tape keys and the strings, and an octave under the strings where they play (the production guide's rule). Four
-pieces in five of Drift have them, fewer than half of Doom. Its 1024 presets come in sixteen groups -- Analog Pad,
-Juno Strings, Oberheim Brass, Sync Sweep, Formant Pad, Vocal Pad, Glass Pad, Single Cycle Pad, Bowed Pad, Tube Pad,
-PPG Choir, PPG Upper, Overtone Pad, Morph Pad, Sampled Air, Dark Drone Pad -- and the composer's sounds choose
+pieces in five of Drift have them, fewer than half of Doom. Its 2048 presets come in thirty-two groups, from Analog
+Pad, Juno Strings, Oberheim Brass, Vocal Pad, Glass Pad and PPG Choir to the transistor and the drawbar organ, the
+violins, the theremin and pads that swell, tremble or are gated by the bar -- and the composer's sounds choose
 among them by style.
 
 == Atmosphere | atmos | 9 ==

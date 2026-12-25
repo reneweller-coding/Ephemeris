@@ -69,6 +69,7 @@ if(EPH_BUILD_TOOLS)
     family_harmonycheck(eph_render)   # how much of the scores grates (Tools/harmonycheck.py, 23.12.2026)
     family_melodycheck(eph_render)
     family_varietycheck(eph_render)
+    family_formcheck(eph_render)   # what comes back in the scores and what is new (Tools/formcheck.py, 25.12.2026)
     add_subdirectory(Tests)
 endif()
 

@@ -351,6 +351,11 @@ void EphemerisProcessor::takeSounds( const Score &next )
     {
         const auto old = was.find( synth );
         if ( old != was.end() && old->second == values ) continue;
+        // A new sound comes with its own loudness; one that stays keeps that of a preset put on by hand.
+        if ( std::get<2>( synth ) == 0 )
+            m_engine.setPresetTrim(
+                presetLevel( store(), static_cast<ModuleE>( std::get<0>( synth ) ), std::get<1>( synth ) ),
+                std::numeric_limits<float>::quiet_NaN() );
         for ( const auto &[id, v] : values )
         {
             store().set( id, v );
@@ -996,14 +1001,17 @@ void EphemerisProcessor::exportTo( const juce::File &wav, bool stems )
     rewindParts( *params );
     const bool fresh =
         m_engine.soundGroup() > 1e-9;   // a concert's later piece on the knobs: the export starts with the first's
+    std::vector<float> trims( static_cast<size_t>( store().count() ) );   // of the presets put on by hand
+    for ( int id = 0; id < store().count(); ++id ) trims[static_cast<size_t>( id )] = m_engine.presetTrim( id );
     const juce::File mid = wav.withFileExtension( ".mid" );
     m_exporter = std::make_unique<std::thread>(
-        [this, score, params, wav, mid, stems, fresh, levelled]() mutable
+        [this, score, params, wav, mid, stems, fresh, levelled, trims]() mutable
         {
             if ( !levelled ) levelScore( score, *params );   // exported before its measuring was done: measured here
             Engine e;
             e.params().copyValuesFrom( *params );
             e.prepare( 48000.0, 512 );
+            for ( size_t id = 0; id < trims.size(); ++id ) e.setPresetTrim( static_cast<int>( id ), trims[id] );
             e.load(
                 score,
                 fresh );   // the knobs as they are, the piece's sounds on them -- unless a concert's later piece holds them
@@ -1139,9 +1147,12 @@ void EphemerisProcessor::applyKnobs( const juce::String &what, const std::vector
     endStep();
 }
 
-void EphemerisProcessor::previewKnobs( const std::vector<std::pair<int, float>> &values )
+void EphemerisProcessor::previewKnobs( const std::vector<std::pair<int, float>> &values, int level, float trim )
 {
     endPreview();
+    m_previewLevel = level;
+    m_previewTrim = m_engine.presetTrim( level );
+    m_engine.setPresetTrim( level, trim );
     for ( const auto &[id, v] : values )
     {
         if ( id < 0 || id >= store().count() ) continue;
@@ -1152,6 +1163,8 @@ void EphemerisProcessor::previewKnobs( const std::vector<std::pair<int, float>> 
 
 void EphemerisProcessor::endPreview()
 {
+    if ( m_previewLevel >= 0 ) m_engine.setPresetTrim( m_previewLevel, m_previewTrim );
+    m_previewLevel = -1;
     for ( const auto &[id, v] : m_previewSaved ) store().set( id, v );
     m_previewSaved.clear();
 }
@@ -1177,6 +1190,7 @@ juce::File presetFolder( ModuleE module )
                        : module == ModuleE::DRONE   ? "Drone"
                        : module == ModuleE::TAPE    ? "Tape Keys"
                        : module == ModuleE::STRINGS ? "Strings"
+                       : module == ModuleE::POLY    ? "Pads"
                        : module == ModuleE::DRUMS   ? "Drums"
                                                     : "Atmosphere";
     return juce::File::getSpecialLocation( juce::File::userApplicationDataDirectory )
@@ -1190,6 +1204,22 @@ std::vector<SoundPreset> EphemerisProcessor::userPresets( ModuleE module ) const
 {
     std::vector<SoundPreset> out;
     juce::Array<juce::File>  files = presetFolder( module ).findChildFiles( juce::File::findFiles, false, "*.txt" );
+    // The pads' presets lay among the atmosphere's until 25.12.2026: a file there belongs to the synth that knows more of
+    // its lines.
+    auto ofThePads = []( const juce::File &f )
+    {
+        const std::string text = f.loadFileAsString().toStdString();
+        SoundPreset       pads, air;
+        presetFromText( ModuleE::POLY, "", text, pads );
+        presetFromText( ModuleE::ATMOS, "", text, air );
+        return pads.m_values.size() > air.m_values.size();
+    };
+    if ( module == ModuleE::ATMOS )
+        files.removeIf( ofThePads );
+    else if ( module == ModuleE::POLY )
+        for ( const juce::File &f :
+              presetFolder( ModuleE::ATMOS ).findChildFiles( juce::File::findFiles, false, "*.txt" ) )
+            if ( ofThePads( f ) ) files.add( f );
     files.sort();
     for ( const juce::File &f : files )
     {
@@ -1207,8 +1237,15 @@ bool EphemerisProcessor::saveUserPreset( ModuleE module, int instance, const juc
     if ( clean.isEmpty() ) return false;
     const juce::File dir = presetFolder( module );
     if ( !dir.createDirectory() ) return false;
+    // The loudness trim it is heard with goes along: that of a preset put on by hand, else that of the composer's.
+    float trim = m_engine.presetTrim( presetLevel( store(), module, instance ) );
+    if ( std::isnan( trim ) )
+    {
+        const int k = composedPreset( module, instance );
+        trim = k >= 0 ? factoryPresets( module )[static_cast<size_t>( k )].m_trimDb : 0.0f;
+    }
     return dir.getChildFile( clean + ".txt" )
-        .replaceWithText( juce::String( presetText( store(), module, instance ) ) );
+        .replaceWithText( juce::String( presetText( store(), module, instance, trim ) ) );
 }
 
 void EphemerisProcessor::applyKeyText( const juce::String &text )
@@ -1261,6 +1298,7 @@ void EphemerisProcessor::applyPresetValues( ModuleE module, int instance, const 
         p->setValueNotifyingHost( store().toNormalised( id, e.second ) );
         p->endChangeGesture();
     }
+    m_engine.setPresetTrim( presetLevel( store(), module, instance ), preset.m_trimDb );
 }
 
 void EphemerisProcessor::perform( const juce::MidiBuffer &midi )
@@ -1417,6 +1455,12 @@ juce::String EphemerisProcessor::extraState() const
     t << "seed=" << juce::String( static_cast<juce::int64>( m_seed ) )
       << "\nconcert=" << juce::String( m_concertMinutes ) << "\nrerolls=";
     for ( const auto &r : m_curation.m_rerolls ) t << r.first << ":" << r.second << ";";
+    // The loudness of the presets put on by hand (Engine::setPresetTrim): undone with their knobs.
+    const ParamStore &s = m_engine.params();
+    t << "\ntrims=";
+    for ( int id = 0; id < s.count(); ++id )
+        if ( const float trim = m_engine.presetTrim( id ); !std::isnan( trim ) )
+            t << juce::String( s.key( id ) ) << ":" << juce::String( trim, 1 ) << ";";
     return t;
 }
 
@@ -1449,6 +1493,16 @@ void EphemerisProcessor::applyExtra( const juce::String &text )
                             item.fromLastOccurrenceOf( ":", false, false ).getIntValue();
                 again = again || c.m_rerolls != m_curation.m_rerolls;
                 m_curation = c;
+            }
+            else if ( k == "trims" )
+            {
+                for ( int id = 0; id < store().count(); ++id )
+                    m_engine.setPresetTrim( id, std::numeric_limits<float>::quiet_NaN() );
+                for ( const juce::String &item : juce::StringArray::fromTokens( v, ";", "" ) )
+                    if ( item.contains( ":" ) )
+                        m_engine.setPresetTrim(
+                            store().find( item.upToLastOccurrenceOf( ":", false, false ).toStdString() ),
+                            item.fromLastOccurrenceOf( ":", false, false ).getFloatValue() );
             }
         }
     }

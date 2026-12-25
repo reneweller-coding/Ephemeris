@@ -114,7 +114,7 @@ box(36, 250, 628, 62, "Filter: ten circuit models -- Moog ladder, Prophet, Juno,
 box(36, 326, 628, 36, "Half-band down to the base rate  ->  DC blocker  ->  VCA", SOURCE)
 box(36, 376, 628, 62, "Modulation: amp and filter ADSR, a mod envelope, four LFOs (synced to the bar or free, retriggered, "
     "fading in), an eight-slot matrix; glide, accents, the rows' modulation lanes", ENVELOPE)
-box(36, 452, 628, 54, "The sounds: 1024 factory presets per synth, set by the composer on the knobs as each piece begins", MOTION)
+box(36, 452, 628, 54, "The sounds: 1024 to 3072 factory presets per synth, set by the composer on the knobs as each piece begins", MOTION)
 for y0, y1 in ((186, 200), (236, 250), (312, 326), (362, 376)):
     arrow([(350, y0), (350, y1)], DIM)
 

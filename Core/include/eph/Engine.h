@@ -44,6 +44,7 @@
 #include "eph/fx/Rooms.h"
 #include "eph/synth/TapeKeys.h"
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace eph
@@ -161,6 +162,28 @@ public:
      * @return their beat, -1 while the piece's first sounds hold
      */
     double soundPart() const { return m_soundPart.load( std::memory_order_relaxed ); }
+    /**
+     * @brief A preset chosen by hand: its loudness trim (SoundPreset::m_trimDb) stands in for that of the preset the
+     *        composer chose, until the engine puts the composer's next one on that voice. Any thread, after prepare().
+     * @param[in] level  the fader of the voice it was put on (presetLevel)
+     * @param[in] db     the trim in dB, NaN for the composer's again
+     */
+    void setPresetTrim( int level, float db )
+    {
+        if ( level >= 0 && level < static_cast<int>( m_handTrims.size() ) )
+            m_handTrims[static_cast<size_t>( level )].store( db, std::memory_order_relaxed );
+    }
+    /**
+     * @brief The trim of a preset chosen by hand on fader @p level (setPresetTrim).
+     * @param[in] level  the fader
+     * @return the trim in dB, NaN where the composer's holds
+     */
+    float presetTrim( int level ) const
+    {
+        return level >= 0 && level < static_cast<int>( m_handTrims.size() )
+                   ? m_handTrims[static_cast<size_t>( level )].load( std::memory_order_relaxed )
+                   : std::numeric_limits<float>::quiet_NaN();
+    }
 
     /**
      * @brief The score being played.
@@ -213,13 +236,20 @@ public:
     double sampleRate() const { return m_sampleRate; }
     /**
      * @brief The value of parameter @p id as the engine plays it: the knob plus the score's gesture
-     *        offset at the current cell, in real units.
+     *        offset at the current cell, in real units, and on a voice's fader the loudness trim of its preset
+     *        (SoundPreset::m_trimDb).
      * @param[in] id  the parameter
      * @return its value as deck A plays it
      */
     float played( int id ) const;
     /**
-     * @brief As played(), without its cache (01.10.2026): the panel's live rings read it on the message thread while the
+     * @brief The knob plus the score's gesture offset, without the preset's trim. The audio thread's (it keeps a cache).
+     * @param[in] id  the parameter
+     * @return the value the composer has moved the knob to
+     */
+    float moved( int id ) const;
+    /**
+     * @brief As moved(), without its cache (01.10.2026): the panel's live rings read it on the message thread while the
      *        audio thread plays -- reading only, so the cache the audio thread keeps is never written from two threads.
      * @param[in] id  the parameter
      * @return its value as played
@@ -458,6 +488,24 @@ private:
      * @param[in] beat  the position up to which the settings are taken
      */
     void applyKnobs( double beat );
+    /** @brief The loudness trim of a preset the composer chose (Score::m_sounds), where it begins. */
+    struct PresetTrim
+    {
+        double m_beat = 0.0;    ///< from here on
+        int    m_level = -1;    ///< the voice's fader (presetLevel)
+        float  m_trim = 0.0f;   ///< SoundPreset::m_trimDb
+    };
+    std::vector<PresetTrim>         m_presetTrims;      ///< the score's, in beat order; built by load()
+    size_t                          m_presetNext = 0;   ///< the first of them that lies ahead
+    std::vector<float>              m_trims;            ///< per parameter the trim of the preset that plays there, dB
+    std::vector<int>                m_trimFrom;         ///< per parameter which of m_presetTrims that is, -1: none yet
+    std::vector<std::atomic<float>> m_handTrims;   ///< per parameter the trim of a preset a hand chose, NaN for none
+    /**
+     * @brief Takes the trims of the presets that hold at @p beat; a voice that gets another preset loses the one a hand put
+     *        on it.
+     * @param[in] beat  the position in beats
+     */
+    void takePresetTrims( double beat );
     std::vector<int64_t> m_offAt;      ///< every note's off sample, by its id (a seek chases the notes that sound on)
     NoteTap *m_noteTap = nullptr;      ///< where the composer's played notes go for MIDI out (setNoteTap), or null
     std::vector<uint8_t> m_tapPitch;   ///< by note id: the pitch its on went out with (0xFF: none sounds), for its off

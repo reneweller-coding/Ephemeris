@@ -9,6 +9,39 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Mehr Klänge, Stimmen, die kommen und gehen, der Ausgleich beim Klang (25.12.2026)
+
+Nutzer: „noch deutlich mehr, jeweils den an die Genres angepasste Presets … Studiere die SOTA-Literatur zur
+Song-Generierung … und passe die Generatoren an die Ergebnisse an“. Quellen und Messwerte stehen in
+`docs/research/Form-und-Literatur-2026-12-25.md`.
+
+**96 neue Klanggruppen** (`PresetsMore.cpp`): Stimme der Reihen 32, Lead 16, Pad 16, Bordun 8, Bandtasten 12, String-Machine
+12; aus 8192 Presets werden 14336. Sie stehen hinter den ersten sechzehn Gruppen, damit gespeicherte Stücke dieselben Klänge
+behalten. Der Komponist wählt sie nach ihrer Eignung zum Stil (`m_styles`), nicht reihum.
+
+**Stimmen kommen und gehen nach Plan** (`planLayerMoves`). Dieselben Reihen spielten 80 bis 160 Takte lang nebeneinander. In
+172 transkribierten Stücken von Jarre, Vangelis und ihren Nachbarn dauert die längste Strecke mit denselben Stimmen im Median
+24 Takte, und in den Aufnahmen der Vorbilder ändert sich alle 25 bis 60 Sekunden, was klingt. Wo eine Strecke länger wird, als der Stil sie stehen
+lässt (`m_stillBars`: 28 Takte in Drift bis 48 in Melodic), setzt eine Gegenreihe vier oder acht Takte aus, zwei wechseln
+sich ab, der Bass lässt die Sequenz allein, die Hauptsequenz ruht, steht allein oder springt eine Oktave hinauf. Der Höhepunkt
+behält Bass und Hauptsequenz. Auch lange Flächen atmen (`breathing`). `testLayerMoves` prüft das.
+
+**Schnellere Akkorde** in Doom (vier oder acht Takte), Modern (zwei bis acht) und Drift (vier oder acht): 3,2, 6,0 und 3,6
+Wechsel je Minute statt 2,3, 3,8 und 1,6; die Vorbilder haben 3,5, 5,3 und 4,6.
+
+**Gerade Reihen** (`m_evenChance`): In einem Teil der Stücke laufen alle Reihen im Takt, wie die Sequenzen der melodischen
+Schule; die anderen leben weiter von Umläufen verschiedener Länge.
+
+**Der Pegelausgleich gehört zum Klang, nicht auf den Fader.** Seit dem 23.12. schrieb der Komponist den Ausgleich eines
+Presets auf den Fader der Stimme. Im Plugin komponiert er aber auf den Knöpfen, auf denen das letzte Stück steht: Der
+Ausgleich zählte von Stück zu Stück zusammen, nach zwölf Stücken bis zu 14,5 dB. Jetzt steht im Score nur, welches Preset
+klingt, und die Engine rechnet seinen Ausgleich beim Spielen dazu (`Engine::playedNow`). Ein von Hand gewähltes Preset bringt
+seinen eigenen mit (`setPresetTrim`). `testComposeAgain` komponiert zwölf Stücke hintereinander und vergleicht jeden Knopf mit
+einem frischen Stück. Veröffentlicht war der Fehler nie.
+
+**Feste Prüfung:** `formcheck` (Tools/formcheck.py, ctest): wie oft der Grundton wechselt, wie viel Neues die Reihen und das
+Lead bringen und wie lange keine Stimme kommt oder geht, Mediane über zwölf Seeds je Stil.
+
 ## Gleich laute Presets, ein neuer Klang für die zweite Phase, feste Prüfungen (23.12.2026)
 
 Nutzer, zu einer Liste von Vorschlägen: „3-7 Bitte einbauen“.
@@ -16,8 +49,8 @@ Nutzer, zu einer Liste von Vorschlägen: „3-7 Bitte einbauen“.
 **Gleich laute Presets** (`PresetTrims.inl`, `SoundPreset::m_trimDb`). Eine kurze Phrase je Preset durch die ganze Engine,
 trocken, K-bewertet: Innerhalb eines Synths lagen die Presets bis zu 20 dB auseinander (Reihe −53 bis −30 LUFS, Pad −65 bis
 −37). Jedes trägt jetzt, was es auf die Mitte seines Synths bringt, höchstens 12 dB (Bordun höchstens 8 hinauf: Was dort
-leise ist, ist der tiefste Ton allein). Der Komponist legt es auf den Fader der Stimme (`trimFaders`, nach `settleMix`: alle
-späteren Fahrten sind Abstände vom Knopf und gehen mit). Wer ein Preset von Hand lädt, behält seinen Fader.
+leise ist, ist der tiefste Ton allein). Der Komponist legte es zuerst auf den Fader der Stimme; seit dem 25.12.2026 rechnet
+es die Engine beim Spielen dazu, und die Fader bleiben stehen (siehe oben).
 - `testPresetTrims` spielt eine Stichprobe jedes Synths: Mit dem Ausgleich liegt jedes Preset höchstens 2 dB neben den
   anderen, keines ist beinahe stumm. Die Tabelle schreibt derselbe Test (`EPH_BANK_TRIMS=<Datei>`, 25 Minuten;
   `EPH_BANK_SYNTH=<Nummer>` nur einen Synth). **Wer Presets oder einen Synth klanglich ändert, misst neu.**
