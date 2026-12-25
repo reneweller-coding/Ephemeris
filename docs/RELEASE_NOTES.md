@@ -25,6 +25,12 @@ from the tool that measures the recordings (Family/tools/mix_audit.py --balance-
 as theirs does (35.6 Hz before). In the five demos the sub stands 1 to 3 dB higher, the presence and the air up to 1 dB
 lower; loudness and peaks are as they were.
 
+## 1.3.1 (25.12.2026): faults put right
+
+**Filters wide open.** The diode ladder, the Polivoks and the Wasp no longer run away when envelope, keyboard and a run of
+the composer's take their cutoff past 30 kHz: a sound could jump to a multiple of its level there. Nothing else has
+changed since 1.3.0; every piece keeps its notes.
+
 ## 1.3.0 (15.10.2026): the family plays together
 
 **The family jam** (Settings > Family jam: Off, Lead or Follow; in the plugin and in the standalone). The five
