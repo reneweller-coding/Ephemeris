@@ -78,6 +78,12 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 const int iv = pitchClass( tones[a] - drone );
                 if ( iv == 1 || iv == 11 || iv == 6 ) tones.erase( tones.begin() + static_cast<std::ptrdiff_t>( a-- ) );
             }
+            // 27.12.2026: in the strings' low register there is no room two octaves over the drone, so there the root on
+            // its minor second (and its octave) goes too, what else the chord has stays; the rows and the higher pads
+            // keep the edge.
+            const auto rubs = [&]( int t ) { return pitchClass( t - drone ) == 1; };
+            if ( plan.m_high < 60 && !std::all_of( tones.begin(), tones.end(), rubs ) )
+                tones.erase( std::remove_if( tones.begin(), tones.end(), rubs ), tones.end() );
         }
         // A doubled tone (the open fifth's octave) only where the register holds two of it.
         for ( size_t a = 1; a < tones.size(); ++a )
@@ -127,13 +133,16 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 // 2 to 4 s a minute in five of eight pieces). The chord keeps its ninth, an octave away from the third.
                 for ( size_t k = 1; k < v.size(); ++k )
                     if ( v[k] - v[k - 1] == 1 ) cost += 12.0;
+                // 27.12.2026: under C3 a third is mud; the chord opens to the root, the fifth and the tenth there.
+                for ( size_t k = 1; k < v.size(); ++k )
+                    if ( v[k - 1] < 48 && v[k] - v[k - 1] < 5 ) cost += 6.0;
                 // 26.12.2026, since the strings went down: a root on bII (Doom's) an octave further from the drone than
                 // a minor ninth, where the register has room for it.
                 if ( !plan.m_drone.empty() )
                     for ( int x : v )
                     {
                         const int d = x - droneNote( plan.m_keyRoot, rootShiftAt( plan.m_drone, s0 ) );
-                        if ( d == 1 || d == 11 || d == 13 ) cost += 12.0;
+                        if ( d == 1 || d == -1 || d == 11 || d == 13 ) cost += 12.0;
                     }
                 if ( cost < bestCost )
                 {

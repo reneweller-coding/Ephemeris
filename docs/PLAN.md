@@ -30,6 +30,19 @@ geteilte Dateien über `Tools/family/sync_shared.py`; Ephemeris' eigene `float`-
 
 `testGuitar` prüft 120 Stücke: 39 mit Gitarre, kein fremder Ton, jede Note greifbar. Gehört hat es noch niemand.
 
+## Die Lage der Streicher, des Leads und der Reihen (26. und 27.12.2026)
+
+Dem Nutzer lagen die Stimmen zu hoch. Die Streicher spielten D4 bis A5 (im Mittel C5), eine Zahl ohne Quelle; gehaltene
+Akkorde der Streicherklänge in 105 Transkriptionen liegen bei D#4. Seit dem 27.12. auf seinen Wunsch noch tiefer:
+
+- **Streicher** E2 bis A#3 (`StringsLow`, `StringsHigh`), im Mittel E3. Unter C3 öffnet sich der Akkord (Grundton, Quinte,
+  Dezime). Ein Grundton auf der kleinen Sekunde über dem Bordun fällt dort weg: ein Doom-Stück hielt A#2 vier Takte über A2.
+  Der Poly-Pad spielt jetzt über den Streichern statt darunter. Tiefenschnitt 80 statt 200 Hz.
+- **Lead** E3 bis D5 (`LeadLow`, `LeadHigh`), im Mittel D#4 statt E5; Transkriptionen: F4. Tiefenschnitt 75 statt 150 Hz.
+- **Reihen**: Die zweite Gegenreihe lief eine Oktave über den anderen (D4) und liegt jetzt bei ihnen (D#3). Hauptreihe und
+  dritte Gegenreihe lagen schon bei E3; tiefer säßen sie auf der Bassreihe. Schnelle Linien der Transkriptionen liegen höher
+  (C#5, Quartile D4 bis A5, Leads eingeschlossen): die Lage der Reihen ist der Geschmack des Nutzers, kein Messwert.
+
 ## Mehr Klänge, Stimmen, die kommen und gehen, der Ausgleich beim Klang (25.12.2026)
 
 Nutzer: „noch deutlich mehr, jeweils den an die Genres angepasste Presets … Studiere die SOTA-Literatur zur

@@ -319,7 +319,7 @@ void setUpRows( Piece &c )
         const int r = k + 1;
         rowSet( r, row::LENGTH, static_cast<float>( lengths[static_cast<size_t>( k ) % lengths.size()] ) );
         rowSet( r, row::DIVISION, static_cast<float>( k % 2 == 0 ? RowDivisionE::SIXTEENTH : RowDivisionE::EIGHTH ) );
-        rowSet( r, row::OCTAVE, k % 2 == 0 ? 0.0f : 1.0f );
+        rowSet( r, row::OCTAVE, 0.0f );   // (27.12.2026: the second counter row lay an octave higher)
         rowSet( r, row::MUTATION, k == 0 ? 0.5f * c.m_prof.m_mutation : c.m_prof.m_mutation );
         rowSet( r, row::GATE, 40.0f + 15.0f * cfg.uniform() );
         rowSet( r, row::MODE, 0 );
@@ -958,7 +958,7 @@ void writeLayers( Piece &c )
     // The pad synth (25.09.2026, the style guide's 7.1: the polysynth plane of Stürtzer's, Quaeschning's and Redshift's
     // pads): in the atmosphere under the drone, from the first build to where the tape keys come in (or the peak), in
     // the breakdowns and the bridges -- wherever fewer than two other planes play (the production guide: never more
-    // than two pads at once), an octave under the strings where they play. Its chance by style; its own streams, so
+    // than two pads at once), over the strings where they play (27.12.2026). Its chance by style; its own streams, so
     // every draw above stays as it was.
     {
         static const float Poly[] = { 0.6f, 0.45f, 0.55f, 0.7f, 0.8f };   // Cosmic, Doom, Melodic, Modern, Drift
@@ -984,8 +984,8 @@ void writeLayers( Piece &c )
                     strings = strings || n.m_part == PartE::STRINGS;
                 }
                 if ( tape && strings ) return;
-                pl.m_low = strings ? 41 : 48;
-                pl.m_high = strings ? 60 : 70;
+                pl.m_low = 48;
+                pl.m_high = 70;
                 for ( const auto &part : breathing( b0, b1, prof.m_stillBars, on ) )
                     writeChords( s, pl, part.first, part.second, voicing );
                 if ( c.m_polyFrom < 0.0 ) c.m_polyFrom = b0;
@@ -1647,10 +1647,10 @@ void writeSettings( Piece &c )
         setTo( p.id( ModuleE::ROW, k + 1, row::ECHO_SEND ), 0.1f );
     }
     // The frequency architecture of the production guide (4.1, 4.2): the bass row alone down to 30 Hz, the main
-    // sequence from 90 Hz, the other counter rows from 200 Hz (the drone, the lead, the pads have their own defaults).
+    // sequence from 90 Hz, the other counter rows from 120 Hz (the drone, the lead, the pads have their own defaults).
     setTo( p.id( ModuleE::ROW, 0, row::LOW_CUT ), 30.0f );
     for ( int k = 0; k < c.m_counters; ++k )
-        setTo( p.id( ModuleE::ROW, k + 1, row::LOW_CUT ), k == 0 ? 90.0f : 200.0f );
+        setTo( p.id( ModuleE::ROW, k + 1, row::LOW_CUT ), k == 0 ? 90.0f : 120.0f );
     // The hall's pre-delay a 64th at the piece's tempo (5.3: 32 ms at 118 BPM), which keeps the dry sounds in front.
     const int preDelay = p.id( ModuleE::REVERB, 0, reverb::PRE_DELAY );
     setTo( preDelay, static_cast<float>( 60000.0 / ( c.m_form.m_phaseBpm.front() * 16.0 ) ) );
@@ -1948,9 +1948,9 @@ void writeEvents( Piece &c )
             double    b = std::floor( t );
             for ( int k = 0; k < notes && b < to; ++k )
             {
-                int pitch = themePitch( c.m_theme, static_cast<size_t>( k ), scale, 60 + root );
-                while ( pitch < 64 ) pitch += 12;
-                while ( pitch > 84 ) pitch -= 12;
+                int pitch = themePitch( c.m_theme, static_cast<size_t>( k ), scale, 48 + root );
+                while ( pitch < LeadLow ) pitch += 12;
+                while ( pitch > LeadHigh - 2 ) pitch -= 12;
                 const double len = 1.5 + 1.5 * ev.uniform();
                 c.m_s.m_notes.push_back( { b, len, PartE::LEAD, pitch, 0.6f + 0.12f * ev.uniform(), false, false } );
                 b += len + 0.5;

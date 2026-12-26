@@ -23,12 +23,12 @@ namespace eph
 {
 
 /**
- * The string machine's register, F3 .. C5 (26.12.2026). It was D4 .. A5, a number without a source, and the strings lay
- * at C5 on average with no note under C4. Held chords of the string programs in 105 transcriptions (Jarre, Vangelis and
+ * The string machine's register, E2 .. A#3 (27.12.2026, the user's choice: warm, around D3). It was D4 .. A5, a number
+ * without a source, for a day F3 .. C5: held chords of the string programs in 105 transcriptions (Jarre, Vangelis and
  * others) lie at D#4 (quartiles A#3 .. F#4), their lower end at G3.
  */
-constexpr int StringsLow = 53;
-constexpr int StringsHigh = 72;   ///< the highest note of the string machine's chords
+constexpr int StringsLow = 40;
+constexpr int StringsHigh = 58;   ///< the highest note of the string machine's chords
 
 /** @brief Where and how chords are written. */
 struct PadPlan

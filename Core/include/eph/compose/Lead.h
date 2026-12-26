@@ -45,13 +45,21 @@ struct LeadTheme
     std::vector<ThemeNote> m_contrast;   ///< another figure to come home from
 };
 
+/**
+ * @name The lead's register, E3 .. D5 (27.12.2026)
+ * It was E4 .. D6, E5 on average. The lead tracks of 105 transcriptions lie at F4 (quartiles A#2 .. C#5).
+ * @{ */
+constexpr int LeadLow = 52;    ///< its lowest note
+constexpr int LeadHigh = 74;   ///< its highest; a lifted phrase may go a third over it
+/** @} */
+
 /** @brief Where and how a lead plays. */
 struct LeadPlan
 {
     int                                 m_keyRoot = 9;        ///< pitch class of the key
     int                                 m_scale = 0;          ///< compose.scale order
-    int                                 m_low = 64;           ///< lowest note of the register (MIDI)
-    int                                 m_high = 86;          ///< highest note
+    int                                 m_low = LeadLow;      ///< lowest note of the register (MIDI)
+    int                                 m_high = LeadHigh;    ///< highest note
     float                               m_intensity = 0.5f;   ///< 0..1: density of the phrases, fewer rests
     std::vector<std::pair<double, int>> m_shifts;             ///< the transposer's roots over time (Rack::shifts)
     std::vector<std::pair<double, int>> m_scales;   ///< the scale over time (Score::scaleShifts; empty: @p scale)

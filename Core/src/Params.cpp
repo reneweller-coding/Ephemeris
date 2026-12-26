@@ -245,7 +245,7 @@ const ParamDesc LeadParams[lead::COUNT] = {
     { "vibrato_rate", "Vibrato Rate", "Hz", 1.0f, 10.0f, 5.2f, CurveE::LINEAR },
     { "reverb", "Reverb Send", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
     { "auto_pan", "Auto Pan", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // depth of a 0.05 Hz sine on the pan
-    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 150.0f,
+    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 75.0f,
       CurveE::LOG },                                                    // the strip's high pass (production guide 4.2)
     { "distance", "Distance", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // 0 near .. 1 the horizon (the addon's macro)
     { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },    // into the blend room (the addon's send B)
@@ -496,7 +496,7 @@ const ParamDesc StringsParams[strings::COUNT] = {
     { "animate_rate", "Animate Rate", "Hz", 0.01f, 1.0f, 0.05f, CurveE::LOG },
     { "ensemble_type", "Ensemble Type", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, EnsembleTypeNames },
     { "phaser", "Phaser", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
-    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 200.0f,
+    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 80.0f,
       CurveE::LOG },                                                    // the strip's high pass (production guide 4.2)
     { "distance", "Distance", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // 0 near .. 1 the horizon (the addon's macro)
     { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },    // into the blend room (the addon's send B)
