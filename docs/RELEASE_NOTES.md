@@ -12,6 +12,9 @@ and vibrato, plays a counter row's figure muted into the tape echo, or swells ov
 has, so nothing new can grind. 1600 presets of its own in 25 groups, its page under Synths, its strip in the mixer, channel 16 in a MIDI
 file. Guitar on the Set page turns it off or puts it into every piece. The model comes from Skybreak.
 
+**Strings in the middle** (26.12.2026). The string machine's chords lay around C5, with no note under C4. They now lie around
+D4, where the strings of 105 transcribed pieces of this music lie, and leave the top to the lead.
+
 **Many more sounds** (25.12.2026). 96 new groups of presets, 6144 in all: 32 for the sequencer's voice, 16 for the lead and
 the pads each, 12 for the tape keys and the string machine, 8 for the drone -- 14336 presets where there were 8192. The
 composer takes them by how well they suit the style. A piece saved before keeps its sounds.

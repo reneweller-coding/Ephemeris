@@ -12,6 +12,20 @@
 namespace eph
 {
 
+/**
+ * @brief The drone's note over a root, E2 .. E3.
+ * @param[in] keyRoot  the key's pitch class
+ * @param[in] shift    the root's shift in semitones
+ * @return the MIDI note
+ */
+static int droneNote( int keyRoot, int shift )
+{
+    int pitch = 45 + ( ( keyRoot - 9 + 12 ) % 12 ) + shift;
+    while ( pitch > 52 ) pitch -= 12;
+    while ( pitch < 40 ) pitch += 12;
+    return pitch;
+}
+
 void writeDrone( Score &s, int keyRoot, double from, double to, const std::vector<std::pair<double, int>> *roots )
 {
     const std::vector<std::pair<double, int>> &r = roots != nullptr ? *roots : s.m_rootShifts;
@@ -20,10 +34,8 @@ void writeDrone( Score &s, int keyRoot, double from, double to, const std::vecto
         const double b0 = std::max( from, r[i].first );
         const double b1 = std::min( to, i + 1 < r.size() ? r[i + 1].first : to );
         if ( b1 <= b0 + 1.0 ) continue;
-        int pitch = 45 + ( ( keyRoot - 9 + 12 ) % 12 ) + r[i].second;
-        while ( pitch > 52 ) pitch -= 12;
-        while ( pitch < 40 ) pitch += 12;
-        s.m_notes.push_back( { b0, b1 - b0 - 0.05, PartE::DRONE, pitch, 0.8f, false, false } );
+        s.m_notes.push_back(
+            { b0, b1 - b0 - 0.05, PartE::DRONE, droneNote( keyRoot, r[i].second ), 0.8f, false, false } );
     }
 }
 
@@ -115,6 +127,14 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 // 2 to 4 s a minute in five of eight pieces). The chord keeps its ninth, an octave away from the third.
                 for ( size_t k = 1; k < v.size(); ++k )
                     if ( v[k] - v[k - 1] == 1 ) cost += 12.0;
+                // 26.12.2026, since the strings went down: a root on bII (Doom's) an octave further from the drone than
+                // a minor ninth, where the register has room for it.
+                if ( !plan.m_drone.empty() )
+                    for ( int x : v )
+                    {
+                        const int d = x - droneNote( plan.m_keyRoot, rootShiftAt( plan.m_drone, s0 ) );
+                        if ( d == 1 || d == 11 || d == 13 ) cost += 12.0;
+                    }
                 if ( cost < bestCost )
                 {
                     bestCost = cost;

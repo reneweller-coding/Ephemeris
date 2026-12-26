@@ -844,8 +844,8 @@ void writeLayers( Piece &c )
     }
     PadPlan sp = pp;
     sp.m_part = PartE::STRINGS;
-    sp.m_low = 62;
-    sp.m_high = 81;
+    sp.m_low = StringsLow;
+    sp.m_high = StringsHigh;
     sp.m_restrikeSeconds = 1e6;
     sp.m_choir = false;
     Rng      leadRng = c.stream( S_LEAD );
@@ -2251,8 +2251,8 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     if ( pads.uniform() < 0.5f )
     {
         pp.m_part = PartE::STRINGS;
-        pp.m_low = 62;
-        pp.m_high = 81;
+        pp.m_low = StringsLow;
+        pp.m_high = StringsHigh;
         pp.m_restrikeSeconds = 1e6;
         pp.m_choir = false;
     }
