@@ -125,6 +125,7 @@ void Guitar::reset()
     m_freeze.reset();
     m_spring.reset();
     std::fill( m_fbLine.begin(), m_fbLine.end(), 0.0f );
+    m_fbLow[0] = m_fbLow[1] = 0.0;
     m_fbAt = 0;
     for ( Svf &f : m_lowCut ) f = Svf{};
     m_ring = 0;
@@ -158,7 +159,7 @@ void Guitar::tune( int i )
         cut = std::clamp( m_mod.get( i, ModDestE::CUTOFF ) / 4.0f, -1.0f, 1.0f );
     }
     StringSpec spec;
-    spec.m_f0 = 440.0 * std::exp2( ( v.m_fretPitch - 69 ) / 12.0 );
+    spec.m_f0 = m_a4 * std::exp2( ( v.m_fretPitch - 69 ) / 12.0 );
     spec.m_vibrating = scale() * std::exp2( -std::min( fret, 22 ) / 12.0 );
     spec.m_t60 = m_s.m_sustainS * std::pow( 220.0 / spec.m_f0, 0.35 ) * std::exp2( decay );
     spec.m_bright = std::clamp( m_s.m_bright + cut, 0.0f, 1.0f );
@@ -465,7 +466,8 @@ void Guitar::process( float *L, float *R, int n )
     const auto   excite = static_cast<ExciteE>( std::clamp( m_s.m_excite, 0, static_cast<int>( ExciteE::COUNT ) - 1 ) );
     const bool   feedback = m_s.m_feedback > 0.0f;
     const int    fbMask = static_cast<int>( m_fbLine.size() ) - 1;
-    const double fbGain = 0.05 * m_s.m_feedback;
+    const double fbGain = 0.08 * m_s.m_feedback;
+    const double fbCorner = 1.0 - std::exp( -2.0 * 3.141592653589793 * 450.0 / m_sr );
     const float  kBow = static_cast<float>( 1.0 / ( 0.12 * m_sr ) );
     AmpSettings  a = m_s.m_amp;
     a.m_extraDriveDb = m_ampDrive;
@@ -489,7 +491,14 @@ void Guitar::process( float *L, float *R, int n )
         for ( int s = 0; s < len; ++s )
         {
             double       ch[2] = { 0.0, 0.0 };
-            const double back = feedback ? m_fbLine[static_cast<size_t>( ( m_fbAt - m_fbDelay ) & fbMask )] : 0.0;
+            double       back = 0.0;
+            if ( feedback )
+            {
+                m_fbLow[0] +=
+                    fbCorner * ( m_fbLine[static_cast<size_t>( ( m_fbAt - m_fbDelay ) & fbMask )] - m_fbLow[0] );
+                m_fbLow[1] += fbCorner * ( m_fbLow[0] - m_fbLow[1] );
+                back = m_fbLow[1];
+            }
             for ( int i = 0; i < GuitarVoices; ++i )
             {
                 Voice &v = m_voice[i];
@@ -502,7 +511,8 @@ void Guitar::process( float *L, float *R, int n )
                 if ( !v.m_on ) continue;
                 any = true;
                 // The sustainer: the loss made good, the swing held at a target; the fingers on a released string.
-                double gain = v.m_held ? 1.0 : v.m_damp;
+                // The bow takes its share of the swing each time it passes (the string twists under it).
+                double gain = !v.m_held ? v.m_damp : excite == ExciteE::BOW ? 0.975 : 1.0;
                 if ( v.m_held && m_s.m_sustainer > 0.0f )
                 {
                     const double target = 0.25 * v.m_vel;
@@ -519,13 +529,14 @@ void Guitar::process( float *L, float *R, int n )
                 }
                 if ( v.m_held )
                 {
-                    const double f0 = 440.0 * std::exp2( ( v.m_fretPitch - 69 ) / 12.0 );
+                    const double f0 = m_a4 * std::exp2( ( v.m_fretPitch - 69 ) / 12.0 );
                     if ( excite == ExciteE::BOW )
                     {
-                        // The bow's speed for a Helmholtz swing of 1 at full velocity: v = 8 f0 beta Y.
+                        // The bow's speed for a Helmholtz swing of 2 at full velocity (as loud as a pick): v = 8 f0 beta Y.
                         v.m_bowEnv += kBow * ( 1.0f - v.m_bowEnv );
-                        const double beta = std::clamp( m_s.m_pickPos * scale() / vib, 0.03, 0.5 );
-                        v.m_string.bow( beta, v.m_bowEnv * 8.0 * f0 * beta * v.m_vel, m_s.m_pickHard );
+                        // (Its place: a bow plays between bridge and a seventh of the string, never at the middle.)
+                        const double beta = std::clamp( ( 0.06 + 0.22 * m_s.m_pickPos ) * scale() / vib, 0.07, 0.15 );
+                        v.m_string.bow( beta, v.m_bowEnv * 16.0 * f0 * beta * v.m_vel, m_s.m_pickHard );
                     }
                     else if ( excite == ExciteE::EBOW || excite == ExciteE::EBOW_HARMONIC )
                     {
@@ -539,7 +550,11 @@ void Guitar::process( float *L, float *R, int n )
                                          0.012 * std::pow( 5.0, m_s.m_pickHard ), 1.0, 0.9 * v.m_vel );
                     }
                 }
-                // The amp's sound back into the string at the pick's place (Sullivan).
+                else
+                    v.m_string.bowRest();
+                // The amp's sound back into the string at the pick's place (Sullivan), the low part of it: a body and a
+                // string are moved by the long waves. With all of it the loop was strongest at the pickup's and the
+                // speaker's peak, and every note's feedback ended as the same whistle near 2 kHz (27.12.2026).
                 if ( feedback )
                     v.m_string.inject( std::clamp( m_s.m_pickPos * scale() / vib, 0.03, 0.5 ), fbGain * back );
                 const double g = EmfScale * v.m_swell * v.m_level * ( hb ? 0.5 : 1.0 );

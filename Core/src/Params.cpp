@@ -5,8 +5,10 @@
  *       (24.09.2026); the tables are Ephemeris's own.
  * @author Rene Weller
  */
+#include "eph/synth/PadLayer.h"
 #include "eph/synth/Wavetable.h"
 #include "eph/Params.h"
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -49,7 +51,8 @@ const char *const RowDivisionNames[] = { "1/4", "1/8", "1/8 T", "1/16", "1/16 T"
 const char *const RowDirectionNames[] = { "Forward", "Backward", "Pendulum", "Random Walk" };
 const char *const RowModeNames[] = { "Notes", "Transposer" };
 const char *const EchoTimeNames[] = { "1/16", "1/8", "3/16", "1/4", "3/8", "1/2", "1/4T" };
-const char *const TapeSetNames[] = { "Choir", "Strings", "Flute" };
+const char *const TapeSetNames[] = { "Choir", "Strings", "Flute", "Men's Choir", "Cello",
+                                     "Brass", "Organ",   "Oboe",  "Pipes",       "Vibes" };
 
 double echoTimeBeats( EchoTimeE t )
 {
@@ -98,6 +101,17 @@ const ParamDesc   ComposeParams[compose::COUNT] = {
     { "guitar", "Guitar", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, GuitarUseNames },   // whether a piece has the guitar
 };
 
+/** A second oscillator's wave: as the first one, or any table (27.12.2026). */
+const std::array<const char *, WavetableCount + 1> SecondWaveNames = []()
+{
+    std::array<const char *, WavetableCount + 1> names{};
+    names[0] = "As Osc 1";
+    for ( size_t i = 0; i < static_cast<size_t>( WavetableCount ); ++i ) names[i + 1] = WavetableNames[i];
+    return names;
+}();
+const char *const SecondPitchNames[] = { "-1 Octave", "Unison", "+1 Octave", "+1 Octave + Fifth", "+2 Octaves" };
+const char *const SubWaveNames[] = { "Sine", "Triangle", "Saw", "Square" };
+const char *const SubOctaveNames[] = { "-1 Octave", "-2 Octaves" };
 /** @brief A row of the rack: its pattern, its voice's place and sends. */
 const ParamDesc RowParamDescs[row::COUNT] = {
     { "active", "Active", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
@@ -212,6 +226,15 @@ const ParamDesc VoiceParams[voice::COUNT] = {
     { "sync", "Sync", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },                     // VCO 2 hard-synced to VCO 1
     { "osc2_pitch", "Osc 2 Pitch", "st", -12.0f, 24.0f, 0.0f, CurveE::LINEAR },   // VCO 2's interval
     { "cross_mod", "Cross Mod", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },           // VCO 1 on VCO 2's frequency
+    // 27.12.2026: VCO 2 with a wave of its own, the mixer, the sub, the noise (ModVoice.h).
+    { "wave2", "Osc 2 Wave", "", 0.0f, static_cast<float>( WavetableCount ), 0.0f, CurveE::CHOICE,
+      SecondWaveNames.data() },
+    { "position2", "Osc 2 Position", "", 0.0f, 1.0f, 0.3f, CurveE::LINEAR },
+    { "osc_mix", "Osc Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },   // the first alone .. the second alone
+    { "sub", "Sub", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "sub_wave", "Sub Wave", "", 0.0f, 3.0f, 0.0f, CurveE::CHOICE, SubWaveNames },
+    { "sub_octave", "Sub Octave", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, SubOctaveNames },
+    { "noise", "Noise", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
 };
 
 /**
@@ -244,12 +267,11 @@ const ParamDesc LeadParams[lead::COUNT] = {
     { "vibrato", "Vibrato", "ct", 0.0f, 100.0f, 18.0f, CurveE::LINEAR },
     { "vibrato_rate", "Vibrato Rate", "Hz", 1.0f, 10.0f, 5.2f, CurveE::LINEAR },
     { "reverb", "Reverb Send", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
-    { "auto_pan", "Auto Pan", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // depth of a 0.05 Hz sine on the pan
-    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 75.0f,
-      CurveE::LOG },                                                    // the strip's high pass (production guide 4.2)
-    { "distance", "Distance", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // 0 near .. 1 the horizon (the addon's macro)
-    { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },    // into the blend room (the addon's send B)
-    { "early", "Early Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },    // into the early reflections (send A)
+    { "auto_pan", "Auto Pan", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },    // depth of a 0.05 Hz sine on the pan
+    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 75.0f, CurveE::LOG },   // the strip's high pass (production guide 4.2)
+    { "distance", "Distance", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },    // 0 near .. 1 the horizon (the addon's macro)
+    { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },     // into the blend room (the addon's send B)
+    { "early", "Early Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },     // into the early reflections (send A)
     { "shimmer", "Shimmer Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },         // into the effect hall (send D)
     { "filter", "Filter", "", 0.0f, 9.0f, 0.0f, CurveE::CHOICE, FilterNames },   // Filters.h
     { "filter_mode", "Filter Mode", "", 0.0f, 1.0f, 0.0f,
@@ -316,12 +338,39 @@ const ParamDesc LeadParams[lead::COUNT] = {
     { "sync", "Sync", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },                     // VCO 2 hard-synced to VCO 1
     { "osc2_pitch", "Osc 2 Pitch", "st", -12.0f, 24.0f, 0.0f, CurveE::LINEAR },   // VCO 2's interval
     { "cross_mod", "Cross Mod", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },           // VCO 1 on VCO 2's frequency
+    // 27.12.2026: the wavetables the rows have.
+    { "table", "Wavetable", "", 0.0f, static_cast<float>( WavetableCount ), 0.0f, CurveE::CHOICE,
+      VoiceTableNames },   // 0: analog
+    { "table_pos", "Table Position", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "table_mod", "Table Mod", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
+    // 27.12.2026: VCO 2 with a wave of its own, the mixer, the sub, the noise (ModVoice.h).
+    { "wave2", "Osc 2 Wave", "", 0.0f, static_cast<float>( WavetableCount ), 0.0f, CurveE::CHOICE,
+      SecondWaveNames.data() },
+    { "position2", "Osc 2 Position", "", 0.0f, 1.0f, 0.3f, CurveE::LINEAR },
+    { "osc_mix", "Osc Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },   // the first alone .. the second alone
+    { "sub", "Sub", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "sub_wave", "Sub Wave", "", 0.0f, 3.0f, 0.0f, CurveE::CHOICE, SubWaveNames },
+    { "sub_octave", "Sub Octave", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, SubOctaveNames },
+    { "noise", "Noise", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    // 27.12.2026: the second body and the motion behind the voice (PadLayer.h).
+    { "tone", "Tone", "", 0.0f, static_cast<float>( PadToneCount - 1 ), 0.0f, CurveE::CHOICE, PadToneNames },
+    { "tone_mix", "Tone Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "tone_colour", "Tone Colour", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
+    { "tone_walk", "Tone Walk", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "tone_rate", "Tone Rate", "Hz", 0.005f, 1.0f, 0.06f, CurveE::LOG },
+    { "dust", "Dust", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "air", "Air", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "low", "Low", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "motion", "Motion", "", 0.0f, static_cast<float>( PadMotionCount - 1 ), 0.0f, CurveE::CHOICE, PadMotionNames },
+    { "motion_depth", "Motion Depth", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "motion_rate", "Motion Rate", "Hz", 0.01f, 4.0f, 0.12f, CurveE::LOG },
+    { "motion_tint", "Motion Tint", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
 };
 
 /** The tape keyboard: a first setting of the machine (PLAN 5.4 wants it measured on recordings). */
 const ParamDesc TapeParams[tape::COUNT] = {
-    { "set", "Tapes", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, TapeSetNames },
-    { "vowel", "Vowel", "", 0.0f, 1.0f, 0.2f, CurveE::LINEAR },   // aah .. ooh
+    { "set", "Tapes", "", 0.0f, 9.0f, 0.0f, CurveE::CHOICE, TapeSetNames },
+    { "vowel", "Vowel", "", 0.0f, 1.0f, 0.2f, CurveE::LINEAR },   // aah .. ooh; the further tapes: dark .. bright
     { "wow", "Wow", "ct", 0.0f, 30.0f, 6.0f, CurveE::LINEAR },
     { "flutter", "Flutter", "ct", 0.0f, 10.0f, 2.0f, CurveE::LINEAR },
     { "sag", "Motor Load", "ct", 0.0f, 5.0f, 1.0f, CurveE::LINEAR },   // per key beyond the first
@@ -365,6 +414,9 @@ const ParamDesc TapeParams[tape::COUNT] = {
     { "mod4_src", "Mod 4 Source", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, ShortModSourceNames },
     { "mod4_dst", "Mod 4 Target", "", 0.0f, 4.0f, 0.0f, CurveE::CHOICE, ShortModDestNames },
     { "mod4_amt", "Mod 4 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "set2", "Second Tape", "", 0.0f, 9.0f, 1.0f, CurveE::CHOICE, TapeSetNames },
+    { "mix2", "Second Tape Mix", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // 27.12.2026: beside the first
+    { "octave2", "Second Tape Octave", "", -1.0f, 1.0f, 0.0f, CurveE::INT },
 };
 
 /** The drone: the lead's table, set dark and slow, with a two-second release and much hall. */
@@ -459,6 +511,33 @@ const ParamDesc DroneParams[lead::COUNT] = {
     { "sync", "Sync", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },                     // VCO 2 hard-synced to VCO 1
     { "osc2_pitch", "Osc 2 Pitch", "st", -12.0f, 24.0f, 0.0f, CurveE::LINEAR },   // VCO 2's interval
     { "cross_mod", "Cross Mod", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },           // VCO 1 on VCO 2's frequency
+    // 27.12.2026: the wavetables the rows have.
+    { "table", "Wavetable", "", 0.0f, static_cast<float>( WavetableCount ), 0.0f, CurveE::CHOICE,
+      VoiceTableNames },   // 0: analog
+    { "table_pos", "Table Position", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "table_mod", "Table Mod", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
+    // 27.12.2026: VCO 2 with a wave of its own, the mixer, the sub, the noise (ModVoice.h).
+    { "wave2", "Osc 2 Wave", "", 0.0f, static_cast<float>( WavetableCount ), 0.0f, CurveE::CHOICE,
+      SecondWaveNames.data() },
+    { "position2", "Osc 2 Position", "", 0.0f, 1.0f, 0.3f, CurveE::LINEAR },
+    { "osc_mix", "Osc Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },   // the first alone .. the second alone
+    { "sub", "Sub", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "sub_wave", "Sub Wave", "", 0.0f, 3.0f, 0.0f, CurveE::CHOICE, SubWaveNames },
+    { "sub_octave", "Sub Octave", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, SubOctaveNames },
+    { "noise", "Noise", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    // 27.12.2026: the second body and the motion behind the voice (PadLayer.h).
+    { "tone", "Tone", "", 0.0f, static_cast<float>( PadToneCount - 1 ), 0.0f, CurveE::CHOICE, PadToneNames },
+    { "tone_mix", "Tone Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "tone_colour", "Tone Colour", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
+    { "tone_walk", "Tone Walk", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "tone_rate", "Tone Rate", "Hz", 0.005f, 1.0f, 0.06f, CurveE::LOG },
+    { "dust", "Dust", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "air", "Air", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "low", "Low", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "motion", "Motion", "", 0.0f, static_cast<float>( PadMotionCount - 1 ), 0.0f, CurveE::CHOICE, PadMotionNames },
+    { "motion_depth", "Motion Depth", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "motion_rate", "Motion Rate", "Hz", 0.01f, 4.0f, 0.12f, CurveE::LOG },
+    { "motion_tint", "Motion Tint", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },
 };
 
 /** The atmosphere: all layers off until a piece or a hand brings them in. */
@@ -546,6 +625,25 @@ const ParamDesc DrumsParams[drums::COUNT] = {
     { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 25.0f, CurveE::LOG },   // the strip's high pass (production guide 4.2)
     { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },     // into the blend room (the addon's send B)
     { "early", "Early Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },     // into the early reflections (send A)
+    // 27.12.2026: each instrument's own; until then a kit was three knobs, and 1024 presets were one kit.
+    { "kick_decay", "Kick Decay", "", 0.3f, 4.0f, 1.0f, CurveE::LOG },
+    { "kick_sweep", "Kick Sweep", "Hz", 60.0f, 600.0f, 170.0f, CurveE::LOG },
+    { "kick_fall", "Kick Fall", "ms", 5.0f, 200.0f, 35.0f, CurveE::LOG },
+    { "kick_click", "Kick Click", "", 0.0f, 1.5f, 0.6f, CurveE::LINEAR },
+    { "kick_drive", "Kick Drive", "", 0.5f, 8.0f, 1.8f, CurveE::LOG },
+    { "kick_shape", "Kick Shape", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "snare_tune", "Snare Tune", "", 0.5f, 2.5f, 1.0f, CurveE::LOG },
+    { "snare_noise", "Snare Wires", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "snare_decay", "Snare Decay", "", 0.3f, 4.0f, 1.0f, CurveE::LOG },
+    { "snare_colour", "Snare Colour", "", 0.25f, 2.5f, 1.0f, CurveE::LOG },
+    { "hat_tune", "Hat Tune", "", 0.4f, 2.5f, 1.0f, CurveE::LOG },
+    { "hat_noise", "Hat Noise", "", 0.0f, 1.0f, 0.2f, CurveE::LINEAR },
+    { "hat_decay", "Hat Decay", "", 0.3f, 4.0f, 1.0f, CurveE::LOG },
+    { "tom_decay", "Tom Decay", "", 0.3f, 4.0f, 1.0f, CurveE::LOG },
+    { "tom_fall", "Tom Fall", "oct", 0.0f, 2.0f, 0.5f, CurveE::LINEAR },
+    { "tom_skin", "Tom Skin", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "rim_tune", "Rim Tune", "", 0.3f, 2.5f, 1.0f, CurveE::LOG },
+    { "shaker_colour", "Shaker Colour", "", 0.3f, 1.8f, 1.0f, CurveE::LOG },
 };
 
 /// 01.10.2026: what a MIDI keyboard plays (perform::keys, Engine::queueLive), Replace or Layer.
@@ -741,8 +839,8 @@ const ParamDesc PolyParams[poly::COUNT] = {
     { "pan", "Pan", "", -1.0f, 1.0f, -0.1f, CurveE::LINEAR },
     { "echo", "Echo Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
     { "reverb", "Reverb Send", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
-    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 180.0f,
-      CurveE::LOG },   // the production guide's 4.2: pads from 120-200 Hz
+    { "low_cut", "Low Cut", "Hz", 10.0f, 500.0f, 90.0f,
+      CurveE::LOG },   // (180 until 27.12.2026: it took the root of a chord on C3 and all of the layer under it)
     { "distance", "Distance", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
     { "blend", "Blend Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
     { "early", "Early Send", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
@@ -806,6 +904,29 @@ const ParamDesc PolyParams[poly::COUNT] = {
     { "mod8_src", "Mod 8 Source", "", 0.0f, 8.0f, 0.0f, CurveE::CHOICE, ModSourceNames },
     { "mod8_dst", "Mod 8 Target", "", 0.0f, 10.0f, 0.0f, CurveE::CHOICE, ModDestNames },
     { "mod8_amt", "Mod 8 Amount", "", -1.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    // 27.12.2026: the second body and the motion (PadLayer.h).
+    { "tone", "Tone", "", 0.0f, static_cast<float>( PadToneCount - 1 ), 1.0f, CurveE::CHOICE, PadToneNames },
+    { "tone_mix", "Tone Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },         // the synth alone .. the tone alone
+    { "tone_colour", "Tone Colour", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },   // its dark frame .. its bright one
+    { "tone_walk", "Tone Walk", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },       // how far every key wanders between them
+    { "tone_rate", "Tone Rate", "Hz", 0.005f, 1.0f, 0.06f, CurveE::LOG },
+    { "dust", "Dust", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },   // the tone in grains
+    { "air", "Air", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },     // breath in a band that wanders
+    { "low", "Low", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },     // a sine an octave under the lowest key
+    { "motion", "Motion", "", 0.0f, static_cast<float>( PadMotionCount - 1 ), 1.0f, CurveE::CHOICE, PadMotionNames },
+    { "motion_depth", "Motion Depth", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },
+    { "motion_rate", "Motion Rate", "Hz", 0.01f, 4.0f, 0.12f, CurveE::LOG },
+    { "motion_tint", "Motion Tint", "", 0.0f, 1.0f, 0.4f, CurveE::LINEAR },   // feedback, the vowel, the size
+    // 27.12.2026: oscillator 2 with a wave of its own, the sub (Poly.h).
+    { "wave2", "Osc 2 Wave", "", 0.0f, static_cast<float>( WavetableCount ), 0.0f, CurveE::CHOICE,
+      SecondWaveNames.data() },
+    { "position2", "Osc 2 Position", "", 0.0f, 1.0f, 0.3f, CurveE::LINEAR },
+    { "osc_mix", "Osc Mix", "", 0.0f, 1.0f, 0.5f, CurveE::LINEAR },   // the first alone .. the second alone
+    { "osc2_pitch", "Osc 2 Pitch", "", 0.0f, 4.0f, 1.0f, CurveE::CHOICE, SecondPitchNames },
+    { "fm", "FM 2 to 1", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "sub", "Sub", "", 0.0f, 1.0f, 0.0f, CurveE::LINEAR },
+    { "sub_wave", "Sub Wave", "", 0.0f, 3.0f, 0.0f, CurveE::CHOICE, SubWaveNames },
+    { "sub_octave", "Sub Octave", "", 0.0f, 1.0f, 0.0f, CurveE::CHOICE, SubOctaveNames },
 };
 
 /** The electric guitar's names (25.12.2026): its parts, and the sources and targets of its own small list (Engine.cpp maps

@@ -42,6 +42,10 @@
  * Vco.h instead of its own: on the scalar side, at the lanes' twice the rate and on their steps, handed to the
  * kernel as a wavetable's are. The model also scales the drift and adds its jitter.
  *
+ * **The mixer's other channels** (27.12.2026). VCO 2 can read a wavetable of its own, the two are blended from one alone
+ * to the other alone, and a sub oscillator (sine to square, one or two octaves under VCO 1) and white noise go into the
+ * mixer beside them, before the drive and the filter. A voice that uses none of it is what it was to the bit.
+ *
  * **Control rate.** Glide, vibrato and the envelopes run every sample; the oscillators' frequencies
  * and the ladder's cutoff follow them every 4 samples (12 kHz at 48 kHz) on the bank's absolute
  * sample raster, which saves two exponentials, an exp2 and a tan on three of four samples. The
@@ -102,6 +106,14 @@ struct VoiceSettings
     int   m_sync = 0;           ///< 1: VCO 2 hard-synced to VCO 1
     float m_osc2Semis = 0.0f;   ///< VCO 2's interval, semitones
     float m_crossMod = 0.0f;    ///< VCO 1 on VCO 2's frequency at audio rate, 0..1 (three octaves at full swing)
+    // 27.12.2026: VCO 2 with a wave of its own, the mixer, the sub oscillator, the noise.
+    int   m_table2 = 0;         ///< 0: as VCO 1; else the wavetable + 1
+    float m_position2 = 0.0f;   ///< its place in its table
+    float m_mix = 0.5f;         ///< 0 VCO 1 alone .. 0.5 both .. 1 VCO 2 alone
+    float m_sub = 0.0f;         ///< 0..1 the sub oscillator under VCO 1
+    float m_subWave = 0.0f;     ///< its wave: sine 0, triangle, saw, square 1
+    int   m_subOctaves = 1;     ///< how many octaves down
+    float m_noise = 0.0f;       ///< 0..1 white noise into the mixer
 };
 
 /**
@@ -260,6 +272,13 @@ private:
         double            m_wph2 = 0.0;        ///< table oscillator 2's phase
         int               m_wlev1 = -1;        ///< table oscillator 1's band-limited level
         int               m_wlev2 = -1;        ///< table oscillator 2's
+        const CycleTable *m_table2 = nullptr;   ///< VCO 2's own wavetable, if it has one
+        bool              m_mixer = false;   ///< a wave of VCO 2's own, a blend, a sub or noise: the mixer's stage runs
+        double            m_wph3 = 0.0;      ///< the own wave's phase
+        int               m_wlev3 = -1;      ///< ... its band-limited level
+        double            m_subPhase = 0.0;                       ///< the sub's phase
+        int               m_subLevel = -1;                        ///< ... its band-limited level
+        uint64_t          m_noiseState = 0x9E3779B97F4A7C15ull;   ///< the noise's generator
         double            m_vibPhase = 0.0;    ///< vibrato phase in cycles
         double            m_vibLevel = 0.0;    ///< 0..1, rises while a note is held
         double            m_vibCoef = 0.0;     ///< vibrato fade-in per sample

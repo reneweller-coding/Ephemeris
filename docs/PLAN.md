@@ -9,6 +9,56 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Neue Klänge: jedes Preset ein eigener Entwurf (27.12.2026)
+
+Nutzer: „Anstatt die Presets nicht mehr auszuwählen, solltest du sie besser reparieren! Können wir auch, gerade bei den
+Pads, eine größere Varianz an Klängen bekommen? Die klingen leider alle sehr, sehr ähnlich.“ Später: mindestens 512
+deutlich verschiedene Pads, und alle Synths prüfen. Quellen, Messverfahren und was in den Schwesterprojekten fehlte,
+stehen in `docs/research/Klaenge-und-Pads-2026-12-27.md`.
+
+- **Pads** (`synth/PadLayer.*`): hinter dem Synth eine zweite Schicht aus fünfzehn PADsynth-Spektren, Staub, Luft und
+  einem Sinus unter dem tiefsten Ton, darüber neun Bewegungen (Ensemble, Phaser, Rotor, Bänder, die gegeneinander atmen,
+  …). Der Synth selbst hat jetzt zwei Oszillatoren mit stufenloser Welle, Sub, Pulsweitenmodulation und eine eigene
+  Filterhüllkurve. Nichts davon ist gegen den Grundton verstimmt. Der Tiefenschnitt des Pads liegt bei 90 statt 180 Hz;
+  er nahm den Akkorden auf C3 den Grundton.
+- **Bordun und Lead** haben dieselbe zweite Schicht („Second Body“ und „Motion“ auf ihrer Seite). Ohne sie waren von 308
+  Bordunen der Stichprobe 131 klar verschieden, mit ihr 278. Sechs von sieben Bordunen und jeder zweite Lead benutzen
+  sie; die Hälfte der Bordune öffnet ihr Filter über Sekunden. Ihr Filter liegt mindestens bei 300 Hz, sonst wäre unter
+  einem geschlossenen Bordun nichts von ihr zu hören.
+- **Bandtasten**: ein zweites Band (Einklang oder Oktave) neben dem ersten, zehn Bänder zur Wahl. **Schlagzeug**:
+  achtzehn neue Regler. **Gitarre**: die Entwürfe gehen über Saite, Tonabnehmer, Pedale und Verstärker zugleich.
+- **Der Bogen auf der Gitarrensaite** strich nicht: Die Saite haftete nie, zwei von drei gestrichenen Klängen pfiffen in
+  hohen Teiltönen, und lag ein Tonabnehmer über der Bogenstelle, verstummte der Ton ganz. Jetzt haftet und gleitet sie
+  (Friedlanders Konstruktion, die Bogenkraft zwischen Schellengs Grenzen), der Bogen dämpft, was er berührt, und sein
+  mittlerer Zug wird einmal je Periode aus den Wellen genommen. `testBow`: 54 von 54 Tönen auf ihrer Höhe, keiner still,
+  kein Knacks am Ende. Heimat der Dateien ist Skybreak; Nacreous und Sunfade haben ihn auch.
+- **Presets**: Das Raster aus acht mal acht Plätzen je Gruppe ist weg. `presetCandidate` entwirft einen Klang der Gruppe
+  über den ganzen Synth, der Selbsttest spielt achtzig bis hundert je Gruppe (`POOL_FILE`, `Tests/PresetPool.h`),
+  `Tools/preset_select.py` behält die 64, die einander am wenigsten gleichen, und schreibt sie nach `PresetPicks.inl`.
+  Namen und Nummern der Plätze sind geblieben, die Klänge dahinter nicht: Gespeicherte Stücke klingen anders. So war es
+  gewollt („Die waren ja gerade so langweilig!“).
+- **Zu hohe, stumme und sterbende Klänge** kommen gar nicht erst in eine Bank. `PresetHigh.inl` und das Überspringen
+  sind weg.
+- **Nicht umgestellt**: Die Atmosphäre steht auf dem alten Raster, ihre Klänge setzt der Komponist.
+
+Gemessen (1,0 = klar verschieden, der Abstand von Säge zu Rechteck durch dasselbe Filter). Die letzten beiden Spalten:
+wie viele Klänge einer Stichprobe (jeder fünfte) voneinander klar verschieden sind.
+
+| Bank | Entwürfe | brauchbar | gewählt | kleinster Abstand | bisher | jetzt |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stimme (Sequenzen) | 4320 | 4175 | 3072 | 0,45 | 379 von 614 | 519 von 615 |
+| Lead | 3600 | 3040 | 2048 | 0,66 | 81 von 410 | 336 von 410 |
+| Bordun | 2160 | 2036 | 1536 | 0,50 | 56 von 308 | 278 von 308 |
+| Bandtasten | 2520 | 2391 | 1792 | 0,26 | 9 von 359 | 75 von 359 |
+| Streicher | 2520 | 2480 | 1792 | 0,61 | 47 von 358 | 182 von 359 |
+| Pads | 2880 | 2764 | 2048 | 0,70 | 158 von 409 | 355 von 410 |
+| Schlagzeug | 1440 | 1440 | 1024 | 0,76 | 4 von 205 | 144 von 205 |
+| Gitarre | 3240 | 2809 | 1600 | 0,54 | 70 von 320 | 305 von 320 |
+
+Die Bandtasten bleiben am engsten: Sie sind ein Instrument (Mellotron), nicht viele.
+
+Angehört hat die Bänke noch niemand.
+
 ## Die E-Gitarre (26.12.2026)
 
 Nutzer: „Dazu auch die Sachen die du unter ‚weitere Kandidaten‘ genannt hast.“ Die Gitarre gehört seit Edgar Froese und Manuel
@@ -55,8 +105,8 @@ nicht nur im Mittel über alle (40 Stücke, fünf Stile), und am Klang der Einze
 - **Presets, die weit über ihren Noten klingen**: In Drift stand das Pad auf C4, die Mitte seiner Energie lag bei 3 kHz
   (`PPG Upper`, `Morph Pad` durch den Phaser, der nichts wegnimmt, `Consonant Pad`). Alle 8768 Klänge von Pad, Lead, Reihen und
   Gitarre wurden gespielt; bei 388 Pads, 122 Leads, 179 Reihenklängen und 343 Gitarren (`Feedback Bloom` ganz) liegt mehr als die Hälfte der Energie weit über der höchsten
-  Note (Pads eine Quinte, sonst eine Oktave). `Tools/high_presets.py` schreibt sie nach `PresetHigh.inl`, der Komponist
-  überspringt sie, von Hand bleiben sie wählbar. `testSounds` prüft beides an 60 Stücken. Bordun, Bandtasten und
+  Note (Pads eine Quinte, sonst eine Oktave). Der Komponist übersprang sie einen Tag lang; seit
+  dem Abend des 27.12. gibt es sie nicht mehr (Abschnitt „Neue Klänge“). Bordun, Bandtasten und
   String-Machine nur in Stichproben (jedes elfte Preset): unauffällig.
 
 ## Mehr Klänge, Stimmen, die kommen und gehen, der Ausgleich beim Klang (25.12.2026)

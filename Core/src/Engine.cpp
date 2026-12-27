@@ -326,6 +326,9 @@ void Engine::load( const Score &score, bool sounds )
     m_atmos.prepare( m_sampleRate, mixSeed( m_score.m_seed, 600 ) );
     m_strings.prepare( m_sampleRate, mixSeed( m_score.m_seed, 700 ) );
     m_poly.prepare( m_sampleRate, mixSeed( m_score.m_seed, 900 ) );
+    m_padLayer.prepare( m_sampleRate, mixSeed( m_score.m_seed, 901 ) );
+    for ( int k = 0; k < 2; ++k )
+        m_monoLayer[k].prepare( m_sampleRate, mixSeed( m_score.m_seed, 902 + static_cast<uint64_t>( k ) ) );
     m_guitar.prepare( m_sampleRate, mixSeed( m_score.m_seed, 1000 ) );
     m_drums.prepare( m_sampleRate, mixSeed( m_score.m_seed, 800 ) );
     m_spring.prepare( m_sampleRate );
@@ -421,10 +424,17 @@ VoiceSettings Engine::voiceSettings( ModuleE m, int instance, bool vibrato ) con
     s.m_glideMs = v( voice::GLIDE );
     if ( m == ModuleE::VOICE )
     {
-        // The rows' wavetables (the lead's and the drone's tables have other knobs from here on).
+        // The rows' wavetables.
         s.m_table = static_cast<int>( std::lround( v( voice::TABLE ) ) );
         s.m_tablePos = v( voice::TABLE_POS );
         s.m_tableMod = v( voice::TABLE_MOD );
+    }
+    else
+    {
+        // The lead's and the drone's (27.12.2026; until then they had a saw and a pulse).
+        s.m_table = static_cast<int>( std::lround( v( lead::TABLE ) ) );
+        s.m_tablePos = v( lead::TABLE_POS );
+        s.m_tableMod = v( lead::TABLE_MOD );
     }
     // The filter model and its knobs (26.09.2026, Filters.h): the rows' and the lead's and drone's tables each have them.
     const bool isVoice = m == ModuleE::VOICE;
@@ -451,6 +461,14 @@ VoiceSettings Engine::voiceSettings( ModuleE m, int instance, bool vibrato ) con
     s.m_sync = choice( voice::SYNC, lead::SYNC );
     s.m_osc2Semis = raw( voice::OSC2_PITCH, lead::OSC2_PITCH );
     s.m_crossMod = raw( voice::CROSS_MOD, lead::CROSS_MOD );
+    // The mixer's other channels (27.12.2026).
+    s.m_table2 = choice( voice::WAVE2, lead::WAVE2 );
+    s.m_position2 = raw( voice::POSITION2, lead::POSITION2 );
+    s.m_mix = raw( voice::OSC_MIX, lead::OSC_MIX );
+    s.m_sub = raw( voice::SUB, lead::SUB );
+    s.m_subWave = static_cast<float>( choice( voice::SUB_WAVE, lead::SUB_WAVE ) ) / 3.0f;
+    s.m_subOctaves = 1 + choice( voice::SUB_OCTAVE, lead::SUB_OCTAVE );
+    s.m_noise = raw( voice::NOISE, lead::NOISE );
     if ( vibrato )
     {
         s.m_vibratoCents = v( lead::VIBRATO );
@@ -625,6 +643,36 @@ void Engine::updateCell()
         }
         if ( changed( m_cache.m_voice[r], vs, m_cache.m_valid ) ) m_voices.set( r, vs );
         m_strips[r].m_running = m_voices.active( r ) || m_voices.held( r );
+        if ( !row )
+        {
+            // The second body and the motion (27.12.2026): a drone that is more than one voice through a low pass.
+            const int        k = r == SRC_LEAD ? 0 : 1;
+            const auto       v = [&]( int index ) { return played( m_params.id( m, 0, index ) ); };
+            PadLayerSettings pl;
+            pl.m_tone = static_cast<int>( std::lround( v( lead::TONE ) ) );
+            pl.m_mix = v( lead::TONE_MIX );
+            pl.m_colour = v( lead::TONE_COLOUR );
+            pl.m_walk = v( lead::TONE_WALK );
+            pl.m_walkHz = v( lead::TONE_RATE );
+            pl.m_dust = v( lead::DUST );
+            pl.m_air = v( lead::AIR );
+            pl.m_low = v( lead::LOW );
+            pl.m_motion = static_cast<int>( std::lround( v( lead::MOTION ) ) );
+            pl.m_depth = v( lead::MOTION_DEPTH );
+            pl.m_rateHz = v( lead::MOTION_RATE );
+            pl.m_tint = v( lead::MOTION_TINT );
+            // (The voice's own cutoff stands at the note or under it and tracks the key; the body needs an octave more.)
+            pl.m_cutoffHz = std::max( 300.0f, 2.0f * vs.m_cutoffHz );
+            pl.m_resonance = vs.m_resonance;
+            pl.m_envOctaves = vs.m_envOctaves;
+            pl.m_attackS = 0.001f * vs.m_ampAttackMs;
+            pl.m_decayS = 0.001f * vs.m_ampDecayMs;
+            pl.m_sustain = vs.m_ampSustain;
+            pl.m_releaseS = 0.001f * vs.m_releaseMs;
+            if ( changed( m_cache.m_monoLayer[k], pl, m_cache.m_valid ) ) m_monoLayer[k].set( pl );
+            m_layered[k] = pl.m_tone > 0 || pl.m_motion > 0 || pl.m_air > 0.0f || pl.m_low > 0.0f;
+            m_strips[r].m_running = m_strips[r].m_running || ( m_layered[k] && m_monoLayer[k].active() );
+        }
         auto s = [&]( int rowIndex, int leadIndex )
         { return row ? played( m_params.id( ModuleE::ROW, r, rowIndex ) ) : played( m_params.id( m, 0, leadIndex ) ); };
         float pan = s( row::PAN, lead::PAN );
@@ -658,14 +706,18 @@ void Engine::updateCell()
     { return motion * static_cast<float>( std::sin( 6.283185307179586 * clock / period ) ); };
     // The tape keys, the string machine, the drums, the atmosphere.
     TapeSettings ts;
-    ts.m_set = static_cast<TapeSetE>(
-        std::clamp( static_cast<int>( std::lround( knob( ModuleE::TAPE, tape::SET ) ) ), 0, 2 ) );
+    ts.m_set = static_cast<TapeSetE>( std::clamp( static_cast<int>( std::lround( knob( ModuleE::TAPE, tape::SET ) ) ),
+                                                  0, static_cast<int>( TapeSetE::COUNT ) - 1 ) );
     ts.m_vowel = knob( ModuleE::TAPE, tape::VOWEL );
     ts.m_wowCents = knob( ModuleE::TAPE, tape::WOW );
     ts.m_flutterCents = knob( ModuleE::TAPE, tape::FLUTTER );
     ts.m_sagCents = knob( ModuleE::TAPE, tape::SAG );
     ts.m_toneHz = knob( ModuleE::TAPE, tape::TONE );
     ts.m_age = knob( ModuleE::TAPE, tape::AGE );
+    ts.m_set2 = static_cast<TapeSetE>( std::clamp( static_cast<int>( std::lround( knob( ModuleE::TAPE, tape::SET2 ) ) ),
+                                                   0, static_cast<int>( TapeSetE::COUNT ) - 1 ) );
+    ts.m_mix2 = knob( ModuleE::TAPE, tape::MIX2 );
+    ts.m_octave2 = static_cast<int32_t>( std::lround( knob( ModuleE::TAPE, tape::OCTAVE2 ) ) );
     {
         // The player's envelope and the keyboard's modulation (26.09.2026).
         auto raw = [&]( int index ) { return played( m_params.id( ModuleE::TAPE, 0, index ) ); };
@@ -734,6 +786,20 @@ void Engine::updateCell()
     ps.m_filter = static_cast<int>( std::lround( knob( ModuleE::POLY, poly::FILTER ) ) );
     ps.m_filterMode = knob( ModuleE::POLY, poly::FILTER_MODE );
     {
+        // Oscillator 2 and the sub (27.12.2026).
+        static constexpr int Semis[] = { -12, 0, 12, 19, 24 };
+        const auto           choice = [&]( int index )
+        { return static_cast<int>( std::lround( played( m_params.id( ModuleE::POLY, 0, index ) ) ) ); };
+        ps.m_table2 = choice( poly::WAVE2 );
+        ps.m_position2 = knob( ModuleE::POLY, poly::POSITION2 );
+        ps.m_mix = knob( ModuleE::POLY, poly::OSC_MIX );
+        ps.m_semis2 = Semis[std::clamp( choice( poly::OSC2_PITCH ), 0, 4 )];
+        ps.m_fm = knob( ModuleE::POLY, poly::FM );
+        ps.m_sub = knob( ModuleE::POLY, poly::SUB );
+        ps.m_subWave = static_cast<float>( choice( poly::SUB_WAVE ) ) / 3.0f;
+        ps.m_subOctaves = 1 + choice( poly::SUB_OCTAVE );
+    }
+    {
         // The envelopes in full and every key's modulation (26.09.2026); the pad's times in seconds.
         auto raw = [&]( int index ) { return played( m_params.id( ModuleE::POLY, 0, index ) ); };
         ps.m_ampDecayS = raw( poly::AMP_DECAY );
@@ -748,7 +814,28 @@ void Engine::updateCell()
                                 ModSlots, false );
     }
     if ( changed( m_cache.m_poly, ps, m_cache.m_valid ) ) m_poly.set( ps );
-    m_strips[SRC_POLY].m_running = m_poly.active();
+    PadLayerSettings pl;
+    pl.m_tone = static_cast<int>( std::lround( knob( ModuleE::POLY, poly::TONE ) ) );
+    pl.m_mix = knob( ModuleE::POLY, poly::TONE_MIX );
+    pl.m_colour = knob( ModuleE::POLY, poly::TONE_COLOUR );
+    pl.m_walk = knob( ModuleE::POLY, poly::TONE_WALK );
+    pl.m_walkHz = knob( ModuleE::POLY, poly::TONE_RATE );
+    pl.m_dust = knob( ModuleE::POLY, poly::DUST );
+    pl.m_air = knob( ModuleE::POLY, poly::AIR );
+    pl.m_low = knob( ModuleE::POLY, poly::LOW );
+    pl.m_motion = static_cast<int>( std::lround( knob( ModuleE::POLY, poly::MOTION ) ) );
+    pl.m_depth = knob( ModuleE::POLY, poly::MOTION_DEPTH );
+    pl.m_rateHz = knob( ModuleE::POLY, poly::MOTION_RATE );
+    pl.m_tint = knob( ModuleE::POLY, poly::MOTION_TINT );
+    pl.m_cutoffHz = ps.m_cutoffHz;
+    pl.m_resonance = ps.m_resonance;
+    pl.m_envOctaves = ps.m_envOctaves;
+    pl.m_attackS = ps.m_attackS;
+    pl.m_releaseS = ps.m_releaseS;
+    pl.m_decayS = ps.m_ampDecayS;
+    pl.m_sustain = ps.m_ampSustain;
+    if ( changed( m_cache.m_padLayer, pl, m_cache.m_valid ) ) m_padLayer.set( pl );
+    m_strips[SRC_POLY].m_running = m_poly.active() || m_padLayer.active();
     setStrip( SRC_POLY, knob( ModuleE::POLY, poly::LEVEL ) + 0.3f * wave( 1.37 ) + 0.2f * wave( 1.13 ),
               knob( ModuleE::POLY, poly::PAN ), knob( ModuleE::POLY, poly::ECHO_SEND ),
               std::clamp( knob( ModuleE::POLY, poly::REVERB_SEND ) + 0.08f * wave( 23.3 ), 0.0f, 1.0f ), 1.41421356f,
@@ -788,6 +875,24 @@ void Engine::updateCell()
     ds.m_kickHz = knob( ModuleE::DRUMS, drums::KICK_HZ );
     ds.m_decay = knob( ModuleE::DRUMS, drums::DECAY );
     ds.m_tone = knob( ModuleE::DRUMS, drums::TONE );
+    ds.m_kickDecay = knob( ModuleE::DRUMS, drums::KICK_DECAY );
+    ds.m_kickSweep = knob( ModuleE::DRUMS, drums::KICK_SWEEP );
+    ds.m_kickFall = 0.001f * knob( ModuleE::DRUMS, drums::KICK_FALL );
+    ds.m_kickClick = knob( ModuleE::DRUMS, drums::KICK_CLICK );
+    ds.m_kickDrive = knob( ModuleE::DRUMS, drums::KICK_DRIVE );
+    ds.m_kickShape = knob( ModuleE::DRUMS, drums::KICK_SHAPE );
+    ds.m_snareTune = knob( ModuleE::DRUMS, drums::SNARE_TUNE );
+    ds.m_snareNoise = knob( ModuleE::DRUMS, drums::SNARE_NOISE );
+    ds.m_snareDecay = knob( ModuleE::DRUMS, drums::SNARE_DECAY );
+    ds.m_snareColour = knob( ModuleE::DRUMS, drums::SNARE_COLOUR );
+    ds.m_hatTune = knob( ModuleE::DRUMS, drums::HAT_TUNE );
+    ds.m_hatNoise = knob( ModuleE::DRUMS, drums::HAT_NOISE );
+    ds.m_hatDecay = knob( ModuleE::DRUMS, drums::HAT_DECAY );
+    ds.m_tomDecay = knob( ModuleE::DRUMS, drums::TOM_DECAY );
+    ds.m_tomFall = knob( ModuleE::DRUMS, drums::TOM_FALL );
+    ds.m_tomSkin = knob( ModuleE::DRUMS, drums::TOM_SKIN );
+    ds.m_rimTune = knob( ModuleE::DRUMS, drums::RIM_TUNE );
+    ds.m_shakerColour = knob( ModuleE::DRUMS, drums::SHAKER_COLOUR );
     if ( changed( m_cache.m_drums, ds, m_cache.m_valid ) ) m_drums.set( ds );
     {
         // The kit pans its instruments itself (Drums.h): the strip only sets the level.
@@ -1199,7 +1304,19 @@ void Engine::renderSpan( float *L, float *R, int n )
     for ( int r = 0; r < ModVoices; ++r ) run[r] = m_strips[r].m_running;
     m_voices.process( run, n );
     for ( int r = 0; r < ModVoices; ++r )
-        if ( run[r] ) mix( r, m_voices.output( r ), m_voices.output( r ), n, b );
+    {
+        if ( !run[r] ) continue;
+        const int k = r == SRC_LEAD ? 0 : ( r == SRC_DRONE ? 1 : -1 );
+        if ( k >= 0 && m_layered[k] )
+        {
+            std::copy( m_voices.output( r ), m_voices.output( r ) + n, bufL );
+            std::copy( m_voices.output( r ), m_voices.output( r ) + n, bufR );
+            m_monoLayer[k].process( bufL, bufR, n );
+            mix( r, bufL, bufR, n, b );
+        }
+        else
+            mix( r, m_voices.output( r ), m_voices.output( r ), n, b );
+    }
     // The rows' envelope, sample by sample (so the result does not depend on how a block is cut into spans): it ducks
     // the rooms' returns (the production guide's 5.2, 5.4) and, in their middle band, the pads (the addon's 4). From
     // -30 dBFS on, fully at -12.
@@ -1248,6 +1365,7 @@ void Engine::renderSpan( float *L, float *R, int n )
     if ( m_strips[SRC_POLY].m_running )
     {
         m_poly.process( bufL, bufR, n );
+        m_padLayer.process( bufL, bufR, n );
         mix( SRC_POLY, bufL, bufR, n, b, true, rowGain );
     }
     if ( m_strips[SRC_GUITAR].m_running )
@@ -1319,6 +1437,15 @@ void Engine::renderSpan( float *L, float *R, int n )
         }
     }
 
+    if ( m_dry )
+    {
+        for ( int i = 0; i < n; ++i )
+        {
+            L[i] *= m_master;
+            R[i] *= m_master;
+        }
+        return;
+    }
     // The tape echo, its springs, the hall, the master.
     float wetL[Cell] = {}, wetR[Cell] = {}, sprL[Cell] = {}, sprR[Cell] = {}, hallL[Cell], hallR[Cell];
     if ( m_bbdOn )
@@ -1569,6 +1696,8 @@ void Engine::seek( double beat )
     m_tape.reset();
     m_strings.silence();
     m_poly.silence();
+    m_padLayer.silence();
+    for ( PadLayer &layer : m_monoLayer ) layer.silence();
     m_guitar.reset();
     m_drums.prepare( m_sampleRate, mixSeed( m_score.m_seed, 800 ) );
     m_cache.m_valid = false;   // the components were reset: every setter runs again
@@ -1636,9 +1765,15 @@ void Engine::dispatch( const Ev &e )
         break;
     case SRC_POLY:
         if ( e.m_on )
+        {
             m_poly.noteOn( std::clamp( e.m_pitch + m_transpose, 0, 127 ), e.m_velocity, e.m_id );
+            m_padLayer.noteOn( std::clamp( e.m_pitch + m_transpose, 0, 127 ), e.m_velocity, e.m_id );
+        }
         else
+        {
             m_poly.noteOff( e.m_id );
+            m_padLayer.noteOff( e.m_id );
+        }
         break;
     case SRC_GUITAR:
         // (Moved by a transposition the fingering no longer holds: the guitar finds its own.)
@@ -1660,6 +1795,14 @@ void Engine::dispatch( const Ev &e )
                              e.m_legato, e.m_id, e.m_bright, e.m_decay );
         else
             m_voices.noteOff( e.m_source, e.m_id );
+        if ( e.m_source == SRC_LEAD || e.m_source == SRC_DRONE )
+        {
+            PadLayer &layer = m_monoLayer[e.m_source == SRC_LEAD ? 0 : 1];
+            if ( e.m_on )
+                layer.noteOn( std::clamp( e.m_pitch + m_transpose, 0, 127 ), e.m_velocity, e.m_id );
+            else
+                layer.noteOff( e.m_id );
+        }
         break;
     }
     if ( e.m_on ) m_strips[e.m_source].m_running = true;

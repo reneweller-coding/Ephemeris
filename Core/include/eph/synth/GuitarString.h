@@ -166,6 +166,8 @@ public:
      * @param[in] pressure  its pressure, 0 .. 1
      */
     void bow( double place, double velocity, double pressure );
+    /** @brief The bow off the string this sample: what it pushed stays, forgotten over a second. */
+    void bowRest();
     /**
      * @brief The EBow this sample: its sensing coil hears the string's velocity, its amplifier drives the other coil.
      * @param[in] sensor    the sensing coil's place, a share from the bridge
@@ -175,7 +177,7 @@ public:
      * @param[in] target    the swing its limiter holds at the sensor, displacement
      */
     void ebow( double sensor, double driver, double gain, double polarity, double target );
-    /** @brief The bow and the EBow off the string (their states cleared: a new note). */
+    /** @brief The bow and the EBow off the string: the EBow's states cleared, the bow's push left to bowRest(). */
     void lift();
     /**
      * @brief One sample: the waves travel one step, the bridge and the nut reflect.
@@ -232,6 +234,20 @@ private:
      * @return the displacement
      */
     double point( double place, size_t &a, size_t &b ) const;
+    /**
+     * @brief The string at the bow's place without the bow's push, and which slots it takes.
+     * @param[out] at  the slots' ages in the two waves
+     * @return the displacement
+     */
+    double underBow( int ( &at )[2] ) const;
+    /** @brief The bow's push @p u into both waves at the ages @p at: every slot that passes the bow gets it once. */
+    void push( double u, const int ( &at )[2] );
+    /**
+     * @brief The bow's mean force out of the waves: on either side of the bow what one wave has too much and the other too
+     *        little moves nothing, but grows as long as the bow plays, and every loss and every finger damping would make
+     *        a swing of it.
+     */
+    void settle();
     /** @brief The plectrum's sample: the next share of its triangle let go. */
     void contact();
 
@@ -264,13 +280,17 @@ private:
     std::vector<float> m_pkY[2];             ///< the triangle it leaves, each polarisation
     double             m_bowY = 0.0;         ///< the string at the bow last sample, the bow's own push left out
     double             m_bowU = 0.0;         ///< the displacement the bow has pushed (its velocity integrated)
+    bool               m_bowSlips = false;   ///< the string slips under the bow now
+    int                m_bowAt[2] = {};      ///< where it pushes, samples from the nut and from the bridge (0: nowhere)
+    double             m_bowPlace = 0.1;     ///< its place, a share from the bridge
+    int                m_bowSettled = 0;     ///< samples since settle()
     double             m_eU = 0.0;           ///< the displacement its driver pushes
     double             m_eHp = 0.0;          ///< its amplifier's high pass, state
     double             m_eHpIn = 0.0;        ///< ... last input
     double             m_eLp1 = 0.0;         ///< its low pass, the first pole
     double             m_eLp = 0.0;          ///< ... the second
     double             m_eEnv = 0.0;         ///< its limiter's measure of the swing
-    double             m_leak = 0.99998;     ///< the integrators' leak a sample (a second's memory)
+    double             m_leak = 0.99998;     ///< the leak of the bow's push a sample (a second's memory)
 };
 
 /** @brief A pickup's circuit: coil, cable, pots, the amp's input -- a third-order low pass (see the file comment). */

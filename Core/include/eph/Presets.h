@@ -2,18 +2,23 @@
  * @file Presets.h
  * @brief Factory sound presets for every synth (25.09.2026, after Phosphene's SoundPresets and the names of
  *        Noctuary's presets): 1024 and more per synth -- the modular voice of the rows, the lead, the drone, the tape
- *        keys, the string machine, the pad synth, the drums and the atmosphere.
+ *        keys, the string machine, the pad synth, the drums, the atmosphere and the guitar.
  *
  * **How they are made.** Each synth has sixteen groups and more (Presets.cpp; since 25.12.2026 PresetsMore.cpp: 48 for
- * the rows' voice, 32 for the lead and the pad, 28 for the tape keys and the string machine, 24 for the drone, 16 for
- * the drums and the atmosphere) -- "Ladder Bass", "Glass Arp", "Cathedral Choir", "Slow Swell" ... -- and each group
- * sixty-four presets on an eight by eight grid. The rows of the grid are an
- * adjective that runs from dark to bright ("Umbral", "Midnight", ... "Radiant"), the columns a noun of the
- * group's own ("Keel", "Anchor", "Engine" ...), so every name is two words and unique within its synth, and
- * the name says where on the grid the sound lies. A group gives each knob it cares about a range and an axis:
- * the adjective's (mostly the brightness: cutoff, tone), the noun's (mostly the shape: decay, resonance,
- * drive), or a seeded draw; the rest keep their defaults. The same index is always the same sound: new groups go behind
- * the ones that are there.
+ * the rows' voice, 32 for the lead and the pad, 28 for the tape keys and the string machine, 25 for the guitar, 24 for the
+ * drone, 16 for the drums and the atmosphere) -- "Ladder Bass", "Glass Arp", "Cathedral Choir", "Slow Swell" ... -- and each
+ * group sixty-four presets.
+ *
+ * Until 27.12.2026 those stood on an eight by eight grid: a group moved a few knobs in even steps, and what it did not name kept
+ * its default, so its sixty-four were hard to tell apart. Now a group says what its sounds have in common (its ranges, Group),
+ * and beyond that every preset is a free draw over the whole synth: waves, second oscillator, filter, envelopes, the pads'
+ * second body and motion, modulations (widenVoice, widenPad ... in Presets.cpp). A hundred draws a group are played and
+ * measured (Tests/PresetPool.h), and Tools/preset_select.py keeps the sixty-four that sound least alike, never one that
+ * whistles far over its keys, is hardly there, or dies under a held note. PresetPicks.inl holds the numbers of the draws kept.
+ * The atmosphere alone keeps its grid: the composer moves it.
+ *
+ * The name says where a sound lies: the adjective runs from dark to bright as measured ("Umbral", "Midnight", ... "Radiant"),
+ * the noun is one of the group's own ("Keel", "Anchor", "Engine" ...), so every name is two words and unique within its synth.
  *
  * **What they leave alone.** A preset is the sound, not the mix: level, pan, the sends, the low cut, the
  * distance, the drone's auto pan, the tape keys' spread stay where the mix and the composer put them; so do
@@ -47,17 +52,24 @@ struct SoundPreset
     std::vector<std::pair<int, float>>
           m_values;          ///< every knob it sets (all but presetLeaves), by index in the module
     float m_trimDb = 0.0f;   ///< what brings it to the loudness of its synth's middle preset (PresetTrims.inl), dB
-    bool  m_high = false;    ///< most of it sounds far over the notes played (PresetHigh.inl): not for the composer
 };
 
 /**
- * @brief The factory presets of a synth: Module::Voice, Lead, Drone, Tape, Strings, Drums or Atmos; empty for
+ * @brief The factory presets of a synth: Module::Voice, Lead, Drone, Tape, Strings, Poly, Drums, Atmos or Guitar; empty for
  *        any other module. Built once, thread-safe.
  * @param[in] module  the module
  * @return its factory presets
  */
-const std::vector<SoundPreset> &
-factoryPresets( ModuleE module );   // (and Module::Poly, the pad synth, since 25.09.2026)
+const std::vector<SoundPreset> &factoryPresets( ModuleE module );
+
+/**
+ * @brief A sound as it is drawn, chosen for the bank or not (Tools/preset_select.py chooses: PresetPicks.inl).
+ * @param[in] module     the synth: the rows' voice, the lead, the drone, the tape keys, the strings or the pads
+ * @param[in] group      the synth's group, from 0
+ * @param[in] candidate  the number of the draw, 0..32767; -1 .. -64: the places of the grid the bank was until 27.12.2026
+ * @return the sound, its name not yet its own
+ */
+SoundPreset presetCandidate( ModuleE module, int group, int candidate );
 
 /**
  * @brief Whether a preset leaves knob @p k of @p module alone (the mix, the composer's amounts).

@@ -33,8 +33,8 @@ void DrumKit::set( const DrumSettings &s )
     const float sr = static_cast<float>( m_sr );
     m_hatBp.setQ( std::min( 0.45f * sr, 7000.0f + 4000.0f * s.m_tone ), 1.2f, sr );
     m_hatHp.setQ( std::min( 0.45f * sr, 6000.0f + 2000.0f * s.m_tone ), 0.7f, sr );
-    m_v[SNARE].m_bp.setQ( std::min( 0.45f * sr, 2500.0f + 3000.0f * s.m_tone ), 0.8f, sr );
-    m_v[SHAKER].m_bp.setQ( std::min( 0.45f * sr, 6000.0f ), 1.5f, sr );
+    m_v[SNARE].m_bp.setQ( std::min( 0.45f * sr, ( 2500.0f + 3000.0f * s.m_tone ) * s.m_snareColour ), 0.8f, sr );
+    m_v[SHAKER].m_bp.setQ( std::min( 0.45f * sr, 6000.0f * s.m_shakerColour ), 1.5f, sr );
 }
 
 float DrumKit::kickOnRoot( float knobHz, int rootPc )
@@ -98,25 +98,33 @@ void DrumKit::process( float *L, float *R, int n )
         // Kick: falling sine, click, drive.
         if ( Voice &k = m_v[KICK]; k.m_age < 1.5 )
         {
-            const double f = k.m_hz + ( 170.0 - k.m_hz ) * std::exp( -k.m_age / 0.035 );
+            const double from = std::max<double>( m_s.m_kickSweep, k.m_hz );
+            const double f = k.m_hz + ( from - k.m_hz ) * std::exp( -k.m_age / m_s.m_kickFall );
             k.m_phase += f * dt;
-            const float env = static_cast<float>( std::exp( -k.m_age / ( 0.28 * dk ) ) );
-            const float click = k.m_age < 0.002 ? 0.6f * noise() : 0.0f;
-            out[KICK] = std::tanh( 1.8f * ( env * sin01( k.m_phase ) + click ) ) * k.m_velocity;
+            const float env = static_cast<float>( std::exp( -k.m_age / ( 0.28 * dk * m_s.m_kickDecay ) ) );
+            const float click = k.m_age < 0.002 ? m_s.m_kickClick * noise() : 0.0f;
+            float       tone = sin01( k.m_phase );
+            if ( m_s.m_kickShape > 0.0f )
+            {
+                const double q = k.m_phase + 0.25 - std::floor( k.m_phase + 0.25 );
+                tone += m_s.m_kickShape * ( static_cast<float>( q < 0.5 ? 4.0 * q - 1.0 : 3.0 - 4.0 * q ) - tone );
+            }
+            out[KICK] = std::tanh( m_s.m_kickDrive * ( env * tone + click ) ) * k.m_velocity;
             k.m_age += dt;
         }
         // Snare: two modes and noise.
         if ( Voice &s = m_v[SNARE]; s.m_age < 1.0 )
         {
-            s.m_phase += 180.0 * dt;
-            s.m_phase2 += 330.0 * dt;
-            const float body = static_cast<float>( std::exp( -s.m_age / ( 0.08 * dk ) ) ) *
+            s.m_phase += 180.0 * m_s.m_snareTune * dt;
+            s.m_phase2 += 330.0 * m_s.m_snareTune * dt;
+            const float body = static_cast<float>( std::exp( -s.m_age / ( 0.08 * dk * m_s.m_snareDecay ) ) ) *
                                ( 0.6f * sin01( s.m_phase ) + 0.4f * sin01( s.m_phase2 ) );
             float       lo, bp, hi;
             s.m_bp.tick( noise(), lo, bp, hi );
-            out[SNARE] =
-                ( 0.6f * body + 0.9f * bp * s.m_bp.m_k * static_cast<float>( std::exp( -s.m_age / ( 0.16 * dk ) ) ) ) *
-                s.m_velocity;
+            out[SNARE] = ( 1.2f * ( 1.0f - m_s.m_snareNoise ) * body +
+                           1.8f * m_s.m_snareNoise * bp * s.m_bp.m_k *
+                               static_cast<float>( std::exp( -s.m_age / ( 0.16 * dk * m_s.m_snareDecay ) ) ) ) *
+                         s.m_velocity;
             s.m_age += dt;
         }
         // Hats: the six squares, band passed and high passed; the envelopes of the two differ.
@@ -126,22 +134,25 @@ void DrumKit::process( float *L, float *R, int n )
             float metal = 0.0f;
             for ( int m = 0; m < 6; ++m )
             {
-                m_metal[m] += MetalHz[m] * dt;
+                m_metal[m] += MetalHz[m] * m_s.m_hatTune * dt;
                 if ( m_metal[m] >= 1.0 ) m_metal[m] -= 1.0;
                 metal += m_metal[m] < 0.5 ? 1.0f : -1.0f;
             }
             float lo, bp, hi;
-            m_hatBp.tick( metal * ( 1.0f / 6.0f ) + 0.3f * noise(), lo, bp, hi );
+            m_hatBp.tick( 1.25f * ( 1.0f - m_s.m_hatNoise ) * metal * ( 1.0f / 6.0f ) + 1.5f * m_s.m_hatNoise * noise(),
+                          lo, bp, hi );
             float l2, b2, h2;
             m_hatHp.tick( bp * m_hatBp.m_k, l2, b2, h2 );
             if ( Voice &c = m_v[CLOSED]; c.m_age < 0.5 )
             {
-                out[CLOSED] = h2 * static_cast<float>( std::exp( -c.m_age / ( 0.035 * dk ) ) ) * c.m_velocity;
+                out[CLOSED] =
+                    h2 * static_cast<float>( std::exp( -c.m_age / ( 0.035 * dk * m_s.m_hatDecay ) ) ) * c.m_velocity;
                 c.m_age += dt;
             }
             if ( Voice &o = m_v[OPEN]; o.m_age < 2.0 )
             {
-                out[OPEN] = h2 * static_cast<float>( std::exp( -o.m_age / ( 0.3 * dk ) ) ) * o.m_velocity;
+                out[OPEN] =
+                    h2 * static_cast<float>( std::exp( -o.m_age / ( 0.3 * dk * m_s.m_hatDecay ) ) ) * o.m_velocity;
                 o.m_age += dt;
             }
         }
@@ -150,15 +161,25 @@ void DrumKit::process( float *L, float *R, int n )
         {
             Voice &v = m_v[t];
             if ( v.m_age >= 1.5 ) continue;
-            const double f = v.m_hz * ( 1.0 + 0.5 * std::exp( -v.m_age / 0.04 ) );
+            const double f = v.m_hz * ( 1.0 + m_s.m_tomFall * std::exp( -v.m_age / 0.04 ) );
             v.m_phase += f * dt;
-            out[t] = static_cast<float>( std::exp( -v.m_age / ( 0.35 * dk ) ) ) * sin01( v.m_phase ) * v.m_velocity;
+            float x = static_cast<float>( std::exp( -v.m_age / ( 0.35 * dk * m_s.m_tomDecay ) ) ) * sin01( v.m_phase );
+            if ( m_s.m_tomSkin > 0.0f )
+            {
+                // A drum's skin: its second mode, 1.59 times the first, and the stroke.
+                v.m_phase2 += 1.59 * f * dt;
+                x = ( 1.0f - 0.3f * m_s.m_tomSkin ) * x +
+                    m_s.m_tomSkin *
+                        ( 0.5f * static_cast<float>( std::exp( -v.m_age / ( 0.12 * dk ) ) ) * sin01( v.m_phase2 ) +
+                          0.4f * static_cast<float>( std::exp( -v.m_age / 0.012 ) ) * noise() );
+            }
+            out[t] = x * v.m_velocity;
             v.m_age += dt;
         }
         // Rim: a click and a short tone.
         if ( Voice &r = m_v[RIM]; r.m_age < 0.3 )
         {
-            r.m_phase += 1700.0 * dt;
+            r.m_phase += 1700.0 * m_s.m_rimTune * dt;
             out[RIM] = ( 0.7f * sin01( r.m_phase ) + ( r.m_age < 0.001 ? noise() : 0.0f ) ) *
                        static_cast<float>( std::exp( -r.m_age / 0.018 ) ) * r.m_velocity;
             r.m_age += dt;

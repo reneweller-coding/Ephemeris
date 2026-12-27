@@ -303,6 +303,14 @@ enum : int
     SYNC,
     OSC2_PITCH,
     CROSS_MOD,
+    // 27.12.2026: VCO 2 with a wave of its own, the mixer, the sub, the noise (ModVoice.h).
+    WAVE2,
+    POSITION2,
+    OSC_MIX,
+    SUB,
+    SUB_WAVE,
+    SUB_OCTAVE,
+    NOISE,
     COUNT
 };
 }
@@ -409,6 +417,31 @@ enum : int
     SYNC,
     OSC2_PITCH,
     CROSS_MOD,
+    // 27.12.2026: the wavetables the rows have.
+    TABLE,
+    TABLE_POS,
+    TABLE_MOD,
+    // 27.12.2026: VCO 2 with a wave of its own, the mixer, the sub, the noise (ModVoice.h).
+    WAVE2,
+    POSITION2,
+    OSC_MIX,
+    SUB,
+    SUB_WAVE,
+    SUB_OCTAVE,
+    NOISE,
+    // 27.12.2026: the second body and the motion behind the voice (PadLayer.h), as the pad has them.
+    TONE,
+    TONE_MIX,
+    TONE_COLOUR,
+    TONE_WALK,
+    TONE_RATE,
+    DUST,
+    AIR,
+    LOW,
+    MOTION,
+    MOTION_DEPTH,
+    MOTION_RATE,
+    MOTION_TINT,
     COUNT
 };
 }
@@ -501,6 +534,28 @@ enum : int
     MOD8_SRC,
     MOD8_DST,
     MOD8_AMT,
+    // 27.12.2026: the second body and the motion (PadLayer.h).
+    TONE,
+    TONE_MIX,
+    TONE_COLOUR,
+    TONE_WALK,
+    TONE_RATE,
+    DUST,
+    AIR,
+    LOW,
+    MOTION,
+    MOTION_DEPTH,
+    MOTION_RATE,
+    MOTION_TINT,
+    // 27.12.2026: oscillator 2 with a wave of its own, the sub (Poly.h).
+    WAVE2,
+    POSITION2,
+    OSC_MIX,
+    OSC2_PITCH,
+    FM,
+    SUB,
+    SUB_WAVE,
+    SUB_OCTAVE,
     COUNT
 };
 }
@@ -567,6 +622,9 @@ enum : int
     MOD4_SRC,
     MOD4_DST,
     MOD4_AMT,
+    SET2,      ///< the second recording beside the first (27.12.2026)
+    MIX2,      ///< its share
+    OCTAVE2,   ///< its octave, -1 .. 1
     COUNT
 };
 }
@@ -748,6 +806,27 @@ enum : int
     /** 25.09.2026 */ LOW_CUT,
     BLEND_SEND,
     EARLY_SEND,
+    /** @name Each instrument's own knobs (27.12.2026); the defaults are the kit as it was.
+     *  @{ */
+    KICK_DECAY,      ///< a factor on the kick's decay
+    KICK_SWEEP,      ///< where its pitch falls from, Hz
+    KICK_FALL,       ///< how fast, ms
+    KICK_CLICK,      ///< its click
+    KICK_DRIVE,      ///< its drive
+    KICK_SHAPE,      ///< sine .. triangle
+    SNARE_TUNE,      ///< a factor on the snare's modes
+    SNARE_NOISE,     ///< skin 0 .. wires 1
+    SNARE_DECAY,     ///< a factor on its decay
+    SNARE_COLOUR,    ///< a factor on its noise's band
+    HAT_TUNE,        ///< a factor on the hats' squares
+    HAT_NOISE,       ///< metal 0 .. noise 1
+    HAT_DECAY,       ///< a factor on their decay
+    TOM_DECAY,       ///< a factor on the toms' decay
+    TOM_FALL,        ///< how far they fall onto their pitch, octaves
+    TOM_SKIN,        ///< the stroke's noise and the skin's second mode
+    RIM_TUNE,        ///< a factor on the rim's pitch: a wood block, a clave
+    SHAKER_COLOUR,   ///< a factor on the shaker's band
+    /** @} */
     COUNT
 };
 }

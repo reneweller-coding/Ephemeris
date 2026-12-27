@@ -69,6 +69,8 @@ void GuitarString::reset()
     m_noise.clear();
     m_noiseAt = 0;
     m_pkAt = -1;
+    m_bowY = m_bowU = 0.0;
+    m_bowAt[0] = m_bowAt[1] = m_bowSettled = 0;
     lift();
 }
 
@@ -296,20 +298,106 @@ void GuitarString::touch( double place, double grip )
 
 void GuitarString::bow( double place, double velocity, double pressure )
 {
-    size_t       a, b;
-    const double y = point( place, a, b );   // the string there; the bow's earlier pushes have travelled on
+    m_bowPlace = place;
+    int          at[2];
+    const double y = underBow( at );   // the string there; the bow's earlier pushes have travelled on
     const double vh = ( y - m_bowY ) * m_sr;
     m_bowY = y;
-    // The friction as a reflection table (Smith; the STK's BowTable): the velocity difference in units where the bow
-    // moves at 0.2, its slope from the pressure; a sticking bow passes all of it, a slipping one little. Half of it into
-    // each direction: sticking, the point moves with the bow, no faster.
-    const double dv = velocity - vh;
-    const double unit = std::max( 1e-9, std::fabs( velocity ) ) / 0.2;
-    const double slope = 5.0 - 4.0 * std::clamp( pressure, 0.0, 1.0 );
-    const double rho = std::min( 1.0, std::pow( std::fabs( dv / unit * slope ) + 0.75, -4.0 ) );
-    m_bowU = m_bowU * m_leak + dv * rho / m_sr;
-    m_line[0][0][a] += static_cast<float>( 0.5 * m_bowU );
-    m_line[0][1][b] += static_cast<float>( 0.5 * m_bowU );
+    // Stick and slip (27.12.2026; Friedlander's construction, McIntyre and Woodhouse). A force on the string sends F / 2Z into
+    // either direction, and the point moves with it. Sticking, the string takes the bow's velocity while the friction holds;
+    // slipping, the friction falls with the velocity between them, and where line and curve meet is the solution of a
+    // square. A string that slips goes on slipping while it can. The pressure stands between Schelleng's limits: the bow's
+    // force is a share of vb / (beta dmu), the range the string sings in measured at 131 to 330 Hz, narrower towards the
+    // bridge; over it the string sticks for good, under it it whistles. (Until then half of a reflection table's push went
+    // each way, the string never stuck, and three bowed notes in four whistled in high partials.)
+    constexpr double MuStick = 0.8, MuSlip = 0.3, Fall = MuStick - MuSlip;
+    const double     speed = std::max( 1e-9, std::fabs( velocity ) );
+    const double     beta = std::max( 0.02, place );
+    const double     most = std::clamp( 1.2 * beta + 0.06, 0.1, 0.28 );
+    const double     share = 0.08 * std::pow( most / 0.08, 0.6 * std::clamp( pressure, 0.0, 1.0 ) );
+    const double     force = share * speed / ( beta * Fall );
+    const double     dv = velocity - vh, d = std::fabs( dv ), v0 = 0.4 * speed;
+    const double     p = v0 + force * MuSlip - d, disc = p * p - 4.0 * v0 * ( force * MuStick - d );
+    const double     slip = disc >= 0.0 ? 0.5 * ( std::sqrt( disc ) - p ) : -1.0;
+    const bool       holds = d <= force * MuStick;
+    m_bowSlips = m_bowSlips ? ( slip > 0.0 || !holds ) : !holds;
+    const double u = m_bowSlips ? std::copysign( std::max( 0.0, d - std::max( 0.0, slip ) ), dv ) : dv;
+    push( m_bowU * m_leak + u / m_sr, at );
+    if ( ++m_bowSettled >= static_cast<int>( m_d[0] ) ) settle();
+}
+
+void GuitarString::settle()
+{
+    m_bowSettled = 0;
+    if ( m_bowAt[0] == 0 ) return;
+    const int D = static_cast<int>( m_d[0] );
+    float    *line[2] = { m_line[0][0].data(), m_line[0][1].data() };
+    // Which side a slot is on: pushed, it has passed the bow. The bridge's side first.
+    const auto bridge = [&]( int l, int age ) { return ( age >= m_bowAt[l] ) == ( l == 0 ); };
+    double     sum[2] = {};
+    int        count[2] = {};
+    for ( int l = 0; l < 2; ++l )
+        for ( int age = 1; age <= D; ++age )
+        {
+            const int side = bridge( l, age ) ? 0 : 1;
+            sum[side] += ( l == 0 ? 1.0 : -1.0 ) * line[l][( m_write - age ) & Mask];
+            ++count[side];
+        }
+    const double off[2] = { sum[0] / std::max( 1, count[0] ), sum[1] / std::max( 1, count[1] ) };
+    for ( int l = 0; l < 2; ++l )
+        for ( int age = 1; age <= D + 4; ++age )
+            line[l][( m_write - age ) & Mask] -=
+                static_cast<float>( ( l == 0 ? 1.0 : -1.0 ) * off[bridge( l, age ) ? 0 : 1] );
+    for ( int s = 0; s < 2; ++s )
+    {
+        m_apX[0][s] -= off[0];
+        m_apY[0][s] -= off[0];
+    }
+    m_lpY[0] -= m_lpG[0] * off[0];
+    m_bowU -= off[0] - off[1];
+    m_bowY += off[0] - off[1];
+}
+
+void GuitarString::bowRest()
+{
+    if ( m_bowAt[0] == 0 ) return;
+    int at[2];
+    m_bowY = underBow( at );
+    push( m_bowU * m_leak, at );
+}
+
+double GuitarString::underBow( int ( &at )[2] ) const
+{
+    size_t a, b;
+    double y = point( m_bowPlace, a, b );
+    at[0] = static_cast<int>( ( m_write - static_cast<int>( a ) ) & Mask );
+    at[1] = static_cast<int>( ( m_write - static_cast<int>( b ) ) & Mask );
+    // Where the bow has moved along the string with the wave, the slot has had its push already.
+    for ( int l = 0; l < 2; ++l )
+        if ( m_bowAt[l] > 0 && at[l] > m_bowAt[l] ) y -= m_bowU;
+    return y;
+}
+
+void GuitarString::push( double u, const int ( &at )[2] )
+{
+    // The mean of the friction makes the push grow far past the string's swing: a slot left out or pushed twice, as the
+    // length changes under a vibrato or a new fret, would be a crack.
+    for ( int l = 0; l < 2; ++l )
+    {
+        auto      &line = m_line[0][l];
+        const int  first = m_bowAt[l] > 0 ? m_bowAt[l] + 1 : at[l] + 1;   // the last slot pushed, a sample older now
+        const auto add = [&]( int age, double x )
+        { line[static_cast<size_t>( ( m_write - age ) & Mask )] += static_cast<float>( x ); };
+        if ( at[l] >= first )
+        {
+            add( at[l], u - m_bowU );
+            for ( int k = first; k < at[l]; ++k ) add( k, -m_bowU );
+        }
+        else
+            for ( int k = at[l]; k < first; ++k ) add( k, u );
+        m_bowAt[l] = at[l];
+    }
+    m_bowU = u;
 }
 
 void GuitarString::ebow( double sensor, double driver, double gain, double polarity, double target )
@@ -336,7 +424,9 @@ void GuitarString::ebow( double sensor, double driver, double gain, double polar
 
 void GuitarString::lift()
 {
-    m_bowY = m_bowU = m_eU = m_eHp = m_eHpIn = m_eLp1 = m_eLp = m_eEnv = 0.0;
+    settle();
+    m_bowSlips = false;
+    m_eU = m_eHp = m_eHpIn = m_eLp1 = m_eLp = m_eEnv = 0.0;
 }
 
 void GuitarString::tick( double damp )
@@ -375,11 +465,18 @@ void GuitarString::tick( double damp )
 double GuitarString::displacement( double place ) const
 {
     double y[2];
+    // The bow's push stands once in the string: in the wave towards the bridge past it, in the one towards the nut before
+    // it. Within a sample of the bow both have it, or neither (27.12.2026: a pickup there heard the push itself, which
+    // drove it to its stop: a silent note).
+    double pushed = 0.0;
     for ( int p = 0; p < 2; ++p )
     {
         const double D = m_d[p];
         const double x = std::clamp( place, 0.0, 1.0 ) * D;
-        const auto   lin = [&]( int l, double age )
+        if ( p == 0 && m_bowAt[0] > 0 )
+            for ( int l = 0; l < 2; ++l )
+                pushed += std::clamp( std::clamp( l == 0 ? D - x : x, 1.0, D ) - m_bowAt[l] + 1.0, 0.0, 1.0 );
+        const auto lin = [&]( int l, double age )
         {
             age = std::clamp( age, 1.0, D );
             const int                 i = static_cast<int>( age );
@@ -390,6 +487,7 @@ double GuitarString::displacement( double place ) const
         };
         y[p] = lin( 0, D - x ) + lin( 1, x );
     }
+    if ( m_bowAt[0] > 0 ) y[0] -= ( pushed - 1.0 ) * m_bowU;
     return y[0] + m_horizontal * y[1];
 }
 

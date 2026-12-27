@@ -41,6 +41,7 @@
 #include "eph/fx/Spring.h"
 #include "eph/synth/StringMachine.h"
 #include "eph/synth/Guitar.h"
+#include "eph/synth/PadLayer.h"
 #include "eph/synth/Poly.h"
 #include "eph/fx/TapeEcho.h"
 #include "eph/fx/Rooms.h"
@@ -297,6 +298,11 @@ public:
      */
     int sounding( ScoreNote *notes, int most, ScoreLayer *layers ) const;
     /**
+     * @brief The channels alone, summed: no effect, no mix bus. For measuring how a synth sounds, and much faster.
+     * @param[in] dry  on
+     */
+    void setDry( bool dry ) { m_dry = dry; }
+    /**
      * @brief Stems: from now on every process() call also writes, per channel, what it puts into the mix (after
      *        its fader and pan, as the meters read it) into @p left and @p right, and at index Channels the
      *        rooms' return (tape echo, springs, hall). Each buffer holds at least the block of the call. The
@@ -551,6 +557,9 @@ private:
     TapeKeys        m_tape;                       ///< the tape keys
     StringMachine   m_strings;                    ///< the string machine
     PolySynth       m_poly;                       ///< the pad synth (Part::Pad)
+    PadLayer        m_padLayer;                   ///< its second body and motion (PadLayer.h)
+    PadLayer        m_monoLayer[2];               ///< the lead's and the drone's (27.12.2026)
+    bool            m_layered[2] = {};            ///< they have one at the current cell
     Guitar          m_guitar;                     ///< the electric guitar (Part::Guitar)
     bool            m_hasGuitar = false;          ///< the piece has notes for it
     DrumKit         m_drums;                      ///< the drum machine
@@ -598,6 +607,7 @@ private:
     float m_apCoefL[4] = {};     ///< ... coefficients, left
     float m_apCoefR[4] = {};     ///< ... right
     bool  m_subSolo = false;     ///< master.sub_solo: the band under 80 Hz alone
+    bool  m_dry = false;         ///< setDry
     bool  m_limiterOn = true;    ///< the limiter is in
     Svf   m_subL;                ///< the sub solo's low pass, left
     Svf   m_subR;                ///< ... right
@@ -712,6 +722,8 @@ private:
         TapeSettings   m_tape;                     ///< TapeKeys::set
         StringSettings m_strings;                  ///< StringMachine::set
         PolySettings   m_poly;                     ///< PolySynth::set
+        PadLayerSettings m_padLayer;                 ///< PadLayer::set
+        PadLayerSettings m_monoLayer[2];             ///< the lead's and the drone's
         GuitarSettings m_guitar;                   ///< Guitar::set
         DrumSettings   m_drums;                    ///< DrumKit::set
         AtmosSettings  m_atmos;                    ///< Atmos::set

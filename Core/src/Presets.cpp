@@ -6,15 +6,18 @@
  */
 #include "eph/Presets.h"
 #include "PresetGroups.h"
+#include "eph/synth/PadLayer.h"
 #include "eph/synth/Wavetable.h"
 #include "eph/synth/Filters.h"
 #include "eph/synth/Modulation.h"
 #include "eph/Dsp.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <set>
 
 namespace eph
 {
@@ -1337,7 +1340,7 @@ const std::vector<FilterChoice> &filterChoices( ModuleE m, const std::string &gr
         { "Sync Sweep", { { PROPHET, 0, 0, 0 }, { MOOG, 0, 0, 0 } } },
         { "Formant Pad", { { XPANDER, BP2, BP2, 0 }, { SEM, 0.35f, 0.45f, 0 } } },
         { "Vocal Pad", { { SEM, 0, 0, 0 }, { XPANDER, BP2, BP2, 0 } } },
-        { "Glass Pad", { { XPANDER, HP2, HP2, 0 }, { SEM, 0.7f, 0.8f, 0 } } },
+        { "Glass Pad", { { SEM, 0.1f, 0.3f, 0 }, { JUNO, 0, 0, 0 } } },   // (high passes until 27.12.2026: a whistle)
         { "Single Cycle Pad", { { JUNO, 0, 0, 0 }, { PROPHET, 0, 0, 0 } } },
         { "Bowed Pad", { { SEM, 0, 0, 0 }, { PROPHET, 0, 0, 0 } } },
         { "Tube Pad", { { PROPHET, 0, 0, 0 }, { MOOG, 0, 0, 0 } } },
@@ -2196,6 +2199,817 @@ const std::vector<PolyTable> &polyTables( const std::string &group )
 }
 
 /**
+ * @brief The second bodies of the pad synth's groups (PadLayer.h, 27.12.2026): four a group, its nouns take turns. What the
+ *        records use: string machines through a slow phaser (Jarre's Eminent and Small Stone), organs through a phaser or a
+ *        rotary (Riley, Schulze), Mellotron and vocoder choirs, brass that opens like a CS-80's, glass and bells of the
+ *        digital synths, octaves and combs in endless sweeps for the space between the stars.
+ * @param[in] group  the pad synth's group
+ * @return its four recipes (padBody)
+ */
+const std::array<const char *, 4> &padRecipes( const std::string &group )
+{
+    using R = std::array<const char *, 4>;
+    static const std::vector<std::pair<std::string, R>> t = {
+        { "Analog Pad", { "Strings Ensemble", "Octaves Phaser", "Brass Tide", "Nebula Dimension dust air" } },
+        { "Juno Strings", { "Strings Ensemble lush", "Strings Phaser", "Hollow Ensemble", "Choir Dimension" } },
+        { "Oberheim Brass", { "Brass Rotary", "Brass Dimension lush", "Strings Tide", "Octaves Ensemble low" } },
+        { "Sync Sweep", { "Nebula Flanger", "Overtone Endless dust", "Octaves Phaser air", "Brass Vowel" } },
+        { "Formant Pad", { "Choir Vowel", "Monks Vowel low", "Overtone Phaser", "Choir Dimension" } },
+        { "Vocal Pad", { "Choir Ensemble lush", "Monks Bloom", "Choir Phaser air", "Monks Dimension low" } },
+        { "Glass Pad", { "Glass Dimension", "Fantasia Bloom", "Glass Endless air", "Octaves Dimension dust" } },
+        { "Single Cycle Pad", { "Hollow Phaser", "Reeds Ensemble", "Nebula Tide", "Pipes Dimension" } },
+        { "Bowed Pad", { "Strings Bloom", "Hollow Tide", "Brass Ensemble", "Overtone Dimension" } },
+        { "Tube Pad", { "Hollow Dimension", "Abyss Rotary low", "Reeds Phaser", "Pipes Bloom" } },
+        { "PPG Choir", { "Choir Dimension lush", "Choir Endless", "Fantasia Ensemble", "Monks Phaser" } },
+        { "PPG Upper", { "Glass Phaser dust", "Fantasia Dimension", "Octaves Endless", "Nebula Flanger air" } },
+        { "Overtone Pad", { "Overtone Dimension", "Overtone Phaser air", "Octaves Bloom dust", "Monks Vowel" } },
+        { "Morph Pad", { "Nebula Endless lush", "Nebula Vowel", "Choir Tide dust", "Octaves Flanger" } },
+        { "Sampled Air",
+          { "Breath Dimension air", "Breath Tide air", "Choir Bloom air dust", "Glass Endless air dust" } },
+        { "Dark Drone Pad", { "Abyss Tide low", "Monks Bloom low", "Strings Phaser low", "Octaves Dimension low" } },
+        { "Transistor Organ", { "Organ Phaser", "Organ Rotary", "Reeds Phaser", "Organ Ensemble" } },
+        { "Drawbar Organ", { "Organ Rotary lush", "Pipes Bloom", "Organ Phaser", "Pipes Dimension" } },
+        { "Violin Pad", { "Strings Ensemble lush", "Strings Bloom", "Hollow Dimension", "Strings Tide" } },
+        { "Theremin Pad", { "Hollow Bloom", "Choir Phaser", "Overtone Tide", "Abyss Ensemble" } },
+        { "Soprano Pad", { "Choir Bloom lush", "Choir Dimension", "Glass Ensemble", "Choir Vowel air" } },
+        { "Consonant Pad", { "Organ Dimension", "Octaves Phaser lush", "Glass Tide dust", "Pipes Endless" } },
+        { "Metal Pad", { "Fantasia Flanger", "Nebula Phaser", "Overtone Bloom dust", "Glass Rotary" } },
+        { "Resonant Pad", { "Nebula Endless", "Brass Phaser", "Overtone Flanger", "Octaves Tide" } },
+        { "Sample Hold Pad",
+          { "Glass Flanger dust", "Nebula Dimension dust", "Hollow Vowel", "Fantasia Phaser dust" } },
+        { "Pulsing Pad", { "Octaves Tide fast", "Strings Tide fast", "Organ Rotary fast", "Brass Tide fast" } },
+        { "Gated Pad", { "Strings Phaser", "Choir Flanger", "Brass Ensemble", "Reeds Vowel" } },
+        { "Phaser Pad", { "Strings Phaser lush", "Choir Phaser", "Organ Phaser", "Octaves Endless lush" } },
+        { "Notch Pad", { "Nebula Phaser", "Breath Endless", "Hollow Flanger", "Strings Endless" } },
+        { "Bell Pad", { "Fantasia Dimension lush", "Fantasia Bloom dust", "Glass Ensemble", "Pipes Tide" } },
+        { "Swelling Pad", { "Brass Bloom", "Strings Tide air", "Choir Ensemble", "Octaves Bloom low" } },
+        { "Still Pad", { "Abyss Dimension low", "Pipes Dimension", "Monks Dimension", "Glass Dimension" } },
+    };
+    for ( const auto &e : t )
+        if ( e.first == group ) return e.second;
+    return t.front().second;
+}
+
+#include "PresetPicks.inl"
+
+/**
+ * @brief The draw that stands at a place of a synth's bank.
+ * @param[in] m  the synth
+ * @param[in] i  the place
+ * @return its number, -1 where the bank is the grid of axes (the atmosphere)
+ */
+int pickOf( ModuleE m, size_t i )
+{
+    const auto of = [i]( const auto &list ) { return i < std::size( list ) ? static_cast<int>( list[i] ) : -1; };
+    switch ( m )
+    {
+    case ModuleE::VOICE: return of( VoicePicks );
+    case ModuleE::LEAD: return of( LeadPicks );
+    case ModuleE::DRONE: return of( DronePicks );
+    case ModuleE::TAPE: return of( TapePicks );
+    case ModuleE::STRINGS: return of( StringsPicks );
+    case ModuleE::POLY: return of( PolyPicks );
+    case ModuleE::DRUMS: return of( DrumsPicks );
+    case ModuleE::GUITAR: return of( GuitarPicks );
+    default: return -1;
+    }
+}
+
+/** @brief A preset's knobs by index: what it says, else the default; writing keeps to the knob's range. */
+struct Knobs
+{
+    SoundPreset &m_p;        ///< the preset
+    ModuleE      m_module;   ///< its synth
+    /** @brief A knob's description. */
+    const ParamDesc &desc( int k ) const
+    {
+        static const ParamStore store;
+        return store.desc( store.id( m_module, 0, k ) );
+    }
+    /** @brief A knob's value. */
+    float get( int k ) const
+    {
+        for ( const auto &e : m_p.m_values )
+            if ( e.first == k ) return e.second;
+        return desc( k ).m_defValue;
+    }
+    /** @brief Sets a knob. */
+    void set( int k, float value )
+    {
+        const ParamDesc &d = desc( k );
+        value = std::clamp( value, d.m_minValue, d.m_maxValue );
+        for ( auto &e : m_p.m_values )
+            if ( e.first == k )
+            {
+                e.second = value;
+                return;
+            }
+        m_p.m_values.push_back( { k, value } );
+    }
+};
+
+/**
+ * @brief A sound of the rows, the lead or the drone drawn freely (27.12.2026): the group says what it is for -- its envelopes,
+ *        its filter, its movements --, the draw which waves it is made of. Sine, triangle and everything between the basic
+ *        waves; a pulse whose width moves; any table; a classic VCO; a second oscillator of another wave, an octave away
+ *        or not, blended; a sub; a little noise.
+ * @param[in,out] p      the preset, as its group makes it
+ * @param[in]     m      its synth
+ * @param[in]     bass   a foundation: no second oscillator far over it
+ * @param[in,out] r      its random numbers
+ */
+void widenVoice( SoundPreset &p, ModuleE m, bool bass, Rng &r )
+{
+    Knobs       k{ p, m };
+    const bool  row = m == ModuleE::VOICE;
+    const auto  at = [&]( int v, int l ) { return row ? v : l; };
+    auto        between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto        ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    const int   table = at( voice::TABLE, lead::TABLE ), place = at( voice::TABLE_POS, lead::TABLE_POS );
+    const int   vco = at( voice::VCO, lead::VCO );
+    const float wave = r.uniform();
+    if ( wave < 0.3f )
+    {
+        k.set( table, 1.0f + tableOf( "Classic" ) );
+        k.set( place, r.uniform() );
+    }
+    else if ( wave < 0.45f )
+    {
+        k.set( table, 1.0f + tableOf( "PWM" ) );
+        k.set( place, between( 0.0f, 0.75f ) );
+    }
+    else if ( wave < ( bass ? 0.5f : 0.62f ) )
+    {
+        k.set( table, 1.0f + static_cast<float>( r.below( WavetableCount ) ) );
+        k.set( place, r.uniform() );
+    }
+    else if ( wave < 0.74f && k.get( table ) == 0.0f )
+    {
+        k.set( vco, static_cast<float>( r.below( static_cast<int>( k.desc( vco ).m_maxValue ) + 1 ) ) );
+        k.set( voice::WAVE, r.uniform() );
+        k.set( voice::PULSE_WIDTH, between( 0.12f, 0.5f ) );
+    }
+    if ( k.get( at( voice::SYNC, lead::SYNC ) ) < 0.5f && r.uniform() < 0.6f )
+    {
+        const float other = r.uniform(), apart = r.uniform();
+        k.set( at( voice::WAVE2, lead::WAVE2 ),
+               1.0f + ( other < 0.6f ? tableOf( "Classic" )
+                                     : ( other < 0.75f ? tableOf( "PWM" )
+                                                       : static_cast<float>( r.below( WavetableCount ) ) ) ) );
+        k.set( at( voice::POSITION2, lead::POSITION2 ), r.uniform() );
+        k.set( at( voice::OSC_MIX, lead::OSC_MIX ), between( 0.15f, 0.7f ) );
+        k.set( at( voice::OSC2_PITCH, lead::OSC2_PITCH ),
+               bass ? ( apart < 0.7f ? 0.0f : 12.0f )
+                    : ( apart < 0.45f
+                            ? 0.0f
+                            : ( apart < 0.72f ? 12.0f
+                                              : ( apart < 0.86f ? -12.0f : ( apart < 0.94f ? 19.0f : 24.0f ) ) ) ) );
+    }
+    if ( r.uniform() < ( bass ? 0.45f : 0.3f ) )
+    {
+        k.set( at( voice::SUB, lead::SUB ), between( 0.25f, 0.9f ) );
+        k.set( at( voice::SUB_WAVE, lead::SUB_WAVE ), static_cast<float>( r.below( 4 ) ) );
+    }
+    if ( !bass && r.uniform() < 0.14f ) k.set( at( voice::NOISE, lead::NOISE ), ratio( 0.02f, 0.3f ) );
+    // The filter: a third of them another one's low pass; the cutoff up to an octave and a half from the group's.
+    if ( r.uniform() < 0.35f )
+    {
+        k.set( at( voice::FILTER, lead::FILTER ),
+               static_cast<float>( r.below( FilterModels - 1 ) ) );   // (not the comb)
+        k.set( at( voice::FILTER_MODE, lead::FILTER_MODE ), 0.0f );
+    }
+    k.set( voice::CUTOFF, k.get( voice::CUTOFF ) * ratio( 0.35f, 2.0f ) );
+    k.set( voice::RESONANCE, k.get( voice::RESONANCE ) + between( -0.25f, 0.25f ) );
+    k.set( voice::ENV_AMOUNT, k.get( voice::ENV_AMOUNT ) * ratio( 0.5f, 1.8f ) );
+    k.set( voice::DECAY, k.get( voice::DECAY ) * ratio( 0.4f, 2.5f ) );
+    if ( m == ModuleE::LEAD && r.uniform() < 0.35f ) k.set( lead::AMP_ATTACK, ratio( 5.0f, 180.0f ) );
+}
+
+/**
+ * @brief The second body and the motion behind a lead or a drone (27.12.2026): most drones have one, slow and wide, and half
+ *        of them open their filter over seconds under the held note; a lead has one now and then, under its own voice.
+ * @param[in,out] p  the preset, its voice drawn
+ * @param[in]     m  Lead or Drone
+ * @param[in,out] r  its random numbers
+ */
+void widenBody( SoundPreset &p, ModuleE m, Rng &r )
+{
+    Knobs       k{ p, m };
+    const bool  drone = m == ModuleE::DRONE;
+    auto        between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto        ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    const float has = r.uniform();
+    if ( has < ( drone ? 0.85f : 0.5f ) )
+    {
+        static const char *const Deep[] = { "Abyss",  "Monks",    "Choir", "Organ", "Hollow",   "Nebula", "Strings",
+                                            "Breath", "Overtone", "Pipes", "Glass", "Fantasia", "Octaves" };
+        static const char *const Song[] = { "Choir", "Strings", "Glass", "Pipes",   "Breath",
+                                            "Reeds", "Hollow",  "Brass", "Fantasia" };
+        static const char *const Slow[] = { "Tide",      "Endless",  "Bloom",  "Phaser",  "Vowel",
+                                            "Dimension", "Ensemble", "Rotary", "Flanger", "Off" };
+        std::string              recipe = drone ? Deep[r.below( static_cast<int>( std::size( Deep ) ) )]
+                                                : Song[r.below( static_cast<int>( std::size( Song ) ) )];
+        recipe += std::string( " " ) + Slow[r.below( static_cast<int>( std::size( Slow ) ) )];
+        if ( r.uniform() < ( drone ? 0.2f : 0.06f ) ) recipe += " dust";
+        if ( r.uniform() < 0.12f ) recipe += " air";
+        PadLayerSettings b = padBody( recipe.c_str(), r.uniform(), r );
+        const float      share = r.uniform();
+        b.m_mix = drone ? ( share < 0.15f ? 0.0f : ( share > 0.75f ? 1.0f : between( 0.25f, 0.8f ) ) )
+                        : ( share < 0.4f ? 0.0f : between( 0.15f, 0.55f ) );
+        k.set( lead::TONE, static_cast<float>( b.m_mix > 0.0f ? b.m_tone : 0 ) );
+        k.set( lead::TONE_MIX, b.m_mix );
+        k.set( lead::TONE_COLOUR, b.m_colour );
+        k.set( lead::TONE_WALK, b.m_walk );
+        k.set( lead::TONE_RATE, b.m_walkHz );
+        k.set( lead::DUST, b.m_dust );
+        k.set( lead::AIR, b.m_air );
+        k.set( lead::MOTION, static_cast<float>( b.m_motion ) );
+        k.set( lead::MOTION_DEPTH, b.m_depth );
+        k.set( lead::MOTION_RATE, b.m_rateHz );
+        k.set( lead::MOTION_TINT, b.m_tint );
+    }
+    if ( !drone ) return;
+    k.set( lead::AMP_ATTACK, ratio( 30.0f, 4000.0f ) );
+    if ( r.uniform() < 0.5f )
+    {
+        // The filter opens over seconds and stays, or falls back a little: the bordun that comes up like weather.
+        k.set( lead::ENV_AMOUNT, between( 1.2f, 4.0f ) );
+        k.set( lead::FILT_ATTACK, ratio( 600.0f, 8000.0f ) );
+        k.set( lead::DECAY, ratio( 500.0f, 2000.0f ) );
+        k.set( lead::FILT_SUSTAIN, between( 0.3f, 1.0f ) );
+    }
+}
+
+/**
+ * @brief A sound of the tape keys drawn freely: the group's choir, strings or flute, or a tape next to it.
+ * @param[in,out] p  the preset, as its group makes it
+ * @param[in,out] r  its random numbers
+ */
+void widenTape( SoundPreset &p, Rng &r )
+{
+    Knobs                k{ p, ModuleE::TAPE };
+    auto                 between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto                 ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    static constexpr int Next[3][5] = { { 0, 0, 3, 3, 6 }, { 1, 1, 4, 4, 5 }, { 2, 7, 8, 9, 6 } };
+    const int            set = std::clamp( static_cast<int>( k.get( tape::SET ) ), 0, 2 );
+    k.set( tape::SET, static_cast<float>( Next[set][r.below( 5 )] ) );
+    k.set( tape::VOWEL, r.uniform() );
+    if ( r.uniform() < 0.6f )
+    {
+        // A second recording beside the first, often an octave off.
+        k.set( tape::SET2, static_cast<float>( r.below( 10 ) ) );
+        k.set( tape::MIX2, between( 0.12f, 0.65f ) );
+        const float octave = r.uniform();
+        k.set( tape::OCTAVE2, octave < 0.25f ? -1.0f : ( octave < 0.7f ? 0.0f : 1.0f ) );
+    }
+    k.set( tape::TONE, ratio( 1500.0f, 12000.0f ) );
+    k.set( tape::AGE, r.uniform() );
+    k.set( tape::WOW, between( 1.0f, 12.0f ) );
+    k.set( tape::FLUTTER, between( 0.3f, 4.0f ) );
+    k.set( tape::AMP_ATTACK, r.uniform() < 0.5f ? 1.0f : ratio( 40.0f, 1500.0f ) );
+    k.set( tape::AMP_RELEASE, ratio( 70.0f, 1500.0f ) );
+    if ( r.uniform() < 0.3f )
+    {
+        k.set( tape::AMP_DECAY, ratio( 250.0f, 3000.0f ) );
+        k.set( tape::AMP_SUSTAIN, between( 0.15f, 0.65f ) );
+    }
+}
+
+/**
+ * @brief A sound of the string machine drawn freely: any registration and between them, any ensemble, the phaser or not.
+ * @param[in,out] p  the preset, as its group makes it
+ * @param[in,out] r  its random numbers
+ */
+void widenStrings( SoundPreset &p, Rng &r )
+{
+    Knobs k{ p, ModuleE::STRINGS };
+    auto  between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto  ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    if ( r.uniform() < 0.65f ) k.set( strings::REGISTRATION, 7.0f * r.uniform() );
+    k.set( strings::FEET, r.uniform() );
+    k.set( strings::TONE, ratio( 900.0f, 9000.0f ) );
+    k.set( strings::ENSEMBLE_TYPE, static_cast<float>( r.below( 3 ) ) );
+    k.set( strings::ENSEMBLE, r.uniform() < 0.2f ? between( 0.0f, 0.2f ) : between( 0.4f, 1.0f ) );
+    k.set( strings::PHASER, r.uniform() < 0.5f ? 0.0f : between( 0.35f, 1.0f ) );
+    k.set( strings::ANIMATE, r.uniform() );
+    k.set( strings::ANIMATE_RATE, ratio( 0.02f, 0.5f ) );
+    k.set( strings::ATTACK, ratio( 0.01f, 1.5f ) );
+    k.set( strings::RELEASE, ratio( 0.3f, 3.0f ) );
+    if ( r.uniform() < 0.3f )
+    {
+        k.set( strings::AMP_DECAY, ratio( 0.3f, 3.0f ) );
+        k.set( strings::AMP_SUSTAIN, between( 0.2f, 0.65f ) );
+    }
+}
+
+/**
+ * @brief A drum kit drawn freely: every instrument for itself.
+ * @param[in,out] p  the preset, as its group makes it
+ * @param[in,out] r  its random numbers
+ */
+void widenDrums( SoundPreset &p, Rng &r )
+{
+    Knobs k{ p, ModuleE::DRUMS };
+    auto  between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto  ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    k.set( drums::KICK_DECAY, ratio( 0.45f, 2.5f ) );
+    k.set( drums::KICK_SWEEP, ratio( 80.0f, 450.0f ) );
+    k.set( drums::KICK_FALL, ratio( 10.0f, 90.0f ) );
+    k.set( drums::KICK_CLICK, r.uniform() < 0.3f ? 0.0f : between( 0.2f, 1.3f ) );
+    k.set( drums::KICK_DRIVE, ratio( 0.8f, 6.0f ) );
+    k.set( drums::KICK_SHAPE, r.uniform() < 0.5f ? 0.0f : r.uniform() );
+    k.set( drums::SNARE_TUNE, ratio( 0.65f, 1.9f ) );
+    k.set( drums::SNARE_NOISE, between( 0.15f, 0.95f ) );
+    k.set( drums::SNARE_DECAY, ratio( 0.5f, 2.5f ) );
+    k.set( drums::SNARE_COLOUR, ratio( 0.4f, 1.8f ) );
+    k.set( drums::HAT_TUNE, ratio( 0.55f, 1.8f ) );
+    k.set( drums::HAT_NOISE, r.uniform() );
+    k.set( drums::HAT_DECAY, ratio( 0.4f, 2.5f ) );
+    k.set( drums::TOM_DECAY, ratio( 0.5f, 2.5f ) );
+    k.set( drums::TOM_FALL, between( 0.0f, 1.4f ) );
+    k.set( drums::TOM_SKIN, r.uniform() < 0.4f ? 0.0f : r.uniform() );
+    k.set( drums::RIM_TUNE, ratio( 0.4f, 1.6f ) );
+    k.set( drums::SHAKER_COLOUR, ratio( 0.4f, 1.6f ) );
+}
+
+/**
+ * @brief A guitar's sound drawn freely: the group says how the strings are excited and what the hands do; the pick, the
+ *        pickups, the pedals, the amplifier and its cabinet are the draw's.
+ * @param[in,out] p  the preset, as its group makes it
+ * @param[in,out] r  its random numbers
+ */
+void widenGuitar( SoundPreset &p, Rng &r )
+{
+    Knobs k{ p, ModuleE::GUITAR };
+    auto  between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto  ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    auto  chance = [&]( float of ) { return r.uniform() < of; };
+    k.set( guitar::PICK_POS, between( 0.06f, 0.36f ) );
+    k.set( guitar::PICK_HARD, r.uniform() );
+    k.set( guitar::BRIGHT, between( 0.1f, 0.9f ) );
+    k.set( guitar::SUSTAIN, k.get( guitar::SUSTAIN ) * ratio( 0.5f, 2.0f ) );
+    k.set( guitar::INHARM, between( 0.3f, 2.0f ) );
+    k.set( guitar::POLAR, r.uniform() );
+    k.set( guitar::PICKUP_TYPE, static_cast<float>( r.below( 2 ) ) );
+    k.set( guitar::PICKUP, static_cast<float>( r.below( 4 ) ) );
+    k.set( guitar::PICKUP_HEIGHT, between( 1.6f, 3.8f ) );
+    k.set( guitar::TONE, between( 0.05f, 0.9f ) );
+    k.set( guitar::COMP, r.uniform() );
+    if ( chance( 0.5f ) )
+    {
+        k.set( guitar::PEDAL, static_cast<float>( r.below( 3 ) ) );
+        k.set( guitar::PEDAL_GAIN, r.uniform() );
+        k.set( guitar::PEDAL_TONE, between( 0.05f, 0.8f ) );
+    }
+    if ( chance( 0.5f ) )
+    {
+        k.set( guitar::MOD_PEDAL, static_cast<float>( r.below( 3 ) ) );
+        k.set( guitar::MOD_RATE, ratio( 0.08f, 3.0f ) );
+        k.set( guitar::MOD_DEPTH, between( 0.3f, 1.0f ) );
+        k.set( guitar::MOD_FEEDBACK, between( -0.7f, 0.7f ) );
+    }
+    k.set( guitar::GAIN, k.get( guitar::GAIN ) + between( -0.3f, 0.35f ) );
+    for ( int knob : { guitar::BASS, guitar::MID, guitar::TREBLE, guitar::PRESENCE, guitar::SAG } )
+        k.set( knob, r.uniform() );
+    k.set( guitar::MASTER, between( 0.2f, 0.8f ) );
+    k.set( guitar::CAB, static_cast<float>( r.below( 3 ) ) );
+    k.set( guitar::MIC, r.uniform() );
+    k.set( guitar::MIC_DIST, r.uniform() );
+    k.set( guitar::TREM, chance( 0.3f ) ? between( 0.3f, 0.9f ) : 0.0f );
+    k.set( guitar::TREM_RATE, ratio( 1.5f, 8.0f ) );
+    k.set( guitar::TREM_SHAPE, static_cast<float>( r.below( 2 ) ) );
+    k.set( guitar::CHORUS, chance( 0.5f ) ? r.uniform() : 0.0f );
+    k.set( guitar::WIDTH, r.uniform() );
+    if ( chance( 0.25f ) ) k.set( guitar::SPRING, between( 0.2f, 0.8f ) );
+    if ( chance( 0.15f ) ) k.set( guitar::FREEZE, between( 0.2f, 0.6f ) );
+    if ( chance( 0.3f ) ) k.set( guitar::SWELL, ratio( 80.0f, 1800.0f ) );
+    if ( std::lround( k.get( guitar::EXCITE ) ) == 1 )
+    {
+        // The bow (ExciteE::BOW). A bowed string gives the pickup an edge at every slip.
+        k.set( guitar::BRIGHT, between( 0.0f, 0.55f ) );
+        k.set( guitar::TONE, between( 0.03f, 0.45f ) );
+    }
+}
+
+/** @brief The value a preset gives a knob, the knob's default without one. */
+float valueOf( const SoundPreset &p, const ParamStore &store, int k )
+{
+    for ( auto e = p.m_values.rbegin(); e != p.m_values.rend(); ++e )
+        if ( e->first == k ) return e->second;
+    return store.desc( store.id( ModuleE::POLY, 0, k ) ).m_defValue;
+}
+
+/**
+ * @brief A pad drawn freely (27.12.2026). Until then a group was a grid of eight cutoffs by eight attacks over one wave: 2048
+ *        presets, thirty-two sounds. A draw takes the group's own wave or any place between sine, triangle, saw, square and
+ *        pulse or one of the other tables; the group's filter or another; an envelope of its own, for the filter too; and
+ *        a second body and a motion (PadLayer.h), mostly the group's. What stands in the bank is chosen by ear, as far as a
+ *        program has one: Tools/preset_select.py takes many draws and keeps the ones unlike all others.
+ * @param[in,out] p      the preset, as its group makes it
+ * @param[in]     group  the group's name
+ * @param[in]     store  the knobs' ranges
+ * @param[in,out] r      its random numbers
+ */
+void widenPad( SoundPreset &p, const std::string &group, const ParamStore &store, Rng &r )
+{
+    auto set = [&]( int k, float value )
+    {
+        const ParamDesc &d = store.desc( store.id( ModuleE::POLY, 0, k ) );
+        value = std::clamp( value, d.m_minValue, d.m_maxValue );
+        for ( auto &e : p.m_values )
+            if ( e.first == k )
+            {
+                e.second = value;
+                return;
+            }
+        p.m_values.push_back( { k, value } );
+    };
+    auto between = [&]( float lo, float hi ) { return lo + ( hi - lo ) * r.uniform(); };
+    auto ratio = [&]( float lo, float hi ) { return lo * std::pow( hi / lo, r.uniform() ); };
+    // The wave: the basic ones and all between them, a pulse's width, any table; else the group's own.
+    const float wave = r.uniform();
+    if ( wave < 0.32f )
+    {
+        set( poly::TABLE, tableOf( "Classic" ) );
+        set( poly::POSITION, r.uniform() );
+    }
+    else if ( wave < 0.5f )
+    {
+        set( poly::TABLE, tableOf( "PWM" ) );
+        set( poly::POSITION, between( 0.1f, 0.8f ) );
+    }
+    else if ( wave < 0.66f )
+    {
+        set( poly::TABLE, static_cast<float>( r.below( WavetableCount ) ) );
+        set( poly::POSITION, r.uniform() );
+    }
+    // Oscillator 2: as the first in a third of them; else a wave of its own, often an octave away, the blend anywhere.
+    if ( r.uniform() < 0.67f )
+    {
+        const float other = r.uniform();
+        set( poly::WAVE2,
+             1.0f + ( other < 0.5f
+                          ? tableOf( "Classic" )
+                          : ( other < 0.72f ? tableOf( "PWM" ) : static_cast<float>( r.below( WavetableCount ) ) ) ) );
+        set( poly::POSITION2, r.uniform() );
+        const float apart = r.uniform();
+        set( poly::OSC2_PITCH,
+             apart < 0.4f ? 1.0f
+                          : ( apart < 0.68f ? 2.0f : ( apart < 0.82f ? 0.0f : ( apart < 0.92f ? 4.0f : 3.0f ) ) ) );
+        set( poly::OSC_MIX, between( 0.15f, 0.75f ) );
+        if ( r.uniform() < 0.25f ) set( poly::FM, ratio( 0.08f, 0.8f ) );
+    }
+    if ( r.uniform() < 0.35f )
+    {
+        set( poly::SUB, between( 0.25f, 0.9f ) );
+        set( poly::SUB_WAVE, static_cast<float>( r.below( 4 ) ) );
+        set( poly::SUB_OCTAVE, 0.0f );
+    }
+    set( poly::SCAN, r.uniform() < 0.4f ? between( 0.0f, 0.05f ) : between( 0.1f, 1.0f ) );
+    set( poly::SCAN_RATE, ratio( 0.02f, 0.6f ) );
+    // A pulse's width moves, or it is only another pulse: from a slow breath to the analog polysynths' shimmer.
+    if ( valueOf( p, store, poly::TABLE ) == tableOf( "PWM" ) ||
+         valueOf( p, store, poly::WAVE2 ) == 1.0f + tableOf( "PWM" ) )
+    {
+        set( poly::SCAN, between( 0.3f, 1.0f ) );
+        set( poly::SCAN_RATE, ratio( 0.08f, 0.9f ) );
+    }
+    set( poly::DETUNE, between( 1.0f, 12.0f ) );
+    set( poly::SPREAD, r.uniform() );
+    set( poly::CHORUS, r.uniform() < 0.35f ? 0.0f : between( 0.2f, 1.0f ) );
+    // The filter: the group's, or another one's low pass; from nearly closed to open.
+    if ( r.uniform() < 0.35f )
+    {
+        set( poly::FILTER, static_cast<float>( r.below( FilterModels ) ) );
+        set( poly::FILTER_MODE, 0.0f );
+    }
+    if ( valueOf( p, store, poly::CUTOFF ) >= 200.0f ) set( poly::CUTOFF, ratio( 220.0f, 6000.0f ) );
+    set( poly::RESONANCE, r.uniform() < 0.6f ? between( 0.0f, 0.3f ) : between( 0.3f, 0.75f ) );
+    // The envelopes: struck, breathed or swelling; held or falling back; the filter with the loudness or in its own time.
+    set( poly::ATTACK, ratio( 0.015f, 2.8f ) );
+    set( poly::RELEASE, ratio( 0.6f, 7.0f ) );
+    if ( r.uniform() < 0.3f )
+    {
+        set( poly::AMP_DECAY, ratio( 0.4f, 4.0f ) );
+        set( poly::AMP_SUSTAIN, between( 0.25f, 0.7f ) );
+    }
+    set( poly::ENV_AMOUNT, r.uniform() < 0.3f ? between( 0.0f, 0.4f ) : between( 0.4f, 3.5f ) );
+    if ( r.uniform() < 0.55f )
+    {
+        set( poly::FILT_LINK, 0.0f );
+        set( poly::FILT_ATTACK, ratio( 0.02f, 6.0f ) );
+        set( poly::FILT_DECAY, ratio( 0.3f, 8.0f ) );
+        set( poly::FILT_SUSTAIN, r.uniform() );
+    }
+    // The second body and the motion.
+    std::string recipe = padRecipes( group )[static_cast<size_t>( r.below( 4 ) )];
+    if ( r.uniform() < 0.4f )
+        recipe = std::string( PadToneNames[1 + r.below( PadToneCount - 1 )] ) + " " +
+                 PadMotionNames[r.below( PadMotionCount )];
+    for ( const auto &[word, chance] : std::initializer_list<std::pair<const char *, float>>{
+              { " air", 0.1f }, { " dust", 0.15f }, { " low", 0.15f }, { " fast", 0.1f } } )
+        if ( r.uniform() < chance ) recipe += word;
+    PadLayerSettings b = padBody( recipe.c_str(), r.uniform(), r );
+    const float      share = r.uniform();
+    if ( share < 0.15f ) b.m_mix = 0.0f;
+    if ( share > 0.8f ) b.m_mix = 1.0f;
+    set( poly::TONE, static_cast<float>( b.m_mix > 0.0f ? b.m_tone : 0 ) );
+    set( poly::TONE_MIX, b.m_mix );
+    set( poly::TONE_COLOUR, b.m_colour );
+    set( poly::TONE_WALK, b.m_walk );
+    set( poly::TONE_RATE, b.m_walkHz );
+    set( poly::DUST, b.m_dust );
+    set( poly::AIR, b.m_air );
+    set( poly::LOW, b.m_low );
+    set( poly::MOTION, static_cast<float>( b.m_motion ) );
+    set( poly::MOTION_DEPTH, b.m_depth );
+    set( poly::MOTION_RATE, b.m_rateHz );
+    set( poly::MOTION_TINT, b.m_tint );
+}
+
+/**
+ * @brief A pad's name from what is heard: how bright it stands in its group (the adjective), what carries it, how it moves.
+ * @param[in]     p      the preset, still named by the grid
+ * @param[in]     v      its place in the group: eight rows from dark to bright
+ * @param[in,out] taken  the names given so far
+ * @return a name no other pad has
+ */
+std::string padName( const SoundPreset &p, int v, std::set<std::string> &taken )
+{
+    static const char *const Tones[PadToneCount][4] = {
+        { "Waves", "Cycles", "Currents", "Signals" },    { "Strings", "Violins", "Consort", "Arco" },
+        { "Choir", "Voices", "Chorale", "Vespers" },     { "Monks", "Cloister", "Chant", "Abbey" },
+        { "Organ", "Drawbars", "Manuals", "Harmonium" }, { "Pipes", "Flutes", "Diapason", "Principal" },
+        { "Glass", "Crystal", "Goblets", "Prism" },      { "Hollow", "Cavern", "Hull", "Shell" },
+        { "Octaves", "Spires", "Columns", "Towers" },    { "Brass", "Horns", "Bugles", "Cornets" },
+        { "Breath", "Wind", "Sigh", "Whisper" },         { "Abyss", "Trench", "Depths", "Undertow" },
+        { "Nebula", "Galaxy", "Cosmos", "Starfield" },   { "Overtones", "Harmonics", "Partials", "Spectrum" },
+        { "Fantasia", "Bells", "Chimes", "Carillon" },   { "Reeds", "Oboes", "Bassoons", "Shawms" }
+    };
+    static const char *const Basics[5][4] = { { "Sines", "Ripples", "Rays", "Orbs" },
+                                              { "Triangles", "Deltas", "Pyramids", "Facets" },
+                                              { "Saws", "Blades", "Ridges", "Sierra" },
+                                              { "Squares", "Blocks", "Plateaus", "Grids" },
+                                              { "Pulses", "Needles", "Slits", "Beacons" } };
+    static const char *const Moves[PadMotionCount][4] = {
+        { "Calm", "Rest", "Repose", "Silence" },    { "Ensemble", "Shimmer", "Chorus", "Unison" },
+        { "Phase", "Swirl", "Drift", "Eddy" },      { "Flange", "Jet", "Comb", "Stream" },
+        { "Vowel", "Mantra", "Murmur", "Speech" },  { "Rotor", "Whirl", "Carousel", "Spin" },
+        { "Space", "Expanse", "Horizon", "Field" }, { "Spiral", "Ascent", "Helix", "Vortex" },
+        { "Tide", "Surf", "Surge", "Swell" },       { "Bloom", "Halo", "Dawn", "Aura" }
+    };
+    static const ParamStore store;
+    const auto              knob = [&]( int k ) { return valueOf( p, store, k ); };
+    const int          tone = static_cast<int>( knob( poly::TONE ) ), motion = static_cast<int>( knob( poly::MOTION ) );
+    const char *const *body = Tones[knob( poly::TONE_MIX ) > 0.5f ? tone : 0];
+    if ( body == Tones[0] && knob( poly::TABLE ) == tableOf( "Classic" ) )
+        body = Basics[std::clamp( static_cast<int>( std::lround( 4.0f * knob( poly::POSITION ) ) ), 0, 4 )];
+    if ( body == Tones[0] && knob( poly::TABLE ) == tableOf( "PWM" ) ) body = Basics[4];
+    const std::string adjective = p.m_name.substr( 0, p.m_name.find( ' ' ) );
+    for ( int i = 0; i < 16; ++i )
+    {
+        const std::string name = adjective + " " + body[( v + i ) % 4] + " " + Moves[motion][( v / 4 + i / 4 + i ) % 4];
+        if ( taken.insert( name ).second ) return name;
+    }
+    for ( int i = 2;; ++i )   // sixteen of a kind: a number
+    {
+        const std::string name =
+            adjective + " " + body[v % 4] + " " + Moves[motion][v / 4 % 4] + " " + std::to_string( i );
+        if ( taken.insert( name ).second ) return name;
+    }
+}
+
+/**
+ * @brief One preset of a group, its knobs from the axes, then its filter, its modulations and its oscillators.
+ * @param[in] m          the module
+ * @param[in] s          its names and groups
+ * @param[in] g          the group, the further ones (PresetsMore.cpp) behind the synth's own
+ * @param[in] v          its place on the grid, 0..63
+ * @param[in] candidate  the number of its draw (PresetPicks.inl), free of the grid; else -1
+ * @return the preset
+ */
+SoundPreset one( ModuleE m, const Synth &s, size_t g, int v, int candidate )
+{
+    static const ParamStore       store;
+    const std::vector<MoreGroup> &more = moreGroups( m );
+    const size_t                  first = s.m_groups.size();
+    const MoreGroup              *extra = g >= first ? &more[g - first] : nullptr;
+    const std::string             group = extra ? extra->m_name : s.m_groups[g].m_name;
+    const char *const            *nouns = extra ? extra->m_nouns : s.m_groups[g].m_nouns;
+    const int                     row = extra ? extra->m_adjectives : s.m_groups[g].m_adjectives;
+    const std::vector<Axis>      &axes = extra ? extra->m_axes : s.m_groups[g].m_axes;
+    const int                     a = v / 8, n = v % 8;
+    const bool                    drawn = candidate >= 0;
+    SoundPreset                   p;
+    p.m_group = group;
+    p.m_name = std::string( s.m_adjectives[row][a] ) + " " + nouns[n];
+    Rng rng;
+    rng.seed( mixSeed( 0x5E7u + 131u * static_cast<uint64_t>( m ) + 17u * g,
+                       static_cast<uint64_t>( drawn ? 1000 + candidate : v ) ) );
+    const float across = drawn ? rng.uniform() : 0.0f, down = drawn ? rng.uniform() : 0.0f;
+    for ( const Axis &ax : axes )
+    {
+        // Where on the knob's range: the adjective's row or the noun's column (with a little of its own), or a draw.
+        float t = ax.m_axis == 'A' ? ( drawn ? down : a / 7.0f )
+                                   : ( ax.m_axis == 'B' ? ( drawn ? across : n / 7.0f ) : rng.uniform() );
+        if ( ax.m_axis != 'R' ) t = std::clamp( t + 0.12f * ( rng.uniform() - 0.5f ), 0.0f, 1.0f );
+        const ParamDesc &d = store.desc( store.id( m, 0, ax.m_k ) );
+        float            value;
+        if ( d.m_curve == CurveE::LOG && ax.m_lo > 0.0f )
+            value = ax.m_lo * std::pow( ax.m_hi / ax.m_lo, t );
+        else
+            value = ax.m_lo + t * ( ax.m_hi - ax.m_lo );
+        if ( d.m_curve == CurveE::CHOICE || d.m_curve == CurveE::INT || d.m_curve == CurveE::TOGGLE )
+            value = std::round( value );
+        value = std::clamp( value, d.m_minValue, d.m_maxValue );
+        p.m_values.push_back( { ax.m_k, value } );
+    }
+    // The filter (26.09.2026): drawn after the axes, so every other knob keeps the value it had.
+    const std::vector<FilterChoice> &filters = extra ? extra->m_filters : filterChoices( m, group );
+    if ( !filters.empty() )
+    {
+        const FilterChoice &fc = filters[static_cast<size_t>( rng.below( static_cast<int>( filters.size() ) ) )];
+        const float         mode = fc.m_modeLo + ( fc.m_modeHi - fc.m_modeLo ) * rng.uniform();
+        const bool          voice = m == ModuleE::VOICE, isPoly = m == ModuleE::POLY;
+        p.m_values.push_back(
+            { voice ? voice::FILTER : ( isPoly ? poly::FILTER : lead::FILTER ), static_cast<float>( fc.m_model ) } );
+        p.m_values.push_back(
+            { voice ? voice::FILTER_MODE : ( isPoly ? poly::FILTER_MODE : lead::FILTER_MODE ), mode } );
+        if ( !isPoly ) p.m_values.push_back( { voice ? voice::FILTER_FM : lead::FILTER_FM, fc.m_fm } );
+        // The group's cutoffs were set for a 24 dB ladder: the 12 dB filters (SEM, Korg35, Polivoks, Wasp) are
+        // brighter at the same cutoff and go down, the diode ladder (steeper, its peak at the cutoff) and the Juno
+        // a little up -- so a group keeps its brightness whatever filter it drew.
+        static const float CutoffBy[FilterModels] = { 1.0f, 1.0f, 1.05f, 0.72f, 1.0f, 1.1f, 0.8f, 0.8f, 0.8f, 1.0f };
+        const int          cutoff = voice ? voice::CUTOFF : ( isPoly ? poly::CUTOFF : lead::CUTOFF );
+        const ParamDesc   &cd = store.desc( store.id( m, 0, cutoff ) );
+        for ( auto &e : p.m_values )
+            if ( e.first == cutoff )
+                e.second = std::clamp( e.second * CutoffBy[fc.m_model], cd.m_minValue, cd.m_maxValue );
+        // A low-pass cutoff on the Xpander's high and band passes left nothing of a sound with few overtones
+        // (23.12.2026: Glass Pad down to -78 LUFS). They start near the fundamental (the pad's lower still, its
+        // tables have the fewest), and the high pass keeps a shallow envelope, or every onset is cut away.
+        const int pole = fc.m_model == XpanderModel ? static_cast<int>( std::lround( 7.0f * mode ) ) : 0;
+        if ( pole >= 2 && pole <= 5 )
+        {
+            const bool high = pole >= 4;
+            const int  env = voice ? voice::ENV_AMOUNT : ( isPoly ? poly::ENV_AMOUNT : lead::ENV_AMOUNT );
+            for ( auto &e : p.m_values )
+            {
+                if ( e.first == cutoff )
+                    e.second = std::max( cd.m_minValue, ( high ? 0.12f : 0.3f ) * ( isPoly ? 0.4f : 1.0f ) * e.second );
+                if ( e.first == env && high ) e.second = std::min( e.second, 1.0f );
+            }
+        }
+    }
+    // The modulation (26.09.2026): drawn after the filter, so the knobs above keep their values. The group's own
+    // first, then one to three of the synth's pool; every atom gets the next free LFO and slot of the matrix (the
+    // mod envelope one at most), and the foundation no pitch.
+    {
+        const int count = ParamStore::moduleCount( m );
+        auto      indexOf = [&]( const std::string &key )
+        {
+            for ( int k = 0; k < count; ++k )
+                if ( key == store.desc( store.id( m, 0, k ) ).m_key ) return k;
+            return -1;
+        };
+        const bool small = m == ModuleE::TAPE || m == ModuleE::STRINGS;
+        const int  maxLfo = small ? 2 : Lfos, maxSlot = small ? 4 : ModSlots;
+        int        lfo = 0, slot = 0;
+        bool       env = false;
+        auto       apply = [&]( const std::vector<KnobRange> &knobs )
+        {
+            bool needLfo = false, needSlot = false, needEnv = false;
+            for ( const KnobRange &kr : knobs )
+            {
+                const std::string key = kr.m_key;
+                needLfo = needLfo || key.find( '@' ) != std::string::npos;
+                needSlot = needSlot || key.find( '#' ) != std::string::npos;
+                needEnv = needEnv || key.rfind( "mod_", 0 ) == 0;
+            }
+            if ( ( needLfo && lfo >= maxLfo ) || ( needSlot && slot >= maxSlot ) || ( needEnv && env ) ) return false;
+            const int L = needLfo ? ++lfo : 0, S = needSlot ? ++slot : 0;
+            env = env || needEnv;
+            for ( const KnobRange &kr : knobs )
+            {
+                std::string key = kr.m_key;
+                if ( const size_t at = key.find( '@' ); at != std::string::npos )
+                    key.replace( at, 1, std::to_string( L ) );
+                if ( const size_t at = key.find( '#' ); at != std::string::npos )
+                    key.replace( at, 1, std::to_string( S ) );
+                const int k = indexOf( key );
+                if ( k < 0 ) continue;
+                const ParamDesc &d = store.desc( store.id( m, 0, k ) );
+                const float      t = rng.uniform();
+                float value = d.m_curve == CurveE::LOG && kr.m_lo > 0.0f ? kr.m_lo * std::pow( kr.m_hi / kr.m_lo, t )
+                                                                         : kr.m_lo + t * ( kr.m_hi - kr.m_lo );
+                if ( kr.m_lo == -1.0f && kr.m_hi == -1.0f )
+                    value = static_cast<float>( L );   // the atom's own LFO as the source
+                if ( d.m_curve == CurveE::CHOICE || d.m_curve == CurveE::INT || d.m_curve == CurveE::TOGGLE )
+                    value = std::round( value );
+                p.m_values.push_back( { k, std::clamp( value, d.m_minValue, d.m_maxValue ) } );
+            }
+            return true;
+        };
+        const std::vector<ModRecipe> &recipes = extra ? extra->m_mods : modRecipes( m, group );
+        if ( !recipes.empty() )
+        {
+            const ModRecipe &r = recipes[static_cast<size_t>( rng.below( static_cast<int>( recipes.size() ) ) )];
+            if ( rng.uniform() < r.m_chance )
+            {
+                // A "+" parts a recipe into modulations of their own, each with its LFO and its slot.
+                std::vector<KnobRange> part;
+                for ( const KnobRange &kr : r.m_knobs )
+                    if ( kr.m_key[0] == '+' )
+                    {
+                        apply( part );
+                        part.clear();
+                    }
+                    else
+                        part.push_back( kr );
+                apply( part );
+            }
+        }
+        const std::vector<ModAtom> &pool = modPool( m );
+        if ( !pool.empty() )
+        {
+            const bool         steady = foundation( m, group );
+            std::vector<bool>  used( pool.size(), false );
+            static const float More[3] = { 0.85f, 0.55f, 0.25f };
+            for ( float chance : More )
+            {
+                if ( rng.uniform() >= chance ) break;
+                for ( int tries = 0; tries < 6; ++tries )
+                {
+                    const size_t pick = static_cast<size_t>( rng.below( static_cast<int>( pool.size() ) ) );
+                    if ( used[pick] || ( steady && pool[pick].m_pitch ) ) continue;
+                    used[pick] = true;
+                    apply( pool[pick].m_knobs );
+                    break;
+                }
+            }
+        }
+        // The VCO (Vco.h), drawn after all of the above, which keeps its values. The sync sweep takes the next
+        // free slot: the filter envelope on VCO 2's pitch.
+        const std::vector<VcoChoice> &vcos = extra ? extra->m_vcos : vcoChoices( m, group );
+        if ( !vcos.empty() )
+        {
+            const VcoChoice &vc = vcos[static_cast<size_t>( rng.below( static_cast<int>( vcos.size() ) ) )];
+            p.m_values.push_back( { indexOf( "vco" ), static_cast<float>( vc.m_model ) } );
+            if ( vc.m_sync )
+            {
+                p.m_values.push_back( { indexOf( "sync" ), 1.0f } );
+                p.m_values.push_back( { indexOf( "osc2_pitch" ),
+                                        std::round( vc.m_osc2Lo + ( vc.m_osc2Hi - vc.m_osc2Lo ) * rng.uniform() ) } );
+                const float amount = vc.m_sweep * ( 0.6f + 0.4f * rng.uniform() );
+                if ( slot < maxSlot )
+                {
+                    const std::string sweep = "mod" + std::to_string( ++slot );
+                    p.m_values.push_back( { indexOf( sweep + "_src" ), 6.0f } );    // the filter envelope
+                    p.m_values.push_back( { indexOf( sweep + "_dst" ), 11.0f } );   // on VCO 2's pitch
+                    p.m_values.push_back( { indexOf( sweep + "_amt" ), amount } );
+                }
+            }
+            else if ( vc.m_osc2Hi != 0.0f )   // VCO 2 an interval away, as it is
+                p.m_values.push_back( { indexOf( "osc2_pitch" ),
+                                        std::round( vc.m_osc2Lo + ( vc.m_osc2Hi - vc.m_osc2Lo ) * rng.uniform() ) } );
+            if ( vc.m_cross > 0.0f )
+                p.m_values.push_back( { indexOf( "cross_mod" ), vc.m_cross * ( 0.5f + 0.5f * rng.uniform() ) } );
+        }
+    }
+    // The pad synth's analog groups, on a VCO model's waves now and then (Wavetable.h).
+    if ( m == ModuleE::POLY )
+    {
+        const std::vector<PolyTable> &tables = extra ? extra->m_tables : polyTables( group );
+        if ( !tables.empty() )
+        {
+            const PolyTable &pt = tables[static_cast<size_t>( rng.below( static_cast<int>( tables.size() ) ) )];
+            const float      pos = pt.m_posLo + ( pt.m_posHi - pt.m_posLo ) * rng.uniform();
+            for ( auto &e : p.m_values )
+            {
+                if ( e.first == poly::TABLE ) e.second = tableOf( pt.m_table );
+                if ( e.first == poly::POSITION ) e.second = pos;
+            }
+        }
+    }
+    if ( drawn ) switch ( m )
+        {
+        case ModuleE::POLY: widenPad( p, group, store, rng ); break;
+        case ModuleE::VOICE:
+        case ModuleE::LEAD:
+        case ModuleE::DRONE:
+            widenVoice( p, m, foundation( m, group ), rng );
+            if ( m != ModuleE::VOICE ) widenBody( p, m, rng );
+            break;
+        case ModuleE::TAPE: widenTape( p, rng ); break;
+        case ModuleE::STRINGS: widenStrings( p, rng ); break;
+        case ModuleE::DRUMS: widenDrums( p, rng ); break;
+        case ModuleE::GUITAR: widenGuitar( p, rng ); break;
+        default: break;
+        }
+    return p;
+}
+
+/**
  * @brief The sixty-four presets of every group of a synth, the knob values from the axes (Presets.h): the first sixteen
  *        groups, whose filters, modulations and oscillators stand in the tables above, and the further ones, which carry
  *        their own (PresetsMore.cpp).
@@ -2205,221 +3019,17 @@ const std::vector<PolyTable> &polyTables( const std::string &group )
  */
 std::vector<SoundPreset> build( ModuleE m, const Synth &s )
 {
-    ParamStore                    store;
-    std::vector<SoundPreset>      out;
-    const std::vector<MoreGroup> &more = moreGroups( m );
-    const size_t                  first = s.m_groups.size();
-    out.reserve( ( first + more.size() ) * 64 );
-    for ( size_t g = 0; g < first + more.size(); ++g )
-    {
-        const MoreGroup         *extra = g >= first ? &more[g - first] : nullptr;
-        const std::string        group = extra ? extra->m_name : s.m_groups[g].m_name;
-        const char *const       *nouns = extra ? extra->m_nouns : s.m_groups[g].m_nouns;
-        const int                row = extra ? extra->m_adjectives : s.m_groups[g].m_adjectives;
-        const std::vector<Axis> &axes = extra ? extra->m_axes : s.m_groups[g].m_axes;
+    std::vector<SoundPreset> out;
+    const size_t             groups = s.m_groups.size() + moreGroups( m ).size();
+    out.reserve( groups * 64 );
+    std::set<std::string> taken;
+    for ( size_t g = 0; g < groups; ++g )
         for ( int v = 0; v < 64; ++v )
         {
-            const int   a = v / 8, n = v % 8;
-            SoundPreset p;
-            p.m_group = group;
-            p.m_name = std::string( s.m_adjectives[row][a] ) + " " + nouns[n];
-            Rng rng;
-            rng.seed( mixSeed( 0x5E7u + 131u * static_cast<uint64_t>( m ) + 17u * g, static_cast<uint64_t>( v ) ) );
-            for ( const Axis &ax : axes )
-            {
-                // Where on the knob's range: the adjective's row or the noun's column (with a little of its own), or a draw.
-                float t = ax.m_axis == 'A' ? a / 7.0f : ( ax.m_axis == 'B' ? n / 7.0f : rng.uniform() );
-                if ( ax.m_axis != 'R' ) t = std::clamp( t + 0.12f * ( rng.uniform() - 0.5f ), 0.0f, 1.0f );
-                const ParamDesc &d = store.desc( store.id( m, 0, ax.m_k ) );
-                float            value;
-                if ( d.m_curve == CurveE::LOG && ax.m_lo > 0.0f )
-                    value = ax.m_lo * std::pow( ax.m_hi / ax.m_lo, t );
-                else
-                    value = ax.m_lo + t * ( ax.m_hi - ax.m_lo );
-                if ( d.m_curve == CurveE::CHOICE || d.m_curve == CurveE::INT || d.m_curve == CurveE::TOGGLE )
-                    value = std::round( value );
-                value = std::clamp( value, d.m_minValue, d.m_maxValue );
-                p.m_values.push_back( { ax.m_k, value } );
-            }
-            // The filter (26.09.2026): drawn after the axes, so every other knob keeps the value it had.
-            const std::vector<FilterChoice> &filters = extra ? extra->m_filters : filterChoices( m, group );
-            if ( !filters.empty() )
-            {
-                const FilterChoice &fc =
-                    filters[static_cast<size_t>( rng.below( static_cast<int>( filters.size() ) ) )];
-                const float mode = fc.m_modeLo + ( fc.m_modeHi - fc.m_modeLo ) * rng.uniform();
-                const bool  voice = m == ModuleE::VOICE, isPoly = m == ModuleE::POLY;
-                p.m_values.push_back( { voice ? voice::FILTER : ( isPoly ? poly::FILTER : lead::FILTER ),
-                                        static_cast<float>( fc.m_model ) } );
-                p.m_values.push_back(
-                    { voice ? voice::FILTER_MODE : ( isPoly ? poly::FILTER_MODE : lead::FILTER_MODE ), mode } );
-                if ( !isPoly ) p.m_values.push_back( { voice ? voice::FILTER_FM : lead::FILTER_FM, fc.m_fm } );
-                // The group's cutoffs were set for a 24 dB ladder: the 12 dB filters (SEM, Korg35, Polivoks, Wasp) are
-                // brighter at the same cutoff and go down, the diode ladder (steeper, its peak at the cutoff) and the Juno
-                // a little up -- so a group keeps its brightness whatever filter it drew.
-                static const float CutoffBy[FilterModels] = { 1.0f, 1.0f, 1.05f, 0.72f, 1.0f,
-                                                              1.1f, 0.8f, 0.8f,  0.8f,  1.0f };
-                const int          cutoff = voice ? voice::CUTOFF : ( isPoly ? poly::CUTOFF : lead::CUTOFF );
-                const ParamDesc   &cd = store.desc( store.id( m, 0, cutoff ) );
-                for ( auto &e : p.m_values )
-                    if ( e.first == cutoff )
-                        e.second = std::clamp( e.second * CutoffBy[fc.m_model], cd.m_minValue, cd.m_maxValue );
-                // A low-pass cutoff on the Xpander's high and band passes left nothing of a sound with few overtones
-                // (23.12.2026: Glass Pad down to -78 LUFS). They start near the fundamental (the pad's lower still, its
-                // tables have the fewest), and the high pass keeps a shallow envelope, or every onset is cut away.
-                const int pole = fc.m_model == XpanderModel ? static_cast<int>( std::lround( 7.0f * mode ) ) : 0;
-                if ( pole >= 2 && pole <= 5 )
-                {
-                    const bool high = pole >= 4;
-                    const int  env = voice ? voice::ENV_AMOUNT : ( isPoly ? poly::ENV_AMOUNT : lead::ENV_AMOUNT );
-                    for ( auto &e : p.m_values )
-                    {
-                        if ( e.first == cutoff )
-                            e.second = std::max( cd.m_minValue,
-                                                 ( high ? 0.12f : 0.3f ) * ( isPoly ? 0.4f : 1.0f ) * e.second );
-                        if ( e.first == env && high ) e.second = std::min( e.second, 1.0f );
-                    }
-                }
-            }
-            // The modulation (26.09.2026): drawn after the filter, so the knobs above keep their values. The group's own
-            // first, then one to three of the synth's pool; every atom gets the next free LFO and slot of the matrix (the
-            // mod envelope one at most), and the foundation no pitch.
-            {
-                const int count = ParamStore::moduleCount( m );
-                auto      indexOf = [&]( const std::string &key )
-                {
-                    for ( int k = 0; k < count; ++k )
-                        if ( key == store.desc( store.id( m, 0, k ) ).m_key ) return k;
-                    return -1;
-                };
-                const bool small = m == ModuleE::TAPE || m == ModuleE::STRINGS;
-                const int  maxLfo = small ? 2 : Lfos, maxSlot = small ? 4 : ModSlots;
-                int        lfo = 0, slot = 0;
-                bool       env = false;
-                auto       apply = [&]( const std::vector<KnobRange> &knobs )
-                {
-                    bool needLfo = false, needSlot = false, needEnv = false;
-                    for ( const KnobRange &kr : knobs )
-                    {
-                        const std::string key = kr.m_key;
-                        needLfo = needLfo || key.find( '@' ) != std::string::npos;
-                        needSlot = needSlot || key.find( '#' ) != std::string::npos;
-                        needEnv = needEnv || key.rfind( "mod_", 0 ) == 0;
-                    }
-                    if ( ( needLfo && lfo >= maxLfo ) || ( needSlot && slot >= maxSlot ) || ( needEnv && env ) )
-                        return false;
-                    const int L = needLfo ? ++lfo : 0, S = needSlot ? ++slot : 0;
-                    env = env || needEnv;
-                    for ( const KnobRange &kr : knobs )
-                    {
-                        std::string key = kr.m_key;
-                        if ( const size_t at = key.find( '@' ); at != std::string::npos )
-                            key.replace( at, 1, std::to_string( L ) );
-                        if ( const size_t at = key.find( '#' ); at != std::string::npos )
-                            key.replace( at, 1, std::to_string( S ) );
-                        const int k = indexOf( key );
-                        if ( k < 0 ) continue;
-                        const ParamDesc &d = store.desc( store.id( m, 0, k ) );
-                        const float      t = rng.uniform();
-                        float            value = d.m_curve == CurveE::LOG && kr.m_lo > 0.0f
-                                                     ? kr.m_lo * std::pow( kr.m_hi / kr.m_lo, t )
-                                                     : kr.m_lo + t * ( kr.m_hi - kr.m_lo );
-                        if ( kr.m_lo == -1.0f && kr.m_hi == -1.0f )
-                            value = static_cast<float>( L );   // the atom's own LFO as the source
-                        if ( d.m_curve == CurveE::CHOICE || d.m_curve == CurveE::INT || d.m_curve == CurveE::TOGGLE )
-                            value = std::round( value );
-                        p.m_values.push_back( { k, std::clamp( value, d.m_minValue, d.m_maxValue ) } );
-                    }
-                    return true;
-                };
-                const std::vector<ModRecipe> &recipes = extra ? extra->m_mods : modRecipes( m, group );
-                if ( !recipes.empty() )
-                {
-                    const ModRecipe &r =
-                        recipes[static_cast<size_t>( rng.below( static_cast<int>( recipes.size() ) ) )];
-                    if ( rng.uniform() < r.m_chance )
-                    {
-                        // A "+" parts a recipe into modulations of their own, each with its LFO and its slot.
-                        std::vector<KnobRange> part;
-                        for ( const KnobRange &kr : r.m_knobs )
-                            if ( kr.m_key[0] == '+' )
-                            {
-                                apply( part );
-                                part.clear();
-                            }
-                            else
-                                part.push_back( kr );
-                        apply( part );
-                    }
-                }
-                const std::vector<ModAtom> &pool = modPool( m );
-                if ( !pool.empty() )
-                {
-                    const bool         steady = foundation( m, group );
-                    std::vector<bool>  used( pool.size(), false );
-                    static const float More[3] = { 0.85f, 0.55f, 0.25f };
-                    for ( float chance : More )
-                    {
-                        if ( rng.uniform() >= chance ) break;
-                        for ( int tries = 0; tries < 6; ++tries )
-                        {
-                            const size_t pick = static_cast<size_t>( rng.below( static_cast<int>( pool.size() ) ) );
-                            if ( used[pick] || ( steady && pool[pick].m_pitch ) ) continue;
-                            used[pick] = true;
-                            apply( pool[pick].m_knobs );
-                            break;
-                        }
-                    }
-                }
-                // The VCO (Vco.h), drawn after all of the above, which keeps its values. The sync sweep takes the next
-                // free slot: the filter envelope on VCO 2's pitch.
-                const std::vector<VcoChoice> &vcos = extra ? extra->m_vcos : vcoChoices( m, group );
-                if ( !vcos.empty() )
-                {
-                    const VcoChoice &vc = vcos[static_cast<size_t>( rng.below( static_cast<int>( vcos.size() ) ) )];
-                    p.m_values.push_back( { indexOf( "vco" ), static_cast<float>( vc.m_model ) } );
-                    if ( vc.m_sync )
-                    {
-                        p.m_values.push_back( { indexOf( "sync" ), 1.0f } );
-                        p.m_values.push_back(
-                            { indexOf( "osc2_pitch" ),
-                              std::round( vc.m_osc2Lo + ( vc.m_osc2Hi - vc.m_osc2Lo ) * rng.uniform() ) } );
-                        const float amount = vc.m_sweep * ( 0.6f + 0.4f * rng.uniform() );
-                        if ( slot < maxSlot )
-                        {
-                            const std::string sweep = "mod" + std::to_string( ++slot );
-                            p.m_values.push_back( { indexOf( sweep + "_src" ), 6.0f } );    // the filter envelope
-                            p.m_values.push_back( { indexOf( sweep + "_dst" ), 11.0f } );   // on VCO 2's pitch
-                            p.m_values.push_back( { indexOf( sweep + "_amt" ), amount } );
-                        }
-                    }
-                    else if ( vc.m_osc2Hi != 0.0f )   // VCO 2 an interval away, as it is
-                        p.m_values.push_back(
-                            { indexOf( "osc2_pitch" ),
-                              std::round( vc.m_osc2Lo + ( vc.m_osc2Hi - vc.m_osc2Lo ) * rng.uniform() ) } );
-                    if ( vc.m_cross > 0.0f )
-                        p.m_values.push_back(
-                            { indexOf( "cross_mod" ), vc.m_cross * ( 0.5f + 0.5f * rng.uniform() ) } );
-                }
-            }
-            // The pad synth's analog groups, on a VCO model's waves now and then (Wavetable.h).
-            if ( m == ModuleE::POLY )
-            {
-                const std::vector<PolyTable> &tables = extra ? extra->m_tables : polyTables( group );
-                if ( !tables.empty() )
-                {
-                    const PolyTable &pt = tables[static_cast<size_t>( rng.below( static_cast<int>( tables.size() ) ) )];
-                    const float      pos = pt.m_posLo + ( pt.m_posHi - pt.m_posLo ) * rng.uniform();
-                    for ( auto &e : p.m_values )
-                    {
-                        if ( e.first == poly::TABLE ) e.second = tableOf( pt.m_table );
-                        if ( e.first == poly::POSITION ) e.second = pos;
-                    }
-                }
-            }
-            out.push_back( std::move( p ) );
+            const size_t i = g * 64 + static_cast<size_t>( v );
+            out.push_back( one( m, s, g, v, pickOf( m, i ) ) );
+            if ( m == ModuleE::POLY ) out.back().m_name = padName( out.back(), v, taken );
         }
-    }
     return out;
 }
 
@@ -2427,18 +3037,26 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
 
 namespace
 {
-/** @brief A synth's level corrections (PresetTrims.inl; PresetHigh.inl lists what sounds far over its notes). */
+/** @brief A synth's level corrections (PresetTrims.inl). */
 struct Trims
 {
     const short *m_tenths;   ///< a preset's correction in tenths of a dB, by index
     int          m_count;    ///< how many were measured
 };
 #include "PresetTrims.inl"
-#include "PresetHigh.inl"
 /** @brief The synths in the order of PresetTrims.inl. */
 const ModuleE TrimmedSynths[PresetTrimSynths] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
                                                   ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS, ModuleE::GUITAR };
 }   // namespace
+
+SoundPreset presetCandidate( ModuleE module, int group, int candidate )
+{
+    const Synth *s = synthOf( module );
+    if ( s == nullptr ) return {};
+    const size_t g = static_cast<size_t>( std::max( 0, group ) );
+    return candidate >= 0 ? one( module, *s, g, 0, candidate )
+                          : one( module, *s, g, std::min( 63, -1 - candidate ), -1 );
+}
 
 const std::vector<SoundPreset> &factoryPresets( ModuleE module )
 {
@@ -2458,15 +3076,6 @@ const std::vector<SoundPreset> &factoryPresets( ModuleE module )
                                 n < static_cast<size_t>( PresetTrims[k].m_count );
                   ++n )
                 built[i][n].m_trimDb = 0.1f * static_cast<float>( PresetTrims[k].m_tenths[n] );
-        const auto high = [&]( const auto &list )
-        {
-            for ( const short n : list )
-                if ( static_cast<size_t>( n ) < built[i].size() ) built[i][static_cast<size_t>( n )].m_high = true;
-        };
-        if ( module == ModuleE::VOICE ) high( PresetHigh0 );
-        if ( module == ModuleE::LEAD ) high( PresetHigh1 );
-        if ( module == ModuleE::POLY ) high( PresetHigh5 );
-        if ( module == ModuleE::GUITAR ) high( PresetHigh7 );
         done[i] = true;
     }
     return built[i];

@@ -67,14 +67,22 @@ SHARED = (
     ("Core/include/@/fx/Dynamics.h", "brk", ("rite",)),
     ("Core/src/fx/Dynamics.cpp", "parh", ("brk", "rite", "idm", "cine")),
     ("Core/src/fx/Dynamics.cpp", "eph", ("tot", "phos")),
-    ("Core/include/@/Fft.h", "parh", ("brk", "rite", "phos", "idm", "cine", "eph")),
+    ("Core/include/@/PresetDraw.h", "parh", ("phos", "cine", "tot", "idm", "brk")),
+    ("Core/include/@/PresetWaves.h", "brk", ("tot", "idm")),
+    ("Core/include/@/PresetText.h", "brk", ("idm",)),
+    ("Tests/BankPool.h", "brk", ("idm",)),
+    ("Core/include/@/PresetWiden.h", "parh", ("phos",)),
+    ("Core/include/@/synth/KeysFinish.h", "parh", ("brk", "cine")),
+    ("Core/src/synth/KeysFinish.cpp", "parh", ("brk", "cine")),
+    ("Core/include/@/PresetDrums.h", "parh", ("tot",)),
+    ("Core/include/@/Fft.h", "parh", ("brk", "rite", "phos", "idm", "cine", "eph", "tot")),
     ("Core/include/@/synth/Field.h", "brk", ("cine",)),
     ("Core/src/synth/Field.cpp", "brk", ("cine",)),
     ("Core/include/@/synth/Filters.h", "brk", ("tot", "idm", "cine")),
     ("Core/include/@/compose/GestureEngine.h", "parh", ("tot",)),
     ("Core/src/compose/GestureEngine.cpp", "parh", ("tot",)),
-    ("Core/include/@/synth/Guitar.h", "brk", ("cine", "eph")),
-    ("Core/src/synth/Guitar.cpp", "brk", ("cine", "eph")),
+    ("Core/include/@/synth/Guitar.h", "brk", ("cine", "eph", "idm")),
+    ("Core/src/synth/Guitar.cpp", "brk", ("cine", "eph", "idm")),
     ("Core/include/@/fx/GuitarAmp.h", "brk", ("idm", "cine", "eph")),
     ("Core/src/fx/GuitarAmp.cpp", "brk", ("idm", "cine", "eph")),
     ("Core/include/@/fx/GuitarPedals.h", "brk", ("idm", "cine", "eph")),
@@ -96,6 +104,7 @@ SHARED = (
     ("Core/include/@/synth/Juno.h", "brk", ("idm",)),
     ("Core/src/synth/Juno.cpp", "brk", ("idm",)),
     ("Core/include/@/synth/Kick.h", "parh", ("tot",)),
+    ("Core/include/@/synth/KickLayer.h", "parh", ("tot", "phos")),
     ("Core/src/synth/Kick.cpp", "parh", ("tot",)),
     ("Core/include/@/synth/Kit.h", "parh", ("tot",)),
     ("Core/src/synth/Kit.cpp", "parh", ("tot",)),
@@ -109,6 +118,8 @@ SHARED = (
     ("Core/include/@/compose/Noise.h", "brk", ("rite", "idm")),
     ("Core/include/@/synth/Oscillator.h", "eph", ("parh", "brk", "tot", "idm", "cine")),
     ("Core/include/@/Oversample.h", "parh", ("brk", "tot", "rite", "idm", "cine", "eph")),
+    ("Core/include/@/synth/PadLayer.h", "eph", ("parh", "brk", "tot", "phos", "idm", "cine")),
+    ("Core/src/synth/PadLayer.cpp", "eph", ("parh", "brk", "tot", "phos", "idm", "cine")),
     ("Core/include/@/synth/PercKernel.h", "parh", ("tot", "phos")),
     ("Core/include/@/synth/Percussion.h", "rite", ("cine",)),
     ("Core/src/synth/Percussion.cpp", "rite", ("cine",)),
@@ -134,8 +145,8 @@ SHARED = (
     ("Core/src/fx/Spring.cpp", "brk", ("tot", "idm", "cine", "eph")),
     ("Core/include/@/synth/SubBass.h", "parh", ("tot",)),
     ("Core/src/synth/SubBass.cpp", "parh", ("tot",)),
-    ("Core/include/@/synth/Synth.h", "brk", ("tot",)),
-    ("Core/src/synth/Synth.cpp", "brk", ("tot",)),
+    ("Core/include/@/synth/Synth.h", "brk", ("tot", "idm")),
+    ("Core/src/synth/Synth.cpp", "brk", ("tot", "idm")),
     ("Core/include/@/fx/TapeEcho.h", "eph", ("parh", "brk", "tot", "idm", "cine")),
     ("Core/src/fx/TapeEcho.cpp", "eph", ("parh", "brk", "tot", "idm", "cine")),
     ("Core/include/@/synth/TapeKeys.h", "eph", ("brk", "cine")),
@@ -165,7 +176,12 @@ SHARED = (
     ("Core/src/synth/WaveTableDrawn.cpp", "parh", ("phos",)),
     ("Core/include/@/synth/WaveTableFile.h", "parh", ("phos",)),
     ("Core/src/synth/WaveTableFile.cpp", "parh", ("phos",)),
-    ("Core/src/synth/WavetableData.cpp", "eph", ("cine",)),
+    ("Core/include/@/synth/MonoWaves.h", "parh", ("phos",)),
+    ("Core/include/@/synth/Vco.h", "eph", ("cine", "tot", "idm", "brk")),
+    ("Core/include/@/synth/Wavetable.h", "eph", ("cine", "tot", "idm", "brk")),
+    ("Core/src/synth/Wavetable.cpp", "eph", ("cine", "tot", "idm", "brk")),
+    ("Core/src/synth/WavetableData.cpp", "eph", ("cine", "tot", "idm", "brk")),
+    ("Core/include/@/synth/WaveSource.h", "brk", ("tot", "idm")),
     ("Plugin/Frame.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Plugin/Frame.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Plugin/Jam.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
@@ -174,6 +190,8 @@ SHARED = (
     ("Plugin/LinkClock.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Plugin/UpdateCheck.h", "eph", ("parh", "brk", "tot", "rite", "idm", "cine")),
     ("Plugin/UpdateCheck.cpp", "eph", ("parh", "brk", "tot", "rite", "idm", "cine")),
+    ("Tests/PresetPool.h", "eph", ("parh", "brk", "tot", "phos", "idm", "cine", "rite")),
+    ("Tools/preset_select.py", "eph", ("parh", "brk", "tot", "phos", "idm", "cine", "rite")),
     ("Tools/renderapp/Mp3Writer.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/renderapp/Mp3Writer.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Tools/renderapp/RenderKit.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
@@ -240,6 +258,7 @@ def main():
     ap.add_argument("--dry", action="store_true", help="only name the copies that would be written")
     ap.add_argument("--to", choices=sorted(FAMILY), help="write the copies of one instrument only")
     ap.add_argument("--code", action="store_true", help="write also where more than comments changes")
+    ap.add_argument("--force", action="store_true", help="write also over a copy that was changed by hand")
     args = ap.parse_args()
     me = next(k for k, v in FAMILY.items() if os.path.isdir(os.path.join(REPO, "Core", "include", v[1])))
     root = os.path.dirname(REPO)
@@ -249,7 +268,11 @@ def main():
     if not args.check:
         if len(there) < len(FAMILY):
             sys.exit("sync_shared: the instruments' folders have to stand side by side to write the copies")
-        hashes, held, count = {who: {} for who in FAMILY}, [], 0
+        hashes, held, count, edited = {who: {} for who in FAMILY}, [], 0, []
+        last = {}
+        for who in FAMILY:
+            with open(os.path.join(there[who], "Tools", "family", "shared.json"), encoding="utf-8") as f:
+                last[who] = json.load(f)
         for name, home, copies in SHARED:
             s = text(os.path.join(there[home], path_in(home, name)))[0]
             hashes[home][name] = digest(s)
@@ -261,6 +284,11 @@ def main():
                 new = written(who, home, name, s)
                 hashes[who][name] = digest(new)
                 if new == old:
+                    continue
+                if old and not args.force and last[who].get(name) not in (None, digest(old)):
+                    # Neither the home's text nor the copy last written: somebody's work, in the wrong place.
+                    edited.append("%s (its home: %s)" % (os.path.relpath(dst, root), FAMILY[home][3]))
+                    hashes[who][name] = last[who][name]
                     continue
                 same = name.endswith(".py") or not old or code(new) == code(old)
                 if not same and not args.code:
@@ -284,6 +312,9 @@ def main():
                 json.dump(hashes[who], f, indent=1)
                 f.write("\n")
         print("sync_shared: %d files, %d copies %s" % (len(SHARED), count, "to write" if args.dry else "written"))
+        if edited:
+            print("sync_shared: left alone, changed by hand (move the change to the home, or --force):\n  " + "\n  ".join(edited))
+            return 1
         return 0
     with open(MANIFEST, encoding="utf-8") as f:
         hashes = json.load(f)

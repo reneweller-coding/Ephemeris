@@ -37,6 +37,7 @@ add_library(EphemerisCore STATIC
     src/fx/Bbd.cpp
     src/synth/Wavetable.cpp
     src/synth/WavetableData.cpp
+    src/synth/PadLayer.cpp
     src/synth/Poly.cpp
     src/synth/Guitar.cpp
     src/synth/GuitarString.cpp

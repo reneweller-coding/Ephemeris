@@ -6,6 +6,7 @@
  * engines tied to Phosphene's parameter tables, its harmony and a psytrance rhythm module, and this music
  * wants a handful of sounds late in a piece. This kit is eight instruments, one voice each, the classic
  * analogue recipes:
+ * Since 27.12.2026 every instrument has knobs of its own (DrumSettings); the defaults are the recipes below.
  * - **kick**: a sine whose pitch falls from about 170 Hz to `kickHz` in some tens of milliseconds, a
  *   quarter- to half-second decay, a click, a little drive;
  * - **snare**: two sine modes (180 and 330 Hz) and band-passed noise;
@@ -30,6 +31,27 @@ struct DrumSettings
     float m_kickHz = 50.0f;   ///< the register the kick's pitch ends in (on the root nearest it: DrumKit::kickOnRoot)
     float m_decay = 1.0f;     ///< scales every decay
     float m_tone = 0.5f;      ///< 0 dark .. 1 bright (hats, snare noise)
+    /** @name Each instrument's own (27.12.2026; Params.h, drums::KICK_DECAY and on)
+     *  @{ */
+    float m_kickDecay = 1.0f;      ///< a factor
+    float m_kickSweep = 170.0f;    ///< where the pitch falls from, Hz
+    float m_kickFall = 0.035f;     ///< how fast, s
+    float m_kickClick = 0.6f;      ///< the click
+    float m_kickDrive = 1.8f;      ///< the drive
+    float m_kickShape = 0.0f;      ///< sine .. triangle
+    float m_snareTune = 1.0f;      ///< a factor on the modes
+    float m_snareNoise = 0.5f;     ///< skin .. wires
+    float m_snareDecay = 1.0f;     ///< a factor
+    float m_snareColour = 1.0f;    ///< a factor on the noise's band
+    float m_hatTune = 1.0f;        ///< a factor on the squares
+    float m_hatNoise = 0.2f;       ///< metal .. noise
+    float m_hatDecay = 1.0f;       ///< a factor
+    float m_tomDecay = 1.0f;       ///< a factor
+    float m_tomFall = 0.5f;        ///< octaves, roughly
+    float m_tomSkin = 0.0f;        ///< the stroke's noise and a second mode
+    float m_rimTune = 1.0f;        ///< a factor
+    float m_shakerColour = 1.0f;   ///< a factor on the band
+    /** @} */
 };
 
 /** @brief The kit; stereo out. */

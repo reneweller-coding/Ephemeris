@@ -139,6 +139,8 @@ void PolySynth::set( const PolySettings &s )
     const bool modMoved = std::memcmp( &s.m_mod, &m_s.m_mod, sizeof( ModSettings ) ) != 0;
     m_s = s;
     m_table = &wavetable( s.m_table );
+    m_table2 = s.m_table2 > 0 ? &wavetable( s.m_table2 - 1 ) : m_table;
+    m_basic = &wavetable( 0 );
     m_times.setTimes( std::max( 0.005f, s.m_attackS ), s.m_ampDecayS, std::clamp( s.m_ampSustain, 0.0f, 1.0f ),
                       std::max( 0.05f, s.m_releaseS ) );
     m_ftimes.setTimes( s.m_filtAttackS, s.m_filtDecayS, std::clamp( s.m_filtSustain, 0.0f, 1.0f ), s.m_filtReleaseS );
@@ -158,9 +160,16 @@ void PolySynth::retune( Key &k )
             ( o == 0 ? -0.5 : 0.5 ) * static_cast<double>( m_s.m_detuneCents ) + static_cast<double>( k.m_drift[o] );
         if ( k.m_mod.active() && k.m_mod.targets( ModDestE::PITCH ) )
             cents += 100.0 * static_cast<double>( k.m_mo[static_cast<int>( ModDestE::PITCH )] );
-        const double hz = midiToHz( static_cast<double>( k.m_pitch ) + cents / 100.0 );
+        const double hz = midiToHz( static_cast<double>( k.m_pitch + ( o == 1 ? m_s.m_semis2 : 0 ) ) + cents / 100.0 );
         k.m_inc[o] = hz / m_sr;
-        k.m_level[o] = cycleLevelFor( hz, m_sr, k.m_level[o] );
+        // (FM's side bands need room: the table an octave or two darker.)
+        k.m_level[o] = cycleLevelFor( hz * ( 1.0 + 3.0 * static_cast<double>( m_s.m_fm ) ), m_sr, k.m_level[o] );
+        if ( o == 0 )
+        {
+            const double sub = hz / static_cast<double>( 1 << std::clamp( m_s.m_subOctaves, 1, 2 ) );
+            k.m_subInc = sub / m_sr;
+            k.m_subLevel = cycleLevelFor( sub, m_sr, k.m_subLevel );
+        }
     }
 }
 
@@ -196,7 +205,8 @@ void PolySynth::noteOn( int pitch, float velocity, int id )
         k->m_filt[0].clear();
         k->m_filt[1].clear();
         clearLanes( static_cast<int>( k - m_keys ) );
-        k->m_level[0] = k->m_level[1] = -1;
+        k->m_level[0] = k->m_level[1] = k->m_subLevel = -1;
+        k->m_subPhase = 0.0;
     }
     k->m_scanOffset = m_rng.uniform();
     k->m_env.copyTimes( m_times );
@@ -244,10 +254,17 @@ void PolySynth::process( float *L, float *R, int n )
 {
     const double       scanStep = static_cast<double>( m_s.m_scanHz ) * ControlStep / m_sr;
     const double       chorusInc = 0.45 / m_sr;
-    const float        spread = std::clamp( m_s.m_spread, 0.0f, 1.0f ), cross = 1.0f - spread;
     const float        chorus = std::clamp( m_s.m_chorus, 0.0f, 1.0f );
     const float        base = static_cast<float>( 0.007 * m_sr ), depth = static_cast<float>( 0.0025 * m_sr ) * chorus;
     const float        wet = 0.7f * chorus, norm = 1.0f / ( 1.0f + 0.5f * chorus );
+    // Two waves of their own stand nearer each other than two of one kind: hard to the sides the pad would lean.
+    const bool  own2 = m_s.m_table2 > 0 || m_s.m_semis2 != 0;
+    const float spread = std::clamp( m_s.m_spread, 0.0f, 1.0f ) * ( own2 ? 0.6f : 1.0f ), cross = 1.0f - spread;
+    const float mix = std::clamp( m_s.m_mix, 0.0f, 1.0f ), g1 = std::min( 1.0f, 2.0f - 2.0f * mix ),
+                g2 = std::min( 1.0f, 2.0f * mix ), fm = 0.45f * std::clamp( m_s.m_fm, 0.0f, 1.0f );
+    const float sub = 1.4f * std::clamp( m_s.m_sub, 0.0f, 1.0f );
+    const float subAt =
+        0.75f * std::clamp( m_s.m_subWave, 0.0f, 1.0f );   // the Classic table: the square at three quarters
     const float        keyGain = 0.3f / ( 1.0f + cross );
     const bool         hasTable = m_table != nullptr && !m_table->empty();
     const FilterModelE model = static_cast<FilterModelE>( std::clamp( m_s.m_filter, 0, FilterModels - 1 ) );
@@ -311,6 +328,8 @@ void PolySynth::process( float *L, float *R, int n )
                 if ( mod && k.m_mod.targets( ModDestE::TABLE_POS ) )
                     pos += k.m_mo[static_cast<int>( ModDestE::TABLE_POS )];
                 k.m_position = std::clamp( pos, 0.0f, 1.0f );
+                k.m_position2 = m_s.m_table2 > 0 ? std::clamp( m_s.m_position2 - ( pos - m_s.m_position ), 0.0f, 1.0f )
+                                                 : k.m_position;
                 float envOct = m_s.m_envOctaves * fe;
                 if ( m_s.m_envVelocity > 0.0f ) envOct *= 1.0f - m_s.m_envVelocity + m_s.m_envVelocity * k.m_velocity;
                 float octs = 0.5f * static_cast<float>( k.m_pitch - 60 ) / 12.0f + envOct;
@@ -326,8 +345,23 @@ void PolySynth::process( float *L, float *R, int n )
                 k.m_on = false;
                 continue;
             }
-            const float a = hasTable ? m_table->at( k.m_level[0], k.m_position, k.m_phase[0] ) : 0.0f;
-            const float b = hasTable ? m_table->at( k.m_level[1], k.m_position, k.m_phase[1] ) : 0.0f;
+            float  b = hasTable ? m_table2->at( k.m_level[1], k.m_position2, k.m_phase[1] ) : 0.0f;
+            double bent = k.m_phase[0];
+            if ( fm > 0.0f )
+            {
+                bent += static_cast<double>( fm * b );
+                bent -= std::floor( bent );
+            }
+            float a = hasTable ? m_table->at( k.m_level[0], k.m_position, bent ) : 0.0f;
+            a *= g1;
+            b *= g2;
+            float low = 0.0f;
+            if ( sub > 0.0f )
+            {
+                low = sub * m_basic->at( k.m_subLevel, subAt, k.m_subPhase );
+                k.m_subPhase += k.m_subInc;
+                if ( k.m_subPhase >= 1.0 ) k.m_subPhase -= 1.0;
+            }
             for ( int o = 0; o < 2; ++o )
             {
                 k.m_phase[o] += k.m_inc[o];
@@ -344,8 +378,8 @@ void PolySynth::process( float *L, float *R, int n )
                 kl[2 * ki] = kl[2 * ki + 1] = k.m_mod.targets( ModDestE::RESONANCE ) ? k.m_fk : fk;
                 ml[2 * ki] = ml[2 * ki + 1] = k.m_mod.targets( ModDestE::FILTER_MODE ) ? k.m_mode : m_s.m_filterMode;
             }
-            xin[2 * ki] = ( a + cross * b ) * amp;
-            xin[2 * ki + 1] = ( cross * a + b ) * amp;
+            xin[2 * ki] = ( a + cross * b + low ) * amp;
+            xin[2 * ki + 1] = ( cross * a + b + low ) * amp;
         }
         // The filters: every key's two in lanes, the comb key by key (its lines); then the keys summed in their order.
         if ( model == FilterModelE::COMB )

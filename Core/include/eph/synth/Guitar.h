@@ -23,7 +23,8 @@
  * 102(1), 1997), let ring (not damped at its end).
  *
  * **What sets the strings going** (guitar.excite): the pick; the bow (GuitarString::bow, the pick's place its place,
- * the pick's hardness its pressure, its speed rising over 120 ms; no pitch glide, its swing is constant); the EBow
+ * the pick's hardness its pressure, its speed rising over 120 ms; no pitch glide, its swing is constant; since
+ * 27.12.2026 a true stick and slip, played between the bridge and a seventh of the string, whatever the knob); the EBow
  * (GuitarString::ebow; the pick's hardness its gain, from 0.012 to 0.06), barely picked to start from and swelling out
  * of it; its harmonic mode the octave, a light finger on the octave's node holding the odd modes still and the EBow
  * a quarter of the string from the bridge, where the octave swings most. The bow and the EBow keep to their string
@@ -175,6 +176,11 @@ public:
      */
     void setVoiceLimit( int n ) { m_limit = n < 1 ? 1 : ( n > GuitarVoices ? GuitarVoices : n ); }
     /**
+     * @brief Tunes the whole guitar off A = 440 Hz (a piece's own tuning; the next note's strings take it).
+     * @param[in] cents  how far
+     */
+    void setTuning( double cents ) { m_a4 = 440.0 * std::exp2( cents / 1200.0 ); }
+    /**
      * @brief The beat now and the beats per sample (the synced LFOs, the reverse delay's window).
      * @param[in] beat            the beat
      * @param[in] beatsPerSample  the beats per sample
@@ -215,7 +221,7 @@ public:
             ScoreNote &s = out[n++];
             s.m_slot = static_cast<uint32_t>( i );
             s.m_born = static_cast<uint32_t>( v.m_order );
-            s.m_hz = 440.0 * std::exp2( ( v.m_pitch - 69 ) / 12.0 );
+            s.m_hz = m_a4 * std::exp2( ( v.m_pitch - 69 ) / 12.0 );
             s.m_gain = std::min( 1.0f, 4.0f * static_cast<float>( v.m_env ) * v.m_swell * v.m_level );
             s.m_voice = "guitar";
         }
@@ -291,6 +297,7 @@ private:
     double scale() const;
 
     double                       m_sr = 48000.0;           ///< the rate
+    double                       m_a4 = 440.0;             ///< what its A4 is tuned to, Hz
     uint64_t                     m_seed = 1;               ///< the strings' streams' seed
     GuitarSettings               m_s;                      ///< the settings
     int                          m_limit = GuitarVoices;   ///< setVoiceLimit
@@ -317,6 +324,7 @@ private:
     std::vector<float>           m_tr;                     ///< ... right
     std::vector<float>           m_fbLine;                 ///< the amp's sound on its way back to the strings
     int                          m_fbAt = 0;               ///< where it writes
+    double                       m_fbLow[2] = { 0.0, 0.0 };   ///< its low part, two poles
     int                          m_fbDelay = 211;          ///< its delay, samples (1.5 m)
     int                          m_ring = 0;               ///< samples the effects ring after the last string
     float                        m_ampDrive = 0.0f;        ///< the newest string's drive from the matrix, dB

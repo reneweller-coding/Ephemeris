@@ -79,30 +79,41 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
           { "filt_attack", "*decay", "filt_sustain", "filt_release", "filt_link", "env_velocity" } },
         { "Mod Envelope", F::ENVELOPE, { "mod_attack", "mod_decay", "mod_sustain", "mod_release" } }
     };
-    static const std::vector<GroupSpec> voice =
-        with( with( { { "Oscillators",
-                        F::SOURCE,
-                        { "vco", "wave", "detune", "pw", "drift", "drive", "osc2_pitch", "sync", "cross_mod" } },
-                      { "Wavetable", F::SOURCE, { "table", "table_pos", "table_mod" } },
-                      { "Filter",
-                        F::FILTER,
-                        { "filter", "*cutoff", "*resonance", "filter_mode", "env_amount", "keytrack", "accent",
-                          "filter_fm" } } },
-                    voiceEnvelopes ),
-              with( { { "Glide", F::MOTION, { "glide" } } }, lfos4 ) );
+    static const std::vector<GroupSpec> voice = with(
+        with( { { "Oscillators",
+                  F::SOURCE,
+                  { "vco", "wave", "detune", "pw", "drift", "drive", "osc2_pitch", "sync", "cross_mod" } },
+                { "Wavetable", F::SOURCE, { "table", "table_pos", "table_mod" } },
+                { "Mixer", F::SOURCE, { "wave2", "position2", "osc_mix", "sub", "sub_wave", "sub_octave", "noise" } },
+                { "Filter",
+                  F::FILTER,
+                  { "filter", "*cutoff", "*resonance", "filter_mode", "env_amount", "keytrack", "accent",
+                    "filter_fm" } } },
+              voiceEnvelopes ),
+        with( { { "Glide", F::MOTION, { "glide" } } }, lfos4 ) );
     static const std::vector<GroupSpec> lead = with(
-        with( with( { { "Oscillators",
-                        F::SOURCE,
-                        { "vco", "wave", "detune", "pw", "drift", "drive", "osc2_pitch", "sync", "cross_mod" } },
-                      { "Filter",
-                        F::FILTER,
-                        { "filter", "*cutoff", "*resonance", "filter_mode", "env_amount", "keytrack", "accent",
-                          "filter_fm" } } },
-                    voiceEnvelopes ),
-              with( { { "Performance", F::MOTION, { "glide", "vibrato", "vibrato_rate", "auto_pan" } } }, lfos4 ) ),
+        with(
+            with(
+                { { "Oscillators",
+                    F::SOURCE,
+                    { "vco", "wave", "detune", "pw", "drift", "drive", "osc2_pitch", "sync", "cross_mod" } },
+                  { "Wavetable", F::SOURCE, { "table", "table_pos", "table_mod" } },
+                  { "Mixer", F::SOURCE, { "wave2", "position2", "osc_mix", "sub", "sub_wave", "sub_octave", "noise" } },
+                  { "Filter",
+                    F::FILTER,
+                    { "filter", "*cutoff", "*resonance", "filter_mode", "env_amount", "keytrack", "accent",
+                      "filter_fm" } } },
+                voiceEnvelopes ),
+            with( { { "Second Body",
+                      F::SOURCE,
+                      { "tone", "tone_mix", "tone_colour", "tone_walk", "tone_rate", "dust", "air", "low" } },
+                    { "Motion", F::MOTION, { "motion", "*motion_depth", "motion_rate", "motion_tint" } },
+                    { "Performance", F::MOTION, { "glide", "vibrato", "vibrato_rate", "auto_pan" } } },
+                  lfos4 ) ),
         with( { { "Mix", F::SPACE, { "*level", "pan", "low_cut", "distance" } } }, sends ) );
     static const std::vector<GroupSpec> tape =
         with( with( { { "Tapes", F::SOURCE, { "set", "*vowel", "age" } },
+                      { "Second Tape", F::SOURCE, { "set2", "*mix2", "octave2" } },
                       { "Tone", F::FILTER, { "*tone" } },
                       { "Envelope", F::ENVELOPE, { "amp_attack", "amp_decay", "amp_sustain", "amp_release" } },
                       { "Transport", F::MOTION, { "wow", "flutter", "sag" } } },
@@ -118,11 +129,18 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
     static const std::vector<GroupSpec> poly =
         with( with( { { "Wavetable", F::SOURCE, { "table", "*position", "scan", "scan_rate" } },
                       { "Oscillators", F::SOURCE, { "detune", "spread", "drift" } },
+                      { "Mixer",
+                        F::SOURCE,
+                        { "wave2", "position2", "osc_mix", "osc2_pitch", "fm", "sub", "sub_wave", "sub_octave" } },
                       { "Filter", F::FILTER, { "filter", "*cutoff", "*resonance", "filter_mode", "env_amount" } },
-                      { "Amp Envelope", F::ENVELOPE, { "attack", "amp_decay", "amp_sustain", "release" } },
                       { "Filter Envelope",
                         F::ENVELOPE,
                         { "filt_link", "filt_attack", "filt_decay", "filt_sustain", "filt_release", "env_velocity" } },
+                      { "Second Body",
+                        F::SOURCE,
+                        { "tone", "tone_mix", "tone_colour", "tone_walk", "tone_rate", "dust", "air", "low" } },
+                      { "Motion", F::MOTION, { "motion", "*motion_depth", "motion_rate", "motion_tint" } },
+                      { "Amp Envelope", F::ENVELOPE, { "attack", "amp_decay", "amp_sustain", "release" } },
                       { "Mod Envelope", F::ENVELOPE, { "mod_attack", "mod_decay", "mod_sustain", "mod_release" } },
                       { "Ensemble", F::MOTION, { "*chorus" } } },
                     lfos4 ),
@@ -150,9 +168,18 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
         { "Bleeps", F::SOURCE, { "bleeps", "bleep_level" } }, { "Grains", F::MOTION, { "grains", "grain_density" } },
         { "Mix", F::SPACE, { "*level", "low_cut" } },         { "Sends", F::SPACE, { "echo", "reverb", "shimmer" } }
     };
-    static const std::vector<GroupSpec> drums = { { "Kit", F::SOURCE, { "*kick_hz", "decay", "tone" } },
-                                                  { "Mix", F::SPACE, { "*level", "low_cut" } },
-                                                  { "Sends", F::SPACE, { "echo", "reverb", "blend", "early" } } };
+    static const std::vector<GroupSpec> drums = {
+        { "Kit", F::SOURCE, { "decay", "tone" } },
+        { "Kick",
+          F::SOURCE,
+          { "*kick_hz", "kick_decay", "kick_sweep", "kick_fall", "kick_click", "kick_drive", "kick_shape" } },
+        { "Snare", F::SOURCE, { "snare_tune", "snare_noise", "snare_decay", "snare_colour" } },
+        { "Hats", F::FILTER, { "hat_tune", "hat_noise", "hat_decay" } },
+        { "Toms", F::ENVELOPE, { "tom_decay", "tom_fall", "tom_skin" } },
+        { "Rim and Shaker", F::FILTER, { "rim_tune", "shaker_colour" } },
+        { "Mix", F::SPACE, { "*level", "low_cut" } },
+        { "Sends", F::SPACE, { "echo", "reverb", "blend", "early" } }
+    };
     static const std::vector<GroupSpec> echo = {
         { "Tape Echo", F::MOTION, { "type", "*time", "*feedback", "tone", "drive" } },
         { "Tape", F::MOTION, { "wow", "flutter" } },

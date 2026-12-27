@@ -100,7 +100,9 @@ void ModVoiceBank::set( int v, const VoiceSettings &s )
     }
     c.m_table = s.m_table > 0 ? &wavetable( s.m_table - 1 ) : nullptr;
     // A VCO model, sync or cross mod: the oscillators of Vco.h, handed in as a wavetable's (a wavetable wins).
-    c.m_model = s.m_vco != 0 || s.m_sync != 0 || s.m_crossMod > 0.0f;
+    c.m_table2 = s.m_table2 > 0 ? &wavetable( s.m_table2 - 1 ) : nullptr;
+    c.m_mixer = c.m_table2 != nullptr || s.m_mix != 0.5f || s.m_sub > 0.0f || s.m_noise > 0.0f;
+    c.m_model = s.m_vco != 0 || s.m_sync != 0 || s.m_crossMod > 0.0f || c.m_mixer;
     m_lanes.m_tbl[v] = c.m_table != nullptr || c.m_model ? 1.0f : 0.0f;
     shape( v );
 }
@@ -374,6 +376,57 @@ void ModVoiceBank::process( const bool *run, int n )
                     const int   w = ( 2 * i + h ) * BankLanes + v;
                     m_lanes.m_wt1[w] = y1;
                     m_lanes.m_wt2[w] = y2;
+                }
+            }
+        }
+        // The mixer's other channels (27.12.2026): VCO 2's own wave, the blend, the sub, the noise, over what stands in the
+        // kernel's inputs.
+        for ( int v = 0; v < BankVoices; ++v )
+        {
+            Control &c = m_ctl[v];
+            if ( !c.m_mixer ) continue;
+            const VoiceSettings &s = c.m_s;
+            const CycleTable    &basic = wavetable( 0 );   // sine, triangle, saw, square
+            const double         sr2 = 2.0 * m_sr;
+            const float          mix = std::clamp( s.m_mix, 0.0f, 1.0f ), g1 = std::min( 1.0f, 2.0f - 2.0f * mix ),
+                                 g2 = std::min( 1.0f, 2.0f * mix ), sub = 1.7f * std::clamp( s.m_sub, 0.0f, 1.0f ),
+                                 subAt = 0.75f * std::clamp( s.m_subWave, 0.0f, 1.0f ),
+                                 noise = 0.9f * std::clamp( s.m_noise, 0.0f, 1.0f );
+            const double         down = s.m_subOctaves >= 2 ? 0.25 : 0.5;
+            if ( c.m_table2 != nullptr )
+                c.m_wlev3 = cycleLevelFor( static_cast<double>( m_lanes.m_dt2[v] ) * sr2, sr2, c.m_wlev3 );
+            c.m_subLevel = cycleLevelFor( static_cast<double>( m_lanes.m_dt1[v] ) * down * sr2, sr2, c.m_subLevel );
+            for ( int i = 0; i < n; ++i )
+            {
+                const double d1 = down * static_cast<double>( m_lanes.m_dt1[i * BankLanes + v] ),
+                             d2 = m_lanes.m_dt2[i * BankLanes + v];
+                for ( int h = 0; h < 2; ++h )
+                {
+                    const int w = ( 2 * i + h ) * BankLanes + v;
+                    float     a = g1 * m_lanes.m_wt1[w], b = m_lanes.m_wt2[w];
+                    if ( c.m_table2 != nullptr )
+                    {
+                        // (The place moves with the first table's.)
+                        const float at = std::clamp( s.m_position2 + m_tpos[v][i] - s.m_tablePos, 0.0f, 1.0f );
+                        b = 1.6f * c.m_table2->at( c.m_wlev3, at, c.m_wph3 );
+                        c.m_wph3 += d2;
+                        if ( c.m_wph3 >= 1.0 ) c.m_wph3 -= 1.0;
+                    }
+                    if ( sub > 0.0f )
+                    {
+                        a += sub * basic.at( c.m_subLevel, subAt, c.m_subPhase );
+                        c.m_subPhase += d1;
+                        if ( c.m_subPhase >= 1.0 ) c.m_subPhase -= 1.0;
+                    }
+                    if ( noise > 0.0f )
+                    {
+                        c.m_noiseState ^= c.m_noiseState << 13;
+                        c.m_noiseState ^= c.m_noiseState >> 7;
+                        c.m_noiseState ^= c.m_noiseState << 17;
+                        a += noise * ( static_cast<float>( c.m_noiseState >> 40 ) / 8388608.0f - 1.0f );
+                    }
+                    m_lanes.m_wt1[w] = a;
+                    m_lanes.m_wt2[w] = g2 * b;
                 }
             }
         }

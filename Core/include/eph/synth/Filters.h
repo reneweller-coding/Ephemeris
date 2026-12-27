@@ -226,7 +226,7 @@ EPH_FORCE_INLINE VT otaCascade( VT *v, VT *s, VT x, VT g, VT k, float d, float r
     case 4: return a0 - two * v[0] + v[1];                               // HP2
     case 5: return a0 - four * v[0] + six * v[1] - four * v[2] + v[3];   // HP4
     case 6: return a0 - two * v[0] + two * v[1];                         // notch
-    case 7: return a0 - four * v[0] + four * v[1];                       // phaser (two all-passes)
+    case 7: return v[0] - two * v[1] + two * v[2];                       // phaser: a notch behind one pole
     default: return v[3];                                                // LP4
     }
 }
@@ -450,7 +450,7 @@ struct FilterVoicing
 inline const float *poleMix( float mode )
 {
     static const float Mix[8][5] = { { 0, 0, 0, 0, 1 },  { 0, 0, 1, 0, 0 },   { 0, 2, -2, 0, 0 }, { 0, 0, 4, -8, 4 },
-                                     { 1, -2, 1, 0, 0 }, { 1, -4, 6, -4, 1 }, { 1, -2, 2, 0, 0 }, { 1, -4, 4, 0, 0 } };
+                                     { 1, -2, 1, 0, 0 }, { 1, -4, 6, -4, 1 }, { 1, -2, 2, 0, 0 }, { 0, 1, -2, 2, 0 } };
     return Mix[std::clamp( static_cast<int>( std::lround( mode * 7.0f ) ), 0, 7 )];
 }
 

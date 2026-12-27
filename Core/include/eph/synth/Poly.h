@@ -8,6 +8,11 @@
  * whose cutoff follows the key by half and the envelope by some octaves; a slow envelope (attack 1 to 4 s, release
  * 3 to 8 s in the guide's words). Eight keys; the oldest is taken when all sound.
  *
+ * **The second oscillator and the sub** (27.12.2026). Oscillator 2 can read a table of its own at a place of its own, one
+ * or two octaves or an octave and a fifth away, blended against the first from one alone to the other alone, and it can
+ * bend the first one's phase (FM: at these intervals every side band is a harmonic, nothing goes out of tune). Under each
+ * key a sub oscillator, a sine to a square, one or two octaves down, through the key's filter as the Juno's.
+ *
  * **What moves.** The one slow modulation a pad gets (0zk, "pulse-width for pad"): the position in the table swept
  * by a slow sine, each key a little apart in its phase -- on the PWM table that is the pulse width modulation of an
  * analog pad, on a PPG or Waldorf table the timbre walking through its frames. Each oscillator drifts in pitch by a
@@ -62,6 +67,15 @@ struct PolySettings
     float       m_filtSustain = 0.4f;    ///< ... sustain level
     float       m_filtReleaseS = 4.0f;   ///< ... release, s
     float       m_envVelocity = 0.0f;    ///< how far the velocity scales the filter envelope
+    // 27.12.2026: oscillator 2 on its own, the sub.
+    int         m_table2 = 0;            ///< 0: as oscillator 1; else the wavetable + 1
+    float       m_position2 = 0.3f;      ///< its place in its table
+    float       m_mix = 0.5f;            ///< 0 oscillator 1 alone .. 0.5 both .. 1 oscillator 2 alone
+    int         m_semis2 = 0;            ///< its interval, semitones
+    float       m_fm = 0.0f;             ///< 0..1 how far it bends oscillator 1's phase
+    float       m_sub = 0.0f;            ///< 0..1 the sub oscillator
+    float       m_subWave = 0.0f;        ///< its wave: sine 0, triangle, saw, square 1
+    int         m_subOctaves = 1;        ///< how many octaves down
     ModSettings m_mod;                   ///< every key's modulation envelope, LFOs and matrix
 };
 
@@ -154,9 +168,13 @@ private:
         double     m_phase[2] = { 0.0, 0.0 };     ///< the two oscillators' phases
         double     m_inc[2] = { 0.0, 0.0 };       ///< their phase steps per sample
         int        m_level[2] = { -1, -1 };       ///< the mip level each reads (-1: not yet chosen)
+        double     m_subPhase = 0.0;              ///< the sub's phase
+        double     m_subInc = 0.0;                ///< its step
+        int        m_subLevel = -1;               ///< its mip level
         float      m_drift[2] = { 0.0f, 0.0f };   ///< each oscillator's slow drift, cents
         float      m_scanOffset = 0.0f;           ///< the key's own place in the scan's cycle
         float      m_position = 0.3f;             ///< where in the table it reads (the scan's value of the moment)
+        float      m_position2 = 0.3f;            ///< ... oscillator 2, the scan against the first's
         FilterLane m_filt[2];                     ///< left and right (Filters.h)
         float      m_g = 0.1f;                    ///< the filter's tan(pi fc / fs) of the moment
         Rng        m_rng;                         ///< its own drift, so the order of the keys does not matter
@@ -193,6 +211,8 @@ private:
     double             m_sr = 48000.0;        ///< sample rate
     PolySettings       m_s;                   ///< the settings
     const CycleTable  *m_table = nullptr;     ///< the wavetable it reads
+    const CycleTable  *m_table2 = nullptr;    ///< oscillator 2's
+    const CycleTable  *m_basic = nullptr;     ///< the sub's: sine, triangle, saw, square
     Key                m_keys[Keys];          ///< the keys
     Envelope           m_times;               ///< the settings' envelope times, copied to every key
     Envelope           m_ftimes;              ///< the filter envelope's

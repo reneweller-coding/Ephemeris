@@ -2,6 +2,20 @@
 
 ## 1.4.0 (16.10.2026, not released)
 
+**New sounds in every bank** (27.12.2026). The presets of a group used to stand on a grid of eight by eight, two to six
+knobs in even steps, and neighbours sounded alike. Now every preset is a design of its own over the whole synth. Many
+more were drafted than there are places; all were played and measured, and those least like each other stayed. None of
+them whistles far over its keys, none is silent, and none dies under a held key. The names and numbers of the presets
+are the old ones, the sounds behind them are not: **pieces, concerts and projects saved before sound different.**
+
+**Pads, wide and deep** (27.12.2026). The pad synth has a second layer: fifteen soft spectra from strings and monks to
+glass and nebula, dust, air, a sine under the lowest note, and nine motions from the ensemble of the seventies to bands
+that breathe against each other. Its two oscillators blend from sine over triangle and saw to pulse, with pulse width
+modulation, a sub oscillator and an envelope for the filter. Wide does not mean out of tune: nothing is detuned against
+the root. The drone and the lead have the second layer too, so a drone can be a choir, organ pipes or a nebula whose
+filter opens over several seconds. The tape keys have a second tape, the drums eighteen more knobs.
+The bowed guitar sings now: its string sticks to the bow and slips, where it used to whistle or fall silent.
+
 **Kaleidoscope sees every note** (25.12.2026). With OSC Cues on, Ephemeris tells KaleidoscopeEnhanced not only its beats and
 sections but every note that sounds -- its pitch with every glide, how loud it is now, what plays it, your own keys too --
 and how loud and how bright its eight parts are. A file rendered with its cues (Ephemeris Sets, `--cues track.cues.tsv`)
@@ -15,12 +29,11 @@ file. Guitar on the Set page turns it off or puts it into every piece. The model
 **Warm strings, lower leads** (27.12.2026). The string machine's chords lay around C5, with no note under C4. They now lie
 around E3, spread wide so that they do not turn to mud, and keep clear of the drone. The lead sings around C4 instead of
 E5, in every piece, and the counter row that ran an octave over the others has come down to them. The guitar's swells stay
-under G4. The composer leaves out presets that sound far over the notes they play, such as pads that whistle at 3 kHz; you
-can still choose them by hand.
+under G4. Presets that sounded far over the notes they play, such as pads that whistled at 3 kHz, are gone.
 
 **Many more sounds** (25.12.2026). 96 new groups of presets, 6144 in all: 32 for the sequencer's voice, 16 for the lead and
 the pads each, 12 for the tape keys and the string machine, 8 for the drone -- 14336 presets where there were 8192. The
-composer takes them by how well they suit the style. A piece saved before keeps its sounds.
+composer takes them by how well they suit the style.
 
 **Rows that come and go** (25.12.2026). In a long section the same rows used to play on for eighty bars and more. Now a
 counter row rests for a few bars, two take turns, the bass leaves the sequence alone, or the main sequence plays on by

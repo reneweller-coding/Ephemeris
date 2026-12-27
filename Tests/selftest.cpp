@@ -7,6 +7,7 @@
  * something real belong here (the user's rule, 24.09.2026): no test of what cannot break.
  * @author Rene Weller
  */
+#include "PresetPool.h"
 #include "eph/Clock.h"
 #include "eph/compose/Composer.h"
 #include "eph/Engine.h"
@@ -49,11 +50,13 @@ using socklen_t = int;
 #include "eph/compose/Lead.h"
 #include "eph/Midi.h"
 #include "eph/NoteTap.h"
+#include "eph/Fft.h"
 #include "eph/synth/ModVoice.h"
 #include "eph/compose/Pads.h"
 #include "eph/Params.h"
 #include "eph/synth/Filters.h"
 #include "eph/synth/Wavetable.h"
+#include "eph/synth/PadLayer.h"
 #include "eph/synth/Poly.h"
 #include "eph/Rack.h"
 #include "eph/Score.h"
@@ -61,6 +64,7 @@ using socklen_t = int;
 #include "eph/Study.h"
 #include "eph/fx/TapeEcho.h"
 #include "eph/synth/TapeKeys.h"
+#include "eph/synth/Guitar.h"
 #include "TestSupport.h"
 #include <algorithm>
 #include <atomic>
@@ -949,6 +953,72 @@ void testPerform()
     const auto held = render( "perform.hold=1" );
     check( diff( held, plain ) > 0.0, "the hold keeps the gestures where they stood",
            fmt( "difference %.4f", diff( held, plain ) ) );
+}
+
+/**
+ * @brief The bow (27.12.2026): wherever it plays and however hard, the string sings at its pitch, and a note's end is no
+ *        crack. (A pickup over the bow's place went silent, and the string whistled in its high partials.)
+ */
+void testBow()
+{
+    section( "the bowed guitar string" );
+    double      quietest = 0.0, crack = 0.0;
+    int         tuned = 0, count = 0;
+    std::string where;
+    for ( int note : { 48, 57, 64 } )
+        for ( float place : { 0.03f, 0.05f, 0.07f, 0.1f, 0.17f, 0.4f } )
+            for ( float hard : { 0.0f, 0.5f, 1.0f } )
+            {
+                auto           g = std::make_unique<Guitar>();
+                GuitarSettings s;
+                s.m_excite = static_cast<int>( ExciteE::BOW );
+                s.m_pickPos = place;
+                s.m_pickHard = hard;
+                s.m_tone = 0.2f;
+                s.m_bright = 0.3f;
+                s.m_releaseMs = 300.0f;
+                g->prepare( 48000.0, 7 );
+                g->set( s );
+                g->noteOn( note, 0.8f, 1 );
+                std::vector<float> l( 48000 * 3 / 2 ), r( l.size() );
+                for ( size_t at = 0; at < l.size(); at += 64 )
+                {
+                    if ( at == 750 * 64 ) g->noteOff( 1 );
+                    g->process( l.data() + at, r.data() + at, 64 );
+                }
+                double level = 0.0, step = 0.0, end = 0.0;
+                for ( size_t i = 24000; i < 48000; ++i )
+                {
+                    level += double( l[i] ) * l[i] / 24000.0;
+                    step = std::max( step, std::fabs( double( l[i] ) - l[i - 1] ) );
+                }
+                for ( size_t i = 48000; i < 50400; ++i ) end = std::max( end, std::fabs( double( l[i] ) - l[i - 1] ) );
+                quietest = std::min( quietest, 10.0 * std::log10( level + 1e-20 ) );
+                crack = std::max( crack, end / std::max( step, 1e-9 ) );
+                // Its period: the swing repeats after the note's, within the vibrato none of them has.
+                const double period = 48000.0 / ( 440.0 * std::exp2( ( note - 69 ) / 12.0 ) );
+                double       best = -1.0;
+                for ( int lag = static_cast<int>( period * 0.985 ); lag <= static_cast<int>( period * 1.015 ) + 1;
+                      ++lag )
+                {
+                    double ab = 0.0, aa = 1e-20, bb = 1e-20;
+                    for ( size_t i = 36000; i < 47000; ++i )
+                    {
+                        ab += double( l[i] ) * l[i - static_cast<size_t>( lag )];
+                        aa += double( l[i] ) * l[i];
+                        bb += double( l[i - static_cast<size_t>( lag )] ) * l[i - static_cast<size_t>( lag )];
+                    }
+                    best = std::max( best, ab / std::sqrt( aa * bb ) );
+                }
+                ++count;
+                if ( best > 0.7 )
+                    ++tuned;
+                else
+                    where += fmt( " %d/%.2f/%.1f:%.2f", note, place, hard, best );
+            }
+    check( quietest > -50.0, "no place and no pressure silences it", fmt( "the quietest %.1f dB", quietest ) );
+    check( tuned >= count * 9 / 10, "it sings at its pitch", fmt( "%d of %d;", tuned, count ) + where );
+    check( crack < 3.0, "a note's end is no crack", fmt( "its largest step %.2f times the note's own", crack ) );
 }
 
 /**
@@ -2920,6 +2990,13 @@ void testPresetTrims()
                  step = static_cast<size_t>( std::max( 1, number( "EPH_BANK_STEP", 1 ) ) );
     const char  *featuresPath = all ? std::getenv( "EPH_BANK_FEATURES" ) : nullptr;
     const bool   limitedOnly = number( "EPH_BANK_LIMITED", 0 ) != 0;   // only the ones at their limit again
+    std::set<size_t> listed;   // only the ones a file names (EPH_BANK_LIST: their numbers)
+    if ( const char *list = all ? std::getenv( "EPH_BANK_LIST" ) : nullptr )
+        if ( std::FILE *f = std::fopen( list, "rb" ) )
+        {
+            for ( unsigned n = 0; std::fscanf( f, "%u", &n ) == 1; ) listed.insert( n );
+            std::fclose( f );
+        }
     // How far a trim goes. The guitar's farther: its amplifier driven is that much louder than clean.
     auto mostUp = []( size_t k )
     { return LevelledSynths[k] == ModuleE::DRONE ? 8.0 : ( LevelledSynths[k] == ModuleE::GUITAR ? 18.0 : 12.0 ); };
@@ -2939,7 +3016,7 @@ void testPresetTrims()
                 jobs.push_back( { k, i, 0.0, {}, true } );   // (the ones before keep their trims)
             for ( size_t i = all ? from : ( 37 * k ) % 64; i < factoryPresets( LevelledSynths[k] ).size();
                   i += all ? step : 64 )
-                jobs.push_back( { k, i, 0.0, {} } );
+                if ( listed.empty() || listed.count( i ) != 0 ) jobs.push_back( { k, i, 0.0, {} } );
         }
     std::atomic<size_t>      next{ 0 };
     std::vector<std::thread> pool;
@@ -3519,7 +3596,7 @@ void testSounds()
     const bool bassFits = bass >= 0 && presetIsFoundation( ModuleE::VOICE, voices[static_cast<size_t>( bass )] );
     {
         // Within a piece no two rows from one group (23.12.2026).
-        int    pieces = 0, twice = 0, whistles = 0;
+        int    pieces = 0, twice = 0;
         double highest = 0.0;   // of the pieces' leads and guitars, each one's mean
         for ( const char *style : { "Cosmic", "Doom", "Melodic", "Modern", "Drift" } )
             for ( uint64_t seed = 1; seed <= 12; ++seed )
@@ -3529,10 +3606,6 @@ void testSounds()
                 // (A third phase returns to the first one's sound: the same preset on the same row counts once.)
                 std::set<std::pair<int, int>> sounds;
                 const Score                   made = composePiece( q, seed, 6.0 );
-                for ( const SoundPick &k : made.m_sounds )
-                    whistles +=
-                        k.m_preset >= 0 &&
-                        factoryPresets( static_cast<ModuleE>( k.m_module ) )[static_cast<size_t>( k.m_preset )].m_high;
                 for ( const PartE part : { PartE::LEAD, PartE::GUITAR } )
                 {
                     double sum = 0.0, length = 0.0;
@@ -3550,7 +3623,6 @@ void testSounds()
                 twice += std::adjacent_find( groups.begin(), groups.end() ) != groups.end();
             }
         check( highest <= 68.0, "no piece's lead or guitar lies over G#4 on average", fmt( "at most %.1f", highest ) );
-        check( whistles == 0, "no sound that lies far over its notes (PresetHigh.inl)", fmt( "%d picked", whistles ) );
         check( twice == 0, "every row of a piece from a group of its own", fmt( "%d of %d pieces", twice, pieces ) );
     }
     check( synths == 6 && bassFits && main >= 0, "a preset for every synth, the bass from a bass group",
@@ -3731,6 +3803,278 @@ void testSounds()
                 changed, later, sounding, elsewhere, moved ) );
     check( jumps == "there 1, back 1", "a jump over the change takes the phase's sound and leaves the other knobs",
            jumps );
+}
+
+/** @brief The bands of hearing a pad is kept as (padHeard), from 40 Hz to 14 kHz. */
+
+/** @brief A synth whose presets are chosen by ear (POOL_SYNTH: its place here). */
+struct PooledSynth
+{
+    ModuleE     m_module;   ///< the synth
+    const char *m_name;     ///< its table in PresetPicks.inl
+    PartE       m_part;     ///< the part that plays it
+    pool::PlayE m_play;     ///< the phrase
+    int         m_base;     ///< its lowest note
+};
+const PooledSynth PooledSynths[] = {
+    { ModuleE::VOICE, "Voice", PartE::ROW1, pool::PlayE::SEQUENCE, 57 },
+    { ModuleE::LEAD, "Lead", PartE::LEAD, pool::PlayE::LINE, 60 },
+    { ModuleE::DRONE, "Drone", PartE::DRONE, pool::PlayE::DRONE, 36 },
+    { ModuleE::TAPE, "Tape", PartE::TAPE_KEYS, pool::PlayE::CHORD, 48 },
+    { ModuleE::STRINGS, "Strings", PartE::STRINGS, pool::PlayE::CHORD, 48 },
+    { ModuleE::POLY, "Poly", PartE::PAD, pool::PlayE::CHORD, 48 },
+    { ModuleE::DRUMS, "Drums", PartE::DRUMS, pool::PlayE::SEQUENCE, 36 },
+    { ModuleE::GUITAR, "Guitar", PartE::GUITAR, pool::PlayE::LINE, 55 },
+};
+
+/**
+ * @brief Plays a sound's phrase, the channel alone (Engine::setDry).
+ * @param[in]  synth   which of PooledSynths
+ * @param[in]  preset  the sound
+ * @param[in]  knobs   knobs over it, as text
+ * @param[out] l       left
+ * @param[out] r       right
+ */
+void playPooled( const PooledSynth &synth, const SoundPreset &preset, const char *knobs, std::vector<float> &l,
+                 std::vector<float> &r )
+{
+    const DenormalGuard guard;
+    Engine              e;
+    e.params().parseText( "master.level=-20 master.motion=0 atmos.level=-60 compose.pick_sounds=0" );
+    applyPreset( e.params(), synth.m_module, 0, preset );
+    for ( const char *strip : { "row1", "lead", "drone", "tape", "strings", "poly", "guitar" } )
+        e.params().parseText( fmt( "%s.low_cut=30 %s.distance=0", strip, strip ) );
+    e.params().parseText( "poly.level=0 lead.auto_pan=0 drone.auto_pan=0" );
+    e.params().parseText( knobs );
+    Score sc;
+    sc.clear( 120.0 );
+    sc.m_lengthBeats = 30.0;
+    const bool              bass = synth.m_module == ModuleE::VOICE && presetIsFoundation( synth.m_module, preset );
+    std::vector<pool::Note> phrase = pool::phrase( synth.m_play, synth.m_base - ( bass ? 24 : 0 ) );
+    if ( synth.m_module == ModuleE::DRUMS )
+    {
+        // The kit: kick and snare, then the hats, then the toms, the rim and the shaker.
+        phrase.clear();
+        for ( int i = 0; i < 7; ++i ) phrase.push_back( { 0.5 * i, 0.2, i % 2 == 0 ? 36 : 38 } );
+        for ( int i = 0; i < 12; ++i ) phrase.push_back( { 3.9 + 0.2 * i, 0.1, i % 4 == 2 ? 46 : 42 } );
+        for ( int i = 0; i < 6; ++i ) phrase.push_back( { 6.9 + 0.5 * i, 0.2, i % 2 == 0 ? 45 : 48 } );
+        for ( int i = 0; i < 12; ++i ) phrase.push_back( { 7.0 + 0.25 * i, 0.1, i % 3 == 0 ? 37 : 70 } );
+    }
+    for ( const pool::Note &n : phrase )
+        sc.m_notes.push_back( { 2.0 * n.m_at, 2.0 * n.m_length, synth.m_part, n.m_pitch, 0.75f, false, false } );
+    e.setDry( true );
+    e.prepare( 48000.0, 256 );
+    e.load( sc );
+    for ( size_t done = 0; done < l.size(); done += 256 )   // (the knob check asks for less than a whole phrase)
+        e.process( l.data() + done, r.data() + done, static_cast<int>( std::min<size_t>( 256, l.size() - done ) ) );
+}
+
+/**
+ * @brief POOL_FILE=\<file\>: the sounds of synth POOL_SYNTH for Tools/preset_select.py (PresetPool.h). First ten plain pads
+ *        that say what a clear difference is.
+ * @param[in] path  where to
+ */
+void writePadPool( const char *path )
+{
+    const std::string plain =
+        "poly.table=0 poly.position=0.5 poly.scan=0 poly.detune=6 poly.cutoff=2000 poly.resonance=0.1 "
+        "poly.env_amount=0 poly.attack=0.05 poly.release=1 poly.chorus=0.4 poly.tone=0 poly.motion=0 "
+        "poly.filter=0 poly.filter_mode=0 ";
+    const char *const               other[] = { "",
+                                                "poly.position=0.75",
+                                                "poly.position=0.25",
+                                                "poly.position=0",
+                                                "poly.cutoff=1000",
+                                                "poly.attack=1.5",
+                                                "poly.resonance=0.6",
+                                                "poly.motion=2 poly.motion_depth=0.8 poly.motion_rate=0.3",
+                                                "poly.motion=8 poly.motion_depth=0.8 poly.motion_rate=0.3",
+                                                "poly.spread=0 poly.chorus=0" };
+    const int                       which = std::clamp( pool::number( "POOL_SYNTH", 5 ), 0, 7 );
+    const PooledSynth              &synth = PooledSynths[which];
+    const std::vector<SoundPreset> &bank = factoryPresets( synth.m_module );
+    pool::Pool p = pool::plan( synth.m_name, synth.m_play, synth.m_base, static_cast<int>( bank.size() / 64 ),
+                               static_cast<int>( std::size( other ) ) );
+    if ( synth.m_module == ModuleE::DRUMS )
+    {
+        p.m_held = false;
+        p.m_highest = 127;   // (a hat is no whistle)
+    }
+    if ( synth.m_module == ModuleE::GUITAR ) p.m_highest += 7;   // (a plucked string's own overtones)
+    if ( pool::number( "POOL_KNOBS", 0 ) != 0 )
+    {
+        std::vector<pool::Knob> list;
+        const ParamStore        probe;
+        for ( int k = 0; k < ParamStore::moduleCount( synth.m_module ); ++k )
+        {
+            const ParamDesc &d = probe.desc( probe.base( synth.m_module ) + k );
+            if ( !presetLeaves( synth.m_module, k ) ) list.push_back( { d.m_key, d.m_minValue, d.m_maxValue, k } );
+        }
+        return pool::knobs(
+            synth.m_name, list,
+            [&]( int base, const pool::Knob *knob, float v, std::vector<float> &l, std::vector<float> &r )
+            {
+                SoundPreset s =
+                    presetCandidate( synth.m_module, ( base * p.m_groups / 6 + base / 6 ) % p.m_groups, 5 + base / 6 );
+                if ( knob != nullptr ) s.m_values.emplace_back( knob->m_index, v );
+                playPooled( synth, s, "", l, r );
+            } );
+    }
+    pool::write( path, p,
+                 [&]( const pool::Job &j, std::vector<float> &l, std::vector<float> &r )
+                 {
+                     if ( j.m_group < 0 )
+                         playPooled( PooledSynths[5], SoundPreset{}, ( plain + other[j.m_draw] ).c_str(), l, r );
+                     else if ( p.m_draws < 0 )
+                         playPooled( synth, presetCandidate( synth.m_module, j.m_group, -1 - j.m_draw ),
+                                     which == 5 ? "poly.tone=0 poly.motion=0" : "", l, r );
+                     else if ( p.m_draws > 0 )
+                         playPooled( synth, presetCandidate( synth.m_module, j.m_group, j.m_draw ), "", l, r );
+                     else
+                         playPooled( synth, bank[static_cast<size_t>( 64 * j.m_group + j.m_draw )], "", l, r );
+                 } );
+}
+
+/**
+ * The pads' second body and their motion (PadLayer.h): every spectrum in tune although it is wide, none far over its key,
+ * all equally loud; every motion keeps the pitch and the level; the same sound however the blocks are cut.
+ */
+void testPadLayer()
+{
+    section( "the pads' second body and motion" );
+    if ( const char *path = std::getenv( "POOL_FILE" ) ) return writePadPool( path );
+    constexpr int N = 1 << 17;
+    const Fft     fft( N );
+    const double  bin = 48000.0 / N;
+    const auto    start = std::chrono::steady_clock::now();
+    {
+        PadLayer p;
+        p.prepare( 48000.0, 1 );
+    }
+    const double built = std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - start ).count();
+    // A key held for a second, then N samples; what goes in beside the tone: nothing or a saw of three keys.
+    double spent = 0.0, sounded = 0.0;
+    auto   render = [&]( const PadLayerSettings &s, const std::vector<int> &keys, bool saw, int block, int samples )
+    {
+        PadLayer p;
+        p.prepare( 48000.0, 7 );
+        p.set( s );
+        for ( size_t k = 0; k < keys.size(); ++k ) p.noteOn( keys[k], 0.8f, static_cast<int>( k ) );
+        std::vector<float> l( static_cast<size_t>( samples ) ), r;
+        double             ph[3] = { 0.1, 0.5, 0.8 };
+        for ( float &v : l )
+            for ( size_t k = 0; saw && k < keys.size() && k < 3; ++k )
+            {
+                v += 0.05f * static_cast<float>( 2.0 * ph[k] - 1.0 );
+                ph[k] = std::fmod( ph[k] + midiToHz( keys[k] ) / 48000.0, 1.0 );
+            }
+        r = l;
+        const auto at = std::chrono::steady_clock::now();
+        for ( int d = 0; d < samples; d += block )
+            p.process( l.data() + d, r.data() + d, std::min( block, samples - d ) );
+        spent += std::chrono::duration<double>( std::chrono::steady_clock::now() - at ).count();
+        sounded += samples / 48000.0;
+        return std::make_pair( l, r );
+    };
+    struct Heard
+    {
+        double m_db, m_cents, m_middle, m_width;
+    };
+    // The level, how far the energy around the harmonics of @p key lies off them, where half of it lies, the sides' unlikeness.
+    auto listen = [&]( const std::pair<std::vector<float>, std::vector<float>> &s, int key )
+    {
+        std::vector<std::complex<double>> a( N );
+        const size_t                      from = s.first.size() - N;
+        double                            power = 0.0, side = 0.0;
+        for ( int i = 0; i < N; ++i )
+        {
+            const double l = s.first[from + static_cast<size_t>( i )], r = s.second[from + static_cast<size_t>( i )];
+            a[static_cast<size_t>( i )] = l * ( 0.5 - 0.5 * std::cos( 6.283185307179586 * i / N ) );
+            power += 0.5 * ( l * l + r * r );
+            side += 0.25 * ( l - r ) * ( l - r );
+        }
+        fft.transform( a, false );
+        const double f0 = midiToHz( key );
+        double       weight = 0.0, off = 0.0, all = 0.0, half = 0.0, middle = 0.0;
+        for ( int b = 1; b < N / 2; ++b ) all += std::norm( a[static_cast<size_t>( b )] );
+        for ( int b = 1; b < N / 2 && middle == 0.0; ++b )
+            if ( ( half += std::norm( a[static_cast<size_t>( b )] ) ) >= 0.5 * all ) middle = b * bin;
+        for ( int n = 1; n <= 8; ++n )
+            for ( int b = static_cast<int>( n * f0 * 0.965 / bin ); b <= static_cast<int>( n * f0 * 1.036 / bin ); ++b )
+            {
+                const double p = std::norm( a[static_cast<size_t>( b )] );
+                weight += p;
+                off += p * 1200.0 * std::log2( b * bin / ( n * f0 ) );
+            }
+        return Heard{ 10.0 * std::log10( power / N + 1e-20 ), off / std::max( weight, 1e-20 ), middle / f0,
+                      std::sqrt( side / std::max( power, 1e-20 ) ) };
+    };
+    PadLayerSettings s;
+    s.m_mix = 1.0f;
+    s.m_attackS = 0.05f;
+    s.m_walk = 0.0f;
+    s.m_cutoffHz = 12000.0f;
+    double      low = 1e9, high = -1e9, cents = 0.0, middle = 0.0, narrow = 1.0, wide = 0.0;
+    std::string worst, highest, list;
+    for ( int t = 1; t < PadToneCount; ++t )
+        for ( int bright = 0; bright < 2; ++bright )
+        {
+            s.m_tone = t;
+            s.m_colour = static_cast<float>( bright );
+            const Heard h = listen( render( s, { 57 }, false, 256, 48000 + N ), 57 );
+            low = std::min( low, h.m_db );
+            high = std::max( high, h.m_db );
+            narrow = std::min( narrow, h.m_width );
+            wide = std::max( wide, h.m_width );
+            if ( std::fabs( h.m_cents ) > std::fabs( cents ) )
+            {
+                cents = h.m_cents;
+                worst = PadToneNames[t];
+            }
+            if ( h.m_middle > middle )
+            {
+                middle = h.m_middle;
+                highest = PadToneNames[t];
+            }
+            list += fmt( " %s %.1f/%.1f/%.1f", PadToneNames[t], h.m_db, h.m_cents, h.m_middle );
+        }
+    check( std::fabs( cents ) < 3.0, "every spectrum in tune, however wide",
+           fmt( "at most %.1f cents off (%s); built in %.0f ms", cents, worst.c_str(), built ) );
+    check( middle <= 4.1, "none sounds far over its key",
+           fmt( "half the energy under %.1f times the key (%s)", middle, highest.c_str() ) );
+    check( high - low < 5.0, "all about equally loud", fmt( "%.1f .. %.1f dB;", low, high ) + list );
+    check( narrow > 0.1 && wide > 0.6, "a choir fills the stage, an organ stands in one place",
+           fmt( "%.2f .. %.2f", narrow, wide ) );
+    // The motions over a saw chord.
+    PadLayerSettings m;
+    m.m_depth = 1.0f;
+    m.m_rateHz = 0.5f;
+    const Heard dry = listen( render( m, { 45 }, true, 256, 48000 + N ), 45 );
+    double      level = 0.0, bent = 0.0;
+    std::string moves;
+    for ( int t = 1; t < PadMotionCount; ++t )
+    {
+        m.m_motion = t;
+        const Heard h = listen( render( m, { 45 }, true, 256, 48000 + N ), 45 );
+        level = std::max( level, std::fabs( h.m_db - dry.m_db ) );
+        bent = std::max( bent, std::fabs( h.m_cents - dry.m_cents ) );
+        moves += fmt( " %s %+.1f dB %+.1f ct", PadMotionNames[t], h.m_db - dry.m_db, h.m_cents - dry.m_cents );
+    }
+    check( level < 4.0 && bent < 3.0, "every motion keeps level and pitch", moves );
+    // However the blocks are cut.
+    s.m_tone = 2;
+    s.m_walk = 1.0f;
+    s.m_air = s.m_low = s.m_dust = 0.5f;
+    s.m_motion = 1;
+    bool same = true;
+    for ( int t = 1; t < PadMotionCount && same; ++t )
+    {
+        s.m_motion = t;
+        const auto a = render( s, { 50, 57, 65 }, true, 256, 24000 ), b = render( s, { 50, 57, 65 }, true, 97, 24000 );
+        same = a == b;
+    }
+    check( same, "the same sound however the blocks are cut",
+           fmt( "%.2f %% of a core for one key", 100.0 * spent / sounded ) );
 }
 
 /**
@@ -4459,7 +4803,8 @@ void testSynthModulation()
         const double             seconds = 1.2;
         const std::vector<float> v = render(
             PartE::PAD,
-            "poly.lfo1_rate=2 poly.lfo1_shape=4 poly.lfo1_retrig=1 poly.mod1_src=1 poly.mod1_dst=10 poly.mod1_amt=1",
+            "poly.lfo1_rate=2 poly.lfo1_shape=4 poly.lfo1_retrig=1 poly.mod1_src=1 poly.mod1_dst=10 poly.mod1_amt=1 "
+            "poly.tone=0 poly.motion=0",   // (the second body stands where it stands)
             256, seconds );
         const size_t half = v.size() / 2;
         const double rFirst = rms( v, half, 0.05, 0.22 ), lFirst = rms( v, 0, 0.05, 0.22 ),
@@ -5309,6 +5654,7 @@ const TestSection Sections[] = {
     { "testCues", testCues },
     { "testSounding", testSounding },
     { "testGuitar", testGuitar },
+    { "testBow", testBow },
     { "testRooms", testRooms },
     { "testStrings", testStrings },
     { "testHarmony", testHarmony },
@@ -5330,6 +5676,7 @@ const TestSection Sections[] = {
     { "testNightSet", testNightSet },
     { "testVariations", testVariations },
     { "testSounds", testSounds },
+    { "testPadLayer", testPadLayer },
     { "testPoly", testPoly },
     { "testRowTables", testRowTables },
     { "testTimbreDrift", testTimbreDrift },

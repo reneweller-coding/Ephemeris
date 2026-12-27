@@ -19,6 +19,13 @@
  * - **Flute**: a sine with a little second and third harmonic, breath noise band-passed around the pitch
  *   and a chiff at the onset.
  *
+ * - **The further tapes** (27.12.2026), as Mellotrons had them: a men's choir, a cello, brass, an organ, an oboe, pipes and
+ *   vibes, their spectra PadLayer.h's; the vowel knob goes from their dark recording to their bright one.
+ *
+ * **The second tape** (27.12.2026): a Mellotron's tape carries three recordings side by side, and players set the head
+ * between two of them -- the famous strings with a choir under them. Here any second recording can run beside the first, on
+ * the same capstan, at the same pitch or an octave off, mixed in by `m_mix2`.
+ *
  * **The machine**:
  * - Every key has its own tape: a detune of a few cents, a level, a tone and an onset lag of its own,
  *   fixed per key and seed (an instrument has one set of tapes; they do not change between notes).
@@ -43,6 +50,7 @@
 #include "eph/Dsp.h"
 #include "eph/ScoreNotes.h"
 #include "eph/synth/Oscillator.h"
+#include "eph/synth/PadLayer.h"
 #include "eph/synth/Modulation.h"
 #include <cstdint>
 
@@ -59,6 +67,13 @@ enum class TapeSetE : int
     CHOIR = 0,
     STRINGS,
     FLUTE,
+    MEN,   ///< 27.12.2026, from here on: PadLayer.h's spectra on tape
+    CELLO,
+    BRASS,
+    ORGAN,
+    OBOE,
+    PIPES,
+    VIBES,
     COUNT
 };
 
@@ -77,6 +92,10 @@ struct TapeSettings
     float       m_decayMs = 1500.0f;   ///< the decay towards the sustain level
     float       m_sustain = 1.0f;      ///< the sustain level (1: no decay)
     float       m_releaseMs = 70.0f;   ///< the fall after the key (the machine's)
+    // 27.12.2026: the second recording beside the first.
+    TapeSetE    m_set2 = TapeSetE::STRINGS;   ///< what is on it
+    float       m_mix2 = 0.0f;                ///< 0 the first alone .. 1 the second alone
+    int32_t     m_octave2 = 0;                ///< its octave against the first, -1 .. 1
     ModSettings m_mod;                 ///< two LFOs and four slots (the destinations mapped by shortModDest)
 };
 
@@ -167,12 +186,21 @@ public:
             s.m_born = k.m_order;
             s.m_hz = midiToHz( k.m_pitch );
             s.m_gain = k.m_velocity * k.m_gain * static_cast<float>( k.m_rise * k.m_fall * k.m_decay );
-            s.m_voice = k.m_set == TapeSetE::CHOIR ? "choir" : k.m_set == TapeSetE::FLUTE ? "flute" : "string";
+            s.m_voice = tapeName( k.m_reels[k.m_mix2 > 0.5f ? 1 : 0].m_set );
         }
         return n;
     }
 
 private:
+    /**
+     * @brief What a visualiser calls a tape.
+     * @param[in] set  the tape
+     * @return its name
+     */
+    static const char *tapeName( TapeSetE set )
+    {
+        return set == TapeSetE::CHOIR || set == TapeSetE::MEN ? "choir" : set == TapeSetE::FLUTE ? "flute" : "string";
+    }
     /** @brief One singer of the choir tape: a saw through the glottal tilt, his detune, vibrato and wander. */
     struct Singer
     {
@@ -185,6 +213,17 @@ private:
         double       m_wander = 0.0;         ///< the slow wander of his pitch and level
         double       m_wanderTarget = 0.0;   ///< where it wanders to
         double       m_level = 1.0;          ///< his level
+    };
+    /** @brief One recording on a key's tape and what makes it sound. */
+    struct Reel
+    {
+        TapeSetE m_set = TapeSetE::CHOIR;   ///< what is recorded: a switch takes the next press
+        int      m_pitch = 60;              ///< the MIDI note it was recorded at
+        Singer   m_singers[Singers];        ///< the choir tape: its singers
+        PadTone  m_recording;               ///< the further tapes: what is recorded on them
+        Svf      m_formant[5];              ///< the choir tape: its five formants
+        double   m_phase = 0.0;             ///< flute
+        Svf      m_breath;                  ///< the flute tape: its breath noise's band pass
     };
     /** @brief One key: its tape, its pressure pad, its sources, its envelope. */
     struct Key
@@ -203,12 +242,9 @@ private:
         double   m_cents = 0.0;             ///< this tape's detune
         float    m_gain = 1.0f;             ///< this tape's level
         Svf      m_tone;                    ///< this tape's tone: the head's low pass
-        Singer   m_singers[Singers];        ///< the choir tape: its singers
-        Svf      m_formant[5];              ///< the choir tape: its five formants
-        double   m_phase = 0.0;             ///< flute
-        Svf      m_breath;                  ///< the flute tape: its breath noise's band pass
+        Reel     m_reels[2];                ///< the recording, and the second beside it
         uint32_t m_order = 0;               ///< for taking the oldest key
-        TapeSetE m_set = TapeSetE::CHOIR;   ///< the tape set the key was pressed on: a switch takes the next press
+        float    m_mix2 = 0.0f;             ///< the second recording's share when the key was pressed
         double   m_decay = 1.0;   ///< the player's envelope: what is left of the decay towards the sustain level
     };
     /**
@@ -218,6 +254,22 @@ private:
      * @return the key's sample
      */
     float render( Key &k, double speedCents );
+    /**
+     * @brief Puts a recording on @p k's tape.
+     * @param[in,out] reel   the recording
+     * @param[in]     set    what is on it
+     * @param[in]     pitch  its MIDI note
+     * @param[in,out] tape   the tape's random numbers
+     */
+    void startReel( Reel &reel, TapeSetE set, int pitch, Rng &tape );
+    /**
+     * @brief One sample of a recording.
+     * @param[in,out] reel   the recording
+     * @param[in]     age    seconds since the key went down
+     * @param[in]     cents  the tape's speed, cents off the true one
+     * @return the sample, before the head's low pass and the envelope
+     */
+    float play( Reel &reel, double age, double cents );
     /**
      * @brief Presses key @p k for @p pitch at @p velocity, note id @p id: its tape drawn, its sources set.
      * @param[in,out] k         the key
