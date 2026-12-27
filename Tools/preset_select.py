@@ -14,7 +14,8 @@ through a phaser or a tremolo count as much each. The pool's first ten sounds ar
 them, not set by hand.
 
 A draw is out of the question where half its energy lies far over its keys, where it is nearly silent, or where it falls
-silent while the key is held (but for the groups that are plucked by name: STRUCK=25,14 before the call). Needs numpy.
+silent while the key is held (but for the groups that are plucked by name: STRUCK=25,14 before the call). With FILL=1 a group
+short of sounds in order takes the darkest of its others instead of asking for more draws. Needs numpy.
 """
 import os
 import re
@@ -175,6 +176,13 @@ def main():
     moving = np.concatenate([p[1].moves.mean(1) for p in pools])
     group, number = np.concatenate([p[4] for p in pools]).T
     short = [g for g in range(groups) if usable[group == g].sum() < 64]
+    if short and os.environ.get("FILL"):
+        half = np.concatenate([p[1].half for p in pools])
+        heard = np.concatenate([p[1].loud for p in pools]) > -75.0
+        for g in short:
+            rest = np.nonzero((group == g) & ~usable & heard)[0]
+            usable[rest[np.argsort(half[rest])][:64 - usable[group == g].sum()]] = True
+        short = [g for g in short if usable[group == g].sum() < 64]
     if short:
         sys.exit("too few sounds in order in groups %s (%s): draw more there (POOL_GROUPS, POOL_FROM) and name both files" %
                  (",".join(map(str, short)), ",".join(str(int(usable[group == g].sum())) for g in short)))
