@@ -1325,7 +1325,7 @@ void writePhaseSounds( Piece &c )
         const SoundPreset     &preset = list[static_cast<size_t>( i )];
         const bank::MoreGroup *extra = moreGroupOf( ModuleE::VOICE, i );
         const float            weight = extra ? extra->m_fit[std::clamp( static_cast<int>( c.m_style ), 0, 4 )] : 1.0f;
-        if ( i % 64 / 8 != first % 64 / 8 || weight <= 0.0f || !isMainSequence( preset.m_group ) ||
+        if ( i % 64 / 8 != first % 64 / 8 || weight <= 0.0f || preset.m_high || !isMainSequence( preset.m_group ) ||
              std::find( taken.begin(), taken.end(), i / 64 ) != taken.end() )
             continue;
         if ( passesHighs( presetValues( p, ModuleE::VOICE, MainRow, preset ) ) != highs ) continue;
@@ -1411,8 +1411,14 @@ void writeSounds( Piece &c )
         if ( std::any_of( fresh.begin(), fresh.end(), []( float w ) { return w > 0.0f; } ) ) weights = fresh;
         const int bright =
             std::clamp( static_cast<int>( std::lround( centre + 5.0f * ( r.uniform() - 0.5f ) ) ), 0, 7 );
-        const int          start = starts[drawWeighted( weights, r )];
-        const int          index = start + 8 * bright + r.below( 8 );
+        const size_t drawn = static_cast<size_t>( drawWeighted( weights, r ) );
+        const int    noun = r.below( 8 );
+        int          index = starts[drawn] + 8 * bright + noun;
+        // Not a sound whose energy lies far over its notes (27.12.2026: a pad on C4 whistled at 3 kHz): the group's next
+        // one, first on the same row, then darker ones; the next group where the whole group is such.
+        for ( size_t g = 0; g < starts.size() && list[static_cast<size_t>( index )].m_high; ++g )
+            for ( int i = 0; i < 64 && list[static_cast<size_t>( index )].m_high; ++i )
+                index = starts[( drawn + g ) % starts.size()] + ( 8 * ( bright + 8 - i / 8 ) + ( noun + i ) % 8 ) % 64;
         const SoundPreset &preset = list[static_cast<size_t>( index )];
         ValuesT            values = presetValues( p, m, inst, preset );
         const bool         extra = moreGroupOf( m, index ) != nullptr;

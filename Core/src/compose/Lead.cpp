@@ -470,18 +470,29 @@ void writeLead( Score &score, const LeadPlan &plan, double from, double to, Rng 
     if ( plan.m_theme == nullptr ) own = drawTheme( plan.m_scale, plan.m_intensity, rng );
     const LeadTheme &theme = plan.m_theme != nullptr ? *plan.m_theme : own;
 
-    // The octave: the lowest in which the whole theme fits the register, and the one above for the last statements.
-    int lowest = 0, highest = 0, ladder[LadderSteps];
+    // The octave: the lowest in which the whole theme fits the register, or the one below it where the tune then lies
+    // nearer the register's middle and passes its lower end by a fifth at most (27.12.2026: a theme that lies high over
+    // its tonic put the whole lead of one piece in six at B4). The one above for the last statements, while that stays
+    // around C5.
+    int    lowest = 0, highest = 0, least = 99, ladder[LadderSteps];   // (the lowest counts the tonic too)
+    double sum = 0.0, length = 0.0;
     ladderOf( plan.m_scale, ladder );
     for ( const auto *unit : { &theme.m_head, &theme.m_open, &theme.m_close, &theme.m_contrast } )
         for ( const ThemeNote &n : *unit )
         {
             lowest = std::min( lowest, semitonesOf( ladder, n.m_step ) );
             highest = std::max( highest, semitonesOf( ladder, n.m_step ) );
+            least = std::min( least, semitonesOf( ladder, n.m_step ) );
+            sum += n.m_length * semitonesOf( ladder, n.m_step );
+            length += n.m_length;
         }
-    int tonic = pitchClass( plan.m_keyRoot );
+    const double mean = length > 0.0 ? sum / length : 0.0, middle = 0.5 * ( plan.m_low + plan.m_high );
+    int          tonic = pitchClass( plan.m_keyRoot );
     while ( tonic + lowest < plan.m_low ) tonic += 12;
-    const bool lift = plan.m_lift && tonic + 12 + highest <= plan.m_high + 4;
+    if ( tonic + mean > middle + 3.0 && tonic - 12 + least >= plan.m_low - 7 ) tonic -= 12;
+    LeadPlan here = plan;   // the register as this tune uses it
+    here.m_low = std::min( plan.m_low, tonic + least );
+    const bool lift = plan.m_lift && tonic + 12 + highest <= plan.m_high + 4 && tonic + 12 + mean <= middle + 9.0;
 
     double t = std::ceil( from / BeatsPerBar - 1e-9 ) * BeatsPerBar;
     for ( int phrase = 0; t < to - 4.0 * BeatsPerBar + 1e-6; ++phrase )
@@ -497,9 +508,10 @@ void writeLead( Score &score, const LeadPlan &plan, double from, double to, Rng 
             units = { &theme.m_contrast, &theme.m_open, &theme.m_head, &theme.m_close };
         else
             units = { &theme.m_head, &theme.m_open, &theme.m_head, &theme.m_close };
-        const int octave = lift && phrase > 0 ? 12 : 0;
+        // The octave above for the last third (until 27.12.2026 for all but the first phrase).
+        const int octave = lift && phrase > 0 && t >= from + ( to - from ) * 2.0 / 3.0 ? 12 : 0;
         for ( size_t k = 0; k < units.size(); ++k )
-            writeUnit( score, plan, *units[k], t + UnitBeats * static_cast<double>( k ), to, tonic + octave,
+            writeUnit( score, here, *units[k], t + UnitBeats * static_cast<double>( k ), to, tonic + octave,
                        k + 1 == units.size(), plan.m_intensity > 0.6f && k == 2, rng );
         // A rest of two or four bars, so the next phrase starts on an even bar again (3.8).
         const double rest = plan.m_intensity > 0.6f && rng.uniform() < 0.6f ? 2.0 : 4.0;

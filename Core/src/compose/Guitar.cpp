@@ -162,7 +162,8 @@ int takePulse( Score &score, const PieceForm &form, int counters, Rng &rng )
 }
 
 /**
- * @brief The highest note of the pads' chords where no sequence runs, there or an octave above.
+ * @brief The highest note of the pads' chords where no sequence runs, between D3 and G4 (27.12.2026: in every second
+ *        piece it lay an octave over them, G5 held for ten seconds).
  * @param[in,out] score  the score
  * @param[in]     form   the form
  * @param[in,out] rng    the guitar's stream
@@ -170,7 +171,7 @@ int takePulse( Score &score, const PieceForm &form, int counters, Rng &rng )
  */
 int addSwells( Score &score, const PieceForm &form, Rng &rng )
 {
-    const bool             above = rng.uniform() < 0.5f;
+    rng.uniform();   // (once the octave above; the draw keeps the seeds' other choices)
     std::vector<NoteEvent> added;
     for ( const Section &sec : form.m_sections )
     {
@@ -203,8 +204,8 @@ int addSwells( Score &score, const PieceForm &form, Rng &rng )
             if ( rng.uniform() < 0.25f ) continue;
             NoteEvent n;
             n.m_part = PartE::GUITAR;
-            n.m_pitch = top.m_pitch + ( above && top.m_pitch + 12 <= 81 ? 12 : 0 );
-            while ( n.m_pitch > 81 ) n.m_pitch -= 12;
+            n.m_pitch = top.m_pitch;
+            while ( n.m_pitch > 67 ) n.m_pitch -= 12;
             while ( n.m_pitch < 50 ) n.m_pitch += 12;
             const double late = 0.5 * rng.uniform();
             n.m_beat = top.m_beat + late;

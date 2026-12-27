@@ -49,7 +49,7 @@ struct LeadTheme
  * @name The lead's register, E3 .. D5 (27.12.2026)
  * It was E4 .. D6, E5 on average. The lead tracks of 105 transcriptions lie at F4 (quartiles A#2 .. C#5).
  * @{ */
-constexpr int LeadLow = 52;    ///< its lowest note
+constexpr int LeadLow = 52;    ///< its lowest note; a tune that lies high over its tonic may go a fifth under it
 constexpr int LeadHigh = 74;   ///< its highest; a lifted phrase may go a third over it
 /** @} */
 

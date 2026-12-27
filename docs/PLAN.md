@@ -43,6 +43,21 @@ Akkorde der Streicherklänge in 105 Transkriptionen liegen bei D#4. Seit dem 27.
   dritte Gegenreihe lagen schon bei E3; tiefer säßen sie auf der Bassreihe. Schnelle Linien der Transkriptionen liegen höher
   (C#5, Quartile D4 bis A5, Leads eingeschlossen): die Lage der Reihen ist der Geschmack des Nutzers, kein Messwert.
 
+**Zweite Runde (27.12.2026, Nutzer: „Bitte schau dir diesbezüglich auch nochmal Ephemeris an“).** Diesmal je Stück gemessen,
+nicht nur im Mittel über alle (40 Stücke, fünf Stile), und am Klang der Einzelspuren statt nur an den Noten:
+
+- **Lead**: In sechs von 36 Stücken lag er im Mittel bei B4 statt D#4. Das Thema saß in der oberen Oktave über seinem
+  Grundton, und die Lage wurde am Grundton gemessen; außerdem hob `m_lift` alle Phrasen ab der zweiten, nicht nur die letzten.
+  Jetzt zählt die Mitte der Melodie (höchstens eine Quinte unter `LeadLow`), die Oktave darüber kommt im letzten Drittel des
+  Höhepunkts und nur bis etwa C5. Im Mittel C4, kein Stück über G4.
+- **Gitarre**: Die Swells spielten in jedem zweiten Stück eine Oktave über den Akkorden (G5, zehn Sekunden gehalten); sie
+  bleiben zwischen D3 und G4.
+- **Presets, die weit über ihren Noten klingen**: In Drift stand das Pad auf C4, die Mitte seiner Energie lag bei 3 kHz
+  (`PPG Upper`, `Morph Pad` durch den Phaser, der nichts wegnimmt, `Consonant Pad`). Alle 7168 Klänge von Pad, Lead und Reihen
+  wurden gespielt; bei 388 Pads, 122 Leads und 179 Reihenklängen liegt mehr als die Hälfte der Energie weit über der höchsten
+  Note (Pads eine Quinte, sonst eine Oktave). `Tools/high_presets.py` schreibt sie nach `PresetHigh.inl`, der Komponist
+  überspringt sie, von Hand bleiben sie wählbar. `testSounds` prüft beides an 60 Stücken.
+
 ## Mehr Klänge, Stimmen, die kommen und gehen, der Ausgleich beim Klang (25.12.2026)
 
 Nutzer: „noch deutlich mehr, jeweils den an die Genres angepasste Presets … Studiere die SOTA-Literatur zur

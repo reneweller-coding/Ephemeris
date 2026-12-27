@@ -463,14 +463,15 @@ void testLead()
         for ( const auto &e : lp.m_shifts )
             if ( e.first <= n.m_beat ) shift = e.second;
         if ( !inScale( n.m_pitch, ( ( lp.m_keyRoot + shift ) % 12 + 12 ) % 12, lp.m_scale ) ) ++outOfScale;
-        if ( n.m_pitch < lp.m_low || n.m_pitch > lp.m_high ) ++outOfRange;
+        if ( n.m_pitch < lp.m_low - 7 || n.m_pitch > lp.m_high ) ++outOfRange;
         if ( i > 0 && n.m_beat < lastEnd - 1e-9 && !s.m_notes[i - 1].m_slide ) ++overlaps;
         if ( n.m_beat - lastEnd >= BeatsPerBar - 1e-9 ) ++phrases;
         lastEnd = n.m_beat + n.m_length;
     }
     check( !s.m_notes.empty() && outOfScale == 0, "every note in the scale of its root",
            fmt( "%d of %zu out", outOfScale, s.m_notes.size() ) );
-    check( outOfRange == 0, "every note inside the register", fmt( "%d outside", outOfRange ) );
+    check( outOfRange == 0, "every note inside the register or at most a fifth under it",
+           fmt( "%d outside", outOfRange ) );
     check( overlaps == 0, "one note at a time, except a glide", fmt( "%d overlaps", overlaps ) );
     check( phrases >= 4, "phrases with rests of a bar or more between them", fmt( "%d phrases in 64 bars", phrases ) );
 }
@@ -3518,7 +3519,8 @@ void testSounds()
     const bool bassFits = bass >= 0 && presetIsFoundation( ModuleE::VOICE, voices[static_cast<size_t>( bass )] );
     {
         // Within a piece no two rows from one group (23.12.2026).
-        int pieces = 0, twice = 0;
+        int    pieces = 0, twice = 0, whistles = 0;
+        double highest = 0.0;   // of the pieces' leads and guitars, each one's mean
         for ( const char *style : { "Cosmic", "Doom", "Melodic", "Modern", "Drift" } )
             for ( uint64_t seed = 1; seed <= 12; ++seed )
             {
@@ -3526,7 +3528,19 @@ void testSounds()
                 q.parseText( std::string( "compose.style=" ) + style );
                 // (A third phase returns to the first one's sound: the same preset on the same row counts once.)
                 std::set<std::pair<int, int>> sounds;
-                for ( const SoundPick &k : composePiece( q, seed, 6.0 ).m_sounds )
+                const Score                   made = composePiece( q, seed, 6.0 );
+                for ( const SoundPick &k : made.m_sounds )
+                    whistles +=
+                        k.m_preset >= 0 &&
+                        factoryPresets( static_cast<ModuleE>( k.m_module ) )[static_cast<size_t>( k.m_preset )].m_high;
+                for ( const PartE part : { PartE::LEAD, PartE::GUITAR } )
+                {
+                    double sum = 0.0, length = 0.0;
+                    for ( const NoteEvent &n : made.m_notes )
+                        if ( n.m_part == part ) sum += n.m_length * n.m_pitch, length += n.m_length;
+                    if ( length > 0.0 ) highest = std::max( highest, sum / length );
+                }
+                for ( const SoundPick &k : made.m_sounds )
                     if ( k.m_module == static_cast<int>( ModuleE::VOICE ) )
                         sounds.insert( { k.m_instance, k.m_preset } );
                 std::vector<int> groups;
@@ -3535,6 +3549,8 @@ void testSounds()
                 ++pieces;
                 twice += std::adjacent_find( groups.begin(), groups.end() ) != groups.end();
             }
+        check( highest <= 68.0, "no piece's lead or guitar lies over G#4 on average", fmt( "at most %.1f", highest ) );
+        check( whistles == 0, "no sound that lies far over its notes (PresetHigh.inl)", fmt( "%d picked", whistles ) );
         check( twice == 0, "every row of a piece from a group of its own", fmt( "%d of %d pieces", twice, pieces ) );
     }
     check( synths == 6 && bassFits && main >= 0, "a preset for every synth, the bass from a bass group",

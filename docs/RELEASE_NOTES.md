@@ -13,8 +13,10 @@ has, so nothing new can grind. 1600 presets of its own in 25 groups, its page un
 file. Guitar on the Set page turns it off or puts it into every piece. The model comes from Skybreak.
 
 **Warm strings, lower leads** (27.12.2026). The string machine's chords lay around C5, with no note under C4. They now lie
-around E3, spread wide so that they do not turn to mud, and keep clear of the drone. The lead sings around D#4 instead of
-E5, and the counter row that ran an octave over the others has come down to them.
+around E3, spread wide so that they do not turn to mud, and keep clear of the drone. The lead sings around C4 instead of
+E5, in every piece, and the counter row that ran an octave over the others has come down to them. The guitar's swells stay
+under G4. The composer leaves out presets that sound far over the notes they play, such as pads that whistle at 3 kHz; you
+can still choose them by hand.
 
 **Many more sounds** (25.12.2026). 96 new groups of presets, 6144 in all: 32 for the sequencer's voice, 16 for the lead and
 the pads each, 12 for the tape keys and the string machine, 8 for the drone -- 14336 presets where there were 8192. The

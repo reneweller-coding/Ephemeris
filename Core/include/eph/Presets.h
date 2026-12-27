@@ -47,6 +47,7 @@ struct SoundPreset
     std::vector<std::pair<int, float>>
           m_values;          ///< every knob it sets (all but presetLeaves), by index in the module
     float m_trimDb = 0.0f;   ///< what brings it to the loudness of its synth's middle preset (PresetTrims.inl), dB
+    bool  m_high = false;    ///< most of it sounds far over the notes played (PresetHigh.inl): not for the composer
 };
 
 /**

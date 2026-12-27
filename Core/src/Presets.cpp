@@ -2427,13 +2427,14 @@ std::vector<SoundPreset> build( ModuleE m, const Synth &s )
 
 namespace
 {
-/** @brief A synth's level corrections (PresetTrims.inl). */
+/** @brief A synth's level corrections (PresetTrims.inl; PresetHigh.inl lists what sounds far over its notes). */
 struct Trims
 {
     const short *m_tenths;   ///< a preset's correction in tenths of a dB, by index
     int          m_count;    ///< how many were measured
 };
 #include "PresetTrims.inl"
+#include "PresetHigh.inl"
 /** @brief The synths in the order of PresetTrims.inl. */
 const ModuleE TrimmedSynths[PresetTrimSynths] = { ModuleE::VOICE,   ModuleE::LEAD, ModuleE::DRONE, ModuleE::TAPE,
                                                   ModuleE::STRINGS, ModuleE::POLY, ModuleE::DRUMS, ModuleE::GUITAR };
@@ -2457,6 +2458,14 @@ const std::vector<SoundPreset> &factoryPresets( ModuleE module )
                                 n < static_cast<size_t>( PresetTrims[k].m_count );
                   ++n )
                 built[i][n].m_trimDb = 0.1f * static_cast<float>( PresetTrims[k].m_tenths[n] );
+        const auto high = [&]( const auto &list )
+        {
+            for ( const short n : list )
+                if ( static_cast<size_t>( n ) < built[i].size() ) built[i][static_cast<size_t>( n )].m_high = true;
+        };
+        if ( module == ModuleE::VOICE ) high( PresetHigh0 );
+        if ( module == ModuleE::LEAD ) high( PresetHigh1 );
+        if ( module == ModuleE::POLY ) high( PresetHigh5 );
         done[i] = true;
     }
     return built[i];

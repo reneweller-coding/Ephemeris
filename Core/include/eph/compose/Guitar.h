@@ -12,7 +12,7 @@
  * - **Pulse** (PULSE): it takes a counter row over for a build or the peak, under the palm, the accents open, into the
  *   tape echo; before and after the row's own voice plays the figure. The row moves by octaves to where a hand plays.
  * - **Swell** (SWELL): where no sequence runs -- the atmosphere, the breakdowns, the bridges, the coda -- it plays the
- *   highest note of the pads' chords, there or an octave above, each brought in out of nothing.
+ *   highest note of the pads' chords, G4 at the highest, each brought in out of nothing.
  *
  * Whether a piece has a guitar is the style's chance or the user's word (compose.guitar). The fingering comes last
  * (fingerGuitar), when the sound and with it the tuning is known: a hand that stays where it is as long as it can.
