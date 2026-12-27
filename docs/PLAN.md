@@ -53,10 +53,11 @@ nicht nur im Mittel über alle (40 Stücke, fünf Stile), und am Klang der Einze
 - **Gitarre**: Die Swells spielten in jedem zweiten Stück eine Oktave über den Akkorden (G5, zehn Sekunden gehalten); sie
   bleiben zwischen D3 und G4.
 - **Presets, die weit über ihren Noten klingen**: In Drift stand das Pad auf C4, die Mitte seiner Energie lag bei 3 kHz
-  (`PPG Upper`, `Morph Pad` durch den Phaser, der nichts wegnimmt, `Consonant Pad`). Alle 7168 Klänge von Pad, Lead und Reihen
-  wurden gespielt; bei 388 Pads, 122 Leads und 179 Reihenklängen liegt mehr als die Hälfte der Energie weit über der höchsten
+  (`PPG Upper`, `Morph Pad` durch den Phaser, der nichts wegnimmt, `Consonant Pad`). Alle 8768 Klänge von Pad, Lead, Reihen und
+  Gitarre wurden gespielt; bei 388 Pads, 122 Leads, 179 Reihenklängen und 343 Gitarren (`Feedback Bloom` ganz) liegt mehr als die Hälfte der Energie weit über der höchsten
   Note (Pads eine Quinte, sonst eine Oktave). `Tools/high_presets.py` schreibt sie nach `PresetHigh.inl`, der Komponist
-  überspringt sie, von Hand bleiben sie wählbar. `testSounds` prüft beides an 60 Stücken.
+  überspringt sie, von Hand bleiben sie wählbar. `testSounds` prüft beides an 60 Stücken. Bordun, Bandtasten und
+  String-Machine nur in Stichproben (jedes elfte Preset): unauffällig.
 
 ## Mehr Klänge, Stimmen, die kommen und gehen, der Ausgleich beim Klang (25.12.2026)
 

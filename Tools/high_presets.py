@@ -1,9 +1,9 @@
 """The presets that sound far over the notes they play (Core/src/PresetHigh.inl), from what each one sounds like.
 
-First measure every preset of the pads, the leads and the rows (about two minutes a synth, no sound):
+First measure every preset of the pads, the leads, the rows and the guitar (four to seven minutes a synth, no sound):
     EPH_BANK_TRIMS=<throwaway file> EPH_BANK_SYNTH=5 EPH_BANK_FEATURES=pads.txt  eph_selftest --only testPresetTrims
-    ... EPH_BANK_SYNTH=1 for the leads (leads.txt), 0 for the rows (rows.txt)
-Then:  python Tools/high_presets.py pads.txt leads.txt rows.txt
+    ... EPH_BANK_SYNTH=1 for the leads (leads.txt), 0 for the rows (rows.txt), 7 for the guitar
+Then:  python Tools/high_presets.py pads.txt leads.txt rows.txt guitar.txt
 
 A preset lies high where more than half of its energy sounds more than SPAN semitones over the highest note of the phrase
 the selftest plays on it (presetLoudness): a pad on A3, E4 and C5 whose tone is a whistle at 2 kHz. The composer leaves
@@ -16,7 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "Core", "src", "PresetHigh.inl")
 LOWEST = 36            # the features' first band: 65 Hz, C2
 # Synth index in the selftest's table: its name, the highest note of its phrase, how far over it half the energy may lie.
-SYNTHS = {5: ("pad", 72, 7), 1: ("lead", 75, 12), 0: ("voice", 69, 12)}
+SYNTHS = {5: ("pad", 72, 7), 1: ("lead", 75, 12), 0: ("voice", 69, 12),
+          7: ("guitar", 70, 12)}
 
 
 def read(path):

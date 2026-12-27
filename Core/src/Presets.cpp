@@ -2466,6 +2466,7 @@ const std::vector<SoundPreset> &factoryPresets( ModuleE module )
         if ( module == ModuleE::VOICE ) high( PresetHigh0 );
         if ( module == ModuleE::LEAD ) high( PresetHigh1 );
         if ( module == ModuleE::POLY ) high( PresetHigh5 );
+        if ( module == ModuleE::GUITAR ) high( PresetHigh7 );
         done[i] = true;
     }
     return built[i];
