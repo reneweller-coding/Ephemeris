@@ -823,8 +823,8 @@ void writeLayers( Piece &c )
     c.m_bleepsOn = layers.uniform() < prof.m_bleepChance;
     const bool drumsOn = layers.uniform() < prof.m_drumsChance;   // drawn last, so the draws above stay as they were
     const Section *coda = form.find( SectionTypeE::CODA, c.m_phases - 1 );
-    if ( c.m_style != StyleE::DOOM )
-        c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_scale );
+    c.m_keys =
+        droneRoots( c.m_keys, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_scale, c.m_style == StyleE::DOOM );
     writeDrone( s, c.m_key, 0.0, coda != nullptr ? coda->m_beat + coda->m_length * 0.8 : form.m_lengthBeats,
                 &c.m_keys );
 

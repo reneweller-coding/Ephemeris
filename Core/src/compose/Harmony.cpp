@@ -482,7 +482,8 @@ std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng )
 std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
                                                 const std::vector<std::pair<double, int>> &shifts,
                                                 const std::vector<std::pair<double, int>> &chords,
-                                                const std::vector<std::pair<double, int>> &scales, int scale )
+                                                const std::vector<std::pair<double, int>> &scales, int scale,
+                                                bool edge )
 {
     std::vector<double> at;
     for ( const auto *list : { &keys, &shifts, &chords, &scales } )
@@ -495,7 +496,8 @@ std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<doub
         const int degree = chords.empty() ? 0 : rootShiftAt( chords, b );
         const int key = rootShiftAt( keys, b );
         const int above = pitchClass( rootShiftAt( shifts, b ) + scaleSemitones( mode, degree ) - key );
-        const int root = key + ( above == 1 ? 1 : ( above == 11 ? -1 : 0 ) );
+        const int off = above > 6 ? above - 12 : above;
+        const int root = key + ( std::abs( off ) == 2 || ( std::abs( off ) == 1 && !edge ) ? off : 0 );
         if ( out.empty() || out.back().second != root ) out.push_back( { b, root } );
     }
     return out;

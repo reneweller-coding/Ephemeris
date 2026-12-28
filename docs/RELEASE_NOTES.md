@@ -1,5 +1,11 @@
 # Ephemeris release notes
 
+## Unreleased
+
+**The drone goes with the bass** (28.12.2026). Where the sequence moved down a whole tone, the drone stayed on the old root
+and lay right beside it, in one bar of eight. Now it moves along. The strings, an octave lower since 1.4.0, no longer lay two notes
+of a chord side by side down there, nor one beside the drone. Many pieces sound different.
+
 ## 1.4.0 (28.12.2026): every sound new, wide and deep pads, harmony that agrees
 
 **New sounds in every bank** (27.12.2026). The presets of a group used to stand on a grid of eight by eight, two to six

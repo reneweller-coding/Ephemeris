@@ -202,7 +202,7 @@ int tonalAnswer( int scale, int d )
  *        root, third or fifth goes to it, every other stays where the figure has it. The upper rows played on as if the
  *        bass had not moved, so A E A E stood against a Bb and its F for as long as the chord lasted. None goes to a
  *        tone a semitone beside the tonic, where the drone lies -- unless it is the chord's root and the drone goes along
- *        (droneRoots; Doom's never does).
+ *        (droneRoots; Doom's never does by a semitone).
  * @param[in] scale  the scale
  * @param[in] chord  the degree of the bass's chord (0: the tonic, nothing moves)
  * @param[in] tone   the tone, semitones above the row's root

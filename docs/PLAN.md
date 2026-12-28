@@ -238,6 +238,13 @@ None) länger als 0,06 Schläge zusammen klingen: im Median je Stil 6,2 bis 14,3
 - Reihen und Lead kannten die Akkorde nicht. `easeFrictions` biegt, was gegen einen gehaltenen Ton reibt, auf den nächsten
   freien Ton der Skala.
 - Der Bordun geht bei einer II auf der kleinen Sekunde oder einem Leittonakkord mit (`droneRoots`), außer in Doom.
+  Seit 28.12.2026 geht er auch einen Ganzton mit (bVII, II), in Doom ebenso. Vorher lag er in 12 % der Takte einen Ganzton
+  neben der Basssequenz.
+- Akkorde legen unter G#3 keinen Ganzton mehr, weder in sich noch neben die Drone (`writeChords`, 28.12.2026). Seit die
+  Streicher tiefer liegen (27.12.), war das Register dafür zu eng; Farbtöne dürfen jetzt eine Quarte darüber. Die
+  Streicher liegen dadurch im Mittel 0,6 Halbtöne höher. Tiefe Sekunden je Stil vorher 7 bis 14 % der Zeit, jetzt 4 bis 9:
+  Sechzehntel, mit denen die Sequenz über die Drone läuft. `harmonycheck` prüft das und den Bass im Akkord. Angehört hat
+  es noch niemand.
 - Der Lead war ein Irrweg über die Skala. Jetzt trägt ihn ein Thema (`LeadTheme`: Kopf, offener und geschlossener Schluss,
   Kontrast), das beste von 48 Entwürfen nach `catchiness`, in Perioden mit Pausen, an die Akkorde angepasst.
 - **Das Thema geht, statt zu springen (24.12.2026).** Es lief auf einer Leiter aus fünf Tönen (`ladderOf`, Moll-Pentatonik),

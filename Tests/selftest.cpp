@@ -1708,11 +1708,11 @@ void testHarmony()
         for ( const NoteEvent &n : sc.m_notes )
             if ( n.m_part == PartE::DRONE )
             {
-                // On the centre, or along with a bass a semitone from it (droneRoots, 23.12.2026).
+                // On the centre, or along with a bass a semitone or a whole tone from it (droneRoots, 23. and 28.12.2026).
                 const int off = pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) );
                 const int bass = pitchClass( sc.rootAt( n.m_beat ) - keyAt( n.m_beat ) +
                                              scaleSemitones( sc.scaleAt( n.m_beat, 0 ), sc.chordAt( n.m_beat ) ) );
-                if ( off != 0 && !( ( off == 1 || off == 11 ) && off == bass ) ) ++droneOff;
+                if ( off != 0 && !( ( off <= 2 || off >= 10 ) && off == bass ) ) ++droneOff;
             }
         for ( const auto &e : sc.m_scaleShifts ) shifted += e.second != sc.m_scaleShifts.front().second ? 1 : 0;
         // The last chord of the piece: the open fifth on the centre.

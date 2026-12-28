@@ -172,19 +172,22 @@ std::vector<std::pair<double, int>> planChordKinds( int scale, const std::vector
 std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng );
 
 /**
- * @brief The drone's roots over time: the phases' keys, and where a chord's root stands a semitone from the key (the
- *        Phrygian bII) that root, so the drone goes along instead of grinding against the bass.
+ * @brief The drone's roots over time: the phases' keys, and where the bass's root stands a semitone (the Phrygian bII) or
+ *        a whole tone (the bVII, 28.12.2026) from the key that root, so the drone goes along instead of grinding against
+ *        the bass. Under a fourth, a fifth or a third it stays: there its tone belongs to the chord or lies far from it.
  * @param[in] keys    the phases' keys over time, in semitones
  * @param[in] shifts  the transposer's roots over time (the keys included)
  * @param[in] chords  the chord track's degrees over time
  * @param[in] scales  the scale over time
  * @param[in] scale   the scale where @p scales is empty
+ * @param[in] edge    whether the drone stays under a root a semitone from it (Doom)
  * @return (beat, semitones) at every change
  */
 std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
                                                 const std::vector<std::pair<double, int>> &shifts,
                                                 const std::vector<std::pair<double, int>> &chords,
-                                                const std::vector<std::pair<double, int>> &scales, int scale );
+                                                const std::vector<std::pair<double, int>> &scales, int scale,
+                                                bool edge );
 
 /**
  * @brief Moves the notes of the rows and the lead that stand a semitone (in any of the near octaves) from a held chord

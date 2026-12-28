@@ -9,6 +9,11 @@ or between two; frames of a twelfth of a beat), and the share of the note time o
 every sixteen bars. The median over the seeds and the worst seed have to stay under the style's limits; the limits lie
 over what was measured when they were set, so they catch a relapse, not a taste.
 
+Since 28.12.2026 also whether the voices belong together, which the shares above never saw: how much of the time the bass's
+note is one of the chord held over it (LEAST_FIT, the mean over the seeds), and how much of the time two notes under G#3 stand
+one or two semitones apart, the bass's octave partial counted as a note (MOST_LOW). In 1408 trance kits the bass is in the
+chord 93 % of the time and 1.2 % is low seconds; in psytrance kits 2.1 %.
+
 The ctest "harmonycheck" (labels sound, slow; cmake/Family.cmake, family_harmonycheck) runs it with the build's
 eph_render. Without numpy it exits 77, which ctest reports as skipped.
 """
@@ -36,11 +41,17 @@ STYLES = [
     ("Modern", ["--minutes", "12", "--score-only", "--set", "compose.style=Modern"], 1.5, 3, 1.5),
     ("Drift", ["--minutes", "12", "--score-only", "--set", "compose.style=Drift"], 1.5, 3, 1.5),
 ]
+# The bass: the first group of parts of which the score has one. And the limits of the two shares, in per cent.
+BASS = [("drone",), ("row1",)]
+# (The first row is a sequence that runs through the scale under a held drone, a sixteenth a note: its passing tones make the
+# low seconds. What is held over the drone makes none.)
+LEAST_FIT, MOST_LOW = 78, 12
 # Parts without a pitch that counts.
 UNPITCHED = {"kick", "ghost", "perc", "drums", "fx", "sfx", "texture", "vocal", "field", "atmo"} | {
     "perc%d" % i for i in range(1, 17)}
 FRAMES = 12                   # a beat
 HARSH = (1, 11, 13)           # semitones: minor second, major seventh, minor ninth
+LOW_TOP = 56                  # G#3: under it a second beats
 MINORS = ((0, 2, 3, 5, 7, 8, 10), (0, 2, 3, 5, 7, 8, 11), (0, 2, 3, 5, 7, 9, 11))   # natural, harmonic, melodic
 
 
@@ -94,8 +105,47 @@ def read_midi(path):
     return tracks
 
 
+def together(parts, rolls):
+    """(share of the time the bass's note is in the chord held over it, or None; share of the time with a low second)."""
+    import numpy as np
+    group = next((g for g in BASS if any(k in parts for k in g)), ())
+    frames = next(iter(rolls.values())).shape[0]
+    bass = np.zeros((frames, 128), bool)
+    for k in group:
+        if k in rolls:
+            bass |= rolls[k]
+    low = bass[:, :LOW_TOP].copy()
+    low[:, 12:] |= bass[:, :LOW_TOP - 12]   # its octave partial
+    for k, m in rolls.items():
+        if k not in group:
+            low |= m[:, :LOW_TOP]
+    seconds = (low[:, :-1] & low[:, 1:]).any(1) | (low[:, :-2] & low[:, 2:]).any(1)
+    sounding = np.zeros(frames, bool)
+    for m in rolls.values():
+        sounding |= m.any(1)
+    chord = np.zeros((frames, 12), bool)
+    for k, v in parts.items():
+        if k in group:
+            continue
+        for on, off, pitch in v:
+            if off - on >= 0.9:
+                chord[int(round(on * FRAMES)):int(round(off * FRAMES)), pitch % 12] = True
+    last, age, there, inside = -1, 0, 0, 0
+    lowest = np.where(bass.any(1), bass.argmax(1), -1)
+    for f in range(frames):
+        if lowest[f] >= 0:
+            last, age = int(lowest[f]), 0
+        else:
+            age += 1
+        if last >= 0 and age <= FRAMES and chord[f].sum() >= 2:
+            there += 1
+            inside += bool(chord[f, last % 12])
+    return (inside / there if there >= 4 * FRAMES else None), float(seconds.sum()) / max(1, int(sounding.sum()))
+
+
 def measure(path):
-    """(share of the time that grates, share of the notes off the scale, {pair of parts: its share}) of a score."""
+    """(share of the time that grates, share of the notes off the scale, {pair of parts: its share}, the bass's share in the
+    chord, the share of low seconds) of a score."""
     import numpy as np
     parts = {k: v for k, v in read_midi(path).items() if k not in UNPITCHED}
     if not parts:
@@ -126,7 +176,7 @@ def measure(path):
             held[pitch % 12] += min(4.0, max(0.0, min(of, start + 64) - max(on, start)))
         off += held.sum() - max(held[s].sum() for s in scales)
         total += held.sum()
-    return float(bad.mean()), off / max(total, 1e-9), pairs
+    return (float(bad.mean()), off / max(total, 1e-9), pairs) + together(parts, rolls)
 
 
 def compose(exe, work, style, args, seed):
@@ -175,6 +225,13 @@ def main():
             broken += not ok
             print("%s %-14s grating %.1f %% of the time (limit %g), the worst seed %.1f (%g); off the scale %.2f %% (%g)" % (
                 "  ok  " if ok else " FAIL ", style, np.median(harsh), median, max(harsh), worst, np.median(wide), off))
+            fits = [100 * r[3] for _, r in rs if r[3] is not None]
+            lows = [100 * r[4] for _, r in rs]
+            fit, low = (np.mean(fits) if fits else 100.0), np.mean(lows)
+            apart = fit < LEAST_FIT or low > MOST_LOW
+            broken += apart and ok
+            print("%s %-14s the bass in the chord %.0f %% of the time (at least %g), low seconds %.1f %% (at most %g)" % (
+                " FAIL " if apart else "  ok  ", "", fit, LEAST_FIT, low, MOST_LOW))
             pairs = collections.Counter()
             for _, r in rs:
                 pairs.update(r[2])

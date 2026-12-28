@@ -39,6 +39,9 @@ void writeDrone( Score &s, int keyRoot, double from, double to, const std::vecto
     }
 }
 
+/** @brief G#3: under it two notes a semitone or a whole tone apart beat instead of sounding like an interval. */
+constexpr int LowSecondsTop = 56;
+
 int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng &rng )
 {
     // The span in segments: a new one wherever the root, the chord or the scale changes.
@@ -99,10 +102,13 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
         // small pull towards the middle of the register and a penalty for a spread wider than a tenth.
         const int                     mid = ( plan.m_low + plan.m_high ) / 2;
         std::vector<std::vector<int>> options;
+        // (The low register is too narrow to keep a ninth or a seventh off its neighbours: every tone but the root may
+        // go a fourth over it, for a price.)
+        const int over = plan.m_high < 60 ? 5 : 0;
         for ( int pc : tones )
         {
             std::vector<int> o;
-            for ( int p = plan.m_low; p <= plan.m_high; ++p )
+            for ( int p = plan.m_low; p <= plan.m_high + ( pc == tones.front() ? 0 : over ); ++p )
                 if ( p % 12 == pc ) o.push_back( p );
             if ( !o.empty() ) options.push_back( o );
         }
@@ -119,6 +125,7 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 for ( int x : v )
                 {
                     mean += x;
+                    if ( x > plan.m_high ) cost += 4.0;
                     if ( !voices.empty() )
                     {
                         int d = 1000;
@@ -136,6 +143,17 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 // 27.12.2026: under C3 a third is mud; the chord opens to the root, the fifth and the tenth there.
                 for ( size_t k = 1; k < v.size(); ++k )
                     if ( v[k - 1] < 48 && v[k] - v[k - 1] < 5 ) cost += 6.0;
+                // 28.12.2026: nor a whole tone under G#3, where it beats: between two voices, or beside the drone or its
+                // octave partial.
+                for ( size_t k = 1; k < v.size(); ++k )
+                    if ( v[k] < LowSecondsTop && v[k] - v[k - 1] == 2 ) cost += 12.0;
+                if ( !plan.m_drone.empty() )
+                    for ( int x : v )
+                    {
+                        const int d = std::abs( x - droneNote( plan.m_keyRoot, rootShiftAt( plan.m_drone, s0 ) ) );
+                        if ( x < LowSecondsTop && ( d == 1 || d == 2 ) ) cost += 12.0;
+                        if ( x < LowSecondsTop && d >= 10 && d <= 14 && d != 12 ) cost += 3.0;
+                    }
                 // 26.12.2026, since the strings went down: a root on bII (Doom's) an octave further from the drone than
                 // a minor ninth, where the register has room for it.
                 if ( !plan.m_drone.empty() )
