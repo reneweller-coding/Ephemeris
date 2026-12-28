@@ -58,7 +58,9 @@ if ($Compiler -eq "icx") {
         "call `"$($icxVars.FullName)`" intel64 > nul",
         "set PATH=$($ninja.DirectoryName);%PATH%",
         "cd /d `"$root`"",
-        "cmake --preset release || exit /b 1",
+        # (Only an empty folder is configured: a second time CMake sees another compiler path, drops its cache, and JUCE's
+        # VST3 helper no longer builds. Ninja configures again by itself when a CMakeLists.txt has changed.)
+        "if not exist build\release\build.ninja (cmake --preset release || exit /b 1)",
         "cmake --build --preset release --parallel 8 || exit /b 1"
     ) | Set-Content -Encoding ascii $script
     & cmd /c $script

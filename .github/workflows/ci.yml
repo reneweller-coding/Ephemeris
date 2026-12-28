@@ -64,8 +64,8 @@ jobs:
 
       - name: Doxygen 1.18.0, as on the development machine
         run: |
-          curl -sSL -o doxygen.tgz https://www.doxygen.nl/files/doxygen-1.18.0.linux.bin.tar.gz \
-            || curl -sSL -o doxygen.tgz https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz
+          curl -fsSL --retry 3 -o doxygen.tgz https://www.doxygen.nl/files/doxygen-1.18.0.linux.bin.tar.gz \
+            || curl -fsSL --retry 5 --retry-all-errors -o doxygen.tgz https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz
           tar xzf doxygen.tgz
           echo "$PWD/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
 
