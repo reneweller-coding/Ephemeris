@@ -137,6 +137,7 @@ enum : int
     // 23.12.2026: a new seed keeps the key and the scale (off: it draws them as well, drawKeyAndScale).
     KEEP_KEY,
     GUITAR,   ///< 25.12.2026: whether a piece has the electric guitar: by style, never, always (compose/Guitar.h)
+    GROOVE,   ///< 28.12.2026: how much the rows and the drums follow the phase's groove (compose/Groove.h; 0: not at all)
     COUNT
 };
 }

@@ -285,7 +285,7 @@ anchor, the 3+1 pulse (three notes and a rest), stairs up and down, the mode's c
 makes Dorian or Phrygian heard), the Phrygian push, the arpeggio spiral from i to VI, or a canon of the
 row before -- three steps later or a fifth up -- besides the older free rules. The bass ostinato has eight
 or sixteen steps and a long gate; every eight steps have one to three rests (the bass none to two), the
-first always sounds on the root or the fifth, accents fall on the first and fifth step or 3+3+2. The
+first always sounds on the root or the fifth. The
 bass and the main sequence hold the ground: they change at half the style's rate and never by chance. On
 the other counter rows some steps are probability gates that sound on some rounds only -- Modern has the
 most, Cosmic and Doom the fewest; a few steps, the most in Drift and Modern, play a new note each time
@@ -293,6 +293,15 @@ round, drawn through a quantiser from the root, fifth, octave, seventh, fourth a
 counter row comes in with six of its steps silent and fills a step every two bars. On the plateau and at
 the peak a few steps are ratcheted into quick triggers, at some peaks the eighths row doubles its pulse,
 and in the breakdown and the coda the bass loses its steps one by one.
+
+Every sequence phase has one groove, a bar of sixteenths that says how heavy each of them is, and all rows
+play by it: mostly a skeleton of eighths with soft sixteenths between, sometimes a dotted figure, 3+3+2, a
+gallop or the bare beats. A heavy step is louder, longer and brighter, a light one short and dark; the bass
+runs in sixteenths, chugs in eighths, gallops or plays the figure alone; the counter rows answer an eighth
+or a beat later; one or two sixteenths may stay empty, so the bar breathes. A row of 7 or 13 steps still
+runs against the bar with its tones, its weight stays with the bar. The kick's pushes, the hats and the
+shaker follow as well. Groove on the Set page says how much: at 0 every row has the accents it drew itself
+(the first and fifth step, or 3+3+2). There is no swing: the school's sequencers have none.
 
 What makes a sequence hypnotic is less its notes than its timbre moving against them. Every row carries
 two modulation sequencers beside its notes: a lane of 3, 5, 7 or 12 steps -- never the row's own length --

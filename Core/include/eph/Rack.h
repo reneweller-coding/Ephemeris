@@ -51,6 +51,7 @@
  * @author Rene Weller
  */
 #pragma once
+#include "eph/compose/Groove.h"
 #include "eph/Dsp.h"
 #include "eph/Params.h"
 #include "eph/Score.h"
@@ -163,6 +164,12 @@ public:
      */
     void generate( int row, RowRoleE role );
     /**
+     * @brief The groove the rows play by from the next pattern on (Groove.h). Without one, as after setup(), every row has
+     *        the accents it drew itself.
+     * @param[in] groove  the groove
+     */
+    void setGroove( const Groove &groove ) { m_groove = groove; }
+    /**
      * @brief The pattern of a row, for inspection and for locking.
      * @param[in] row  the row
      * @return its pattern
@@ -237,6 +244,7 @@ public:
     void run( Score &score, double endBeat );
 
 private:
+    Groove m_groove;   ///< the phase's groove (depth 0: none)
     /** @brief One row of the rack: its pattern, its settings, where it is, its lanes and its streams. */
     struct Row
     {
@@ -280,6 +288,13 @@ private:
      * @return the beat of its next step
      */
     double nextStepBeat( const Row &r ) const { return r.m_startBeat + static_cast<double>( r.m_step ) * r.m_divBeats; }
+    /**
+     * @brief Whether the groove lets the bass or the main sequence sound at @p beat.
+     * @param[in] row   the row's index (from the counter rows on always true)
+     * @param[in] beat  the beat of the step
+     * @return true where the row may sound
+     */
+    bool plays( int row, double beat ) const;
     /**
      * @brief Writes the note of row @p r's next step (row @p index) into @p score; what it does goes to @p log.
      * @param[in]     index  the row's index

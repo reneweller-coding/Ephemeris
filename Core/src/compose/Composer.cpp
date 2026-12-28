@@ -68,16 +68,19 @@ struct DrumLoop
     unsigned m_open = 0;     ///< the open hat
     unsigned m_shaker = 0;   ///< the shaker (0: none)
     unsigned m_turn = 0;     ///< the hat's steps that change in the last bar of every four
+    unsigned m_push = 0;     ///< the kick's steps from the phase's groove, in every bar
+    unsigned m_answer = 0;   ///< and those of every second bar
     int      m_fill = 0;     ///< which way the toms go
 };
 
 /**
  * @brief The drums of a piece.
- * @param[in] style  the style
- * @param[in] seed   the seed
+ * @param[in] style   the style
+ * @param[in] seed    the seed
+ * @param[in] groove  the phase's groove, which the kick's pushes come from (28.12.2026)
  * @return the loop
  */
-DrumLoop drawDrumLoop( StyleE style, uint64_t seed )
+DrumLoop drawDrumLoop( StyleE style, uint64_t seed, const Groove &groove )
 {
     Rng r;
     r.seed( seed );
@@ -119,6 +122,24 @@ DrumLoop drawDrumLoop( StyleE style, uint64_t seed )
                                     : 0u;
     d.m_turn = 1u << ( 9 + r.below( 7 ) );
     d.m_fill = r.below( 3 );
+    if ( groove.m_depth > 0.0f )
+    {
+        // The kick leans on the steps of the groove beside the beats, one in every bar and another in every second: bass,
+        // sequence and kick push together. (Its own pushes, drawn without the rows, go.)
+        d.m_kick &= style == StyleE::MELODIC ? 0x0101u : 0x0001u;
+        std::vector<unsigned> beside;
+        for ( int k = 3; k < GrooveSteps; ++k )
+            if ( k % 4 != 0 && ( ( ( groove.m_figure | groove.m_pickups ) >> k ) & 1u ) != 0 )
+                beside.push_back( 1u << k );
+        const auto some = [&]( float chance )
+        {
+            return beside.empty() || r.uniform() >= chance
+                       ? 0u
+                       : beside[static_cast<size_t>( r.below( static_cast<int>( beside.size() ) ) )];
+        };
+        d.m_push = some( 0.8f );
+        d.m_answer = some( 0.8f );
+    }
     return d;
 }
 
@@ -130,8 +151,9 @@ DrumLoop drawDrumLoop( StyleE style, uint64_t seed )
  * @param[in]     from   the span's first beat
  * @param[in]     to     the span's end in beats
  * @param[in]     loop   what the piece's drums play in every bar
+ * @param[in]     groove  the phase's groove: how heavy the hat's and the shaker's strokes are
  */
-void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop &loop )
+void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop &loop, const Groove &groove )
 {
     auto hit = [&]( double beat, int note, float vel )
     {
@@ -150,7 +172,9 @@ void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop 
             const double at = b + 0.25 * k;
             const auto   on = [k]( unsigned mask ) { return ( ( mask >> k ) & 1u ) != 0; };
             const bool   toms = fill && k >= 12;   // the toms have the last beat of a fill to themselves
-            if ( on( loop.m_kick ) ) hit( at, 36, k == 0 ? 0.95f : ( k == 8 ? 0.9f : 0.62f ) );
+            const float  weight = 1.0f + groove.m_depth * ( 0.62f + 0.6f * groove.m_level[k] - 1.0f );
+            if ( on( loop.m_kick | loop.m_push | ( bar % 2 == 1 ? loop.m_answer : 0u ) ) )
+                hit( at, 36, k == 0 ? 0.95f : ( on( loop.m_kick ) && k == 8 ? 0.9f : 0.62f ) );
             if ( toms ) continue;
             if ( on( loop.m_snare ) ) hit( at, 38, 0.84f );
             if ( on( loop.m_ghost ) && !on( loop.m_snare ) ) hit( at, full ? 38 : 37, full ? 0.35f : 0.55f );
@@ -158,8 +182,9 @@ void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop 
             if ( open ) hit( at, 46, 0.6f );
             if ( on( hat ) && !open )
                 hit( at, 42,
-                     full ? ( k % 4 == 2 ? 0.75f : ( k % 2 == 0 ? 0.5f : 0.4f ) ) : ( k % 4 == 2 ? 0.58f : 0.4f ) );
-            if ( on( loop.m_shaker ) ) hit( at, 70, k % 4 == 2 ? 0.36f : 0.3f );
+                     weight * ( full ? ( k % 4 == 2 ? 0.75f : ( k % 2 == 0 ? 0.5f : 0.4f ) )
+                                     : ( k % 4 == 2 ? 0.58f : 0.4f ) ) );
+            if ( on( loop.m_shaker ) ) hit( at, 70, weight * ( k % 4 == 2 ? 0.36f : 0.3f ) );
         }
         if ( !fill ) continue;
         // High to low, low to high, or high, a hole and twice the low one.
@@ -179,16 +204,27 @@ void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop 
  * @param[in]     from   the span's first beat
  * @param[in]     to     the span's end in beats
  * @param[in,out] rng    the random stream
+ * @param[in]     groove  the phase's groove: in Melodic and Modern a soft hat ticks along with it from the middle on
  */
-void writePulse( Score &s, StyleE style, double from, double to, Rng &rng )
+void writePulse( Score &s, StyleE style, double from, double to, Rng &rng, const Groove &groove )
 {
     auto hit = [&]( double beat, int note, float vel )
     {
         if ( beat >= from && beat < to )
             s.m_notes.push_back( { beat, 0.1, PartE::DRUMS, note, vel + 0.05f * rng.uniform(), false, false } );
     };
+    Rng ticks = rng;   // (a stream of its own, so the kicks stay as they were)
+    ticks.seed( mixSeed( static_cast<uint64_t>( ticks.below( 1 << 20 ) ), 0x7469636Bu ) );
+    const bool hat =
+        groove.m_depth > 0.0f && ( style == StyleE::MELODIC || style == StyleE::MODERN ) && ticks.uniform() < 0.65f;
+    const bool   sixteenths = ticks.uniform() < 0.5f;
+    const double hatFrom = from + std::max( 8.0 * BeatsPerBar, 0.4 * ( to - from ) );
     for ( double b = std::ceil( from / BeatsPerBar ) * BeatsPerBar; b < to; b += BeatsPerBar )
     {
+        if ( hat && b >= hatFrom )
+            for ( int k = 0; k < GrooveSteps; ++k )
+                if ( k % 4 == 2 || ( sixteenths && k % 4 != 0 && ( ( groove.m_air >> k ) & 1u ) == 0 ) )
+                    hit( b + 0.25 * k, 42, k % 4 == 2 ? 0.42f : 0.14f + 0.2f * groove.m_level[k] );
         switch ( style )
         {
         case StyleE::MELODIC:
@@ -242,6 +278,7 @@ struct Piece
     int                 m_phases = 0;                  ///< sequence phases
     int                 m_scale = 0;                   ///< compose.scale order
     int                 m_counters = 0;                ///< counter rows (rows 2 ..)
+    std::vector<Groove> m_grooves;                     ///< the phases' grooves (Groove.h)
     std::vector<double> m_rowFrom;                     ///< first beat each row plays, -1 if never (for the hands)
     double              m_firstLead = -1.0;            ///< first beat of a lead section, -1 if none
     bool                m_bleepsOn = false;            ///< the layers' draw for the atmosphere's bleeps
@@ -304,10 +341,27 @@ void setUpRows( Piece &c )
     Rng even;
     even.seed( mixSeed( c.m_seedOf( S_ROWS ), 0x6576656Eu ) );
     if ( even.uniform() < c.m_prof.m_evenChance ) lengths = { 16, 8 };
+    // The grooves (28.12.2026), one per phase; a later phase keeps the first one's half the time. With a groove the main
+    // sequence is as long as the bar in most pieces, as in the recordings; the counter rows keep their odd lengths.
+    const float depth = p.get( p.id( ModuleE::COMPOSE, 0, compose::GROOVE ) );
+    Rng         groove;
+    groove.seed( mixSeed( c.m_seedOf( S_ROWS ), 0x67726F6Fu ) );
+    for ( int ph = 0; ph < std::max( 1, c.m_phases ); ++ph )
+    {
+        const Groove g = drawGroove( c.m_style, depth, groove );
+        const bool   stay = groove.uniform() < 0.5f;
+        c.m_grooves.push_back( ph > 0 && stay ? c.m_grooves.front() : g );
+    }
+    static const float InBar[] = { 0.65f, 0.6f, 0.8f, 0.6f, 0.55f };   // Cosmic, Doom, Melodic, Modern, Drift
+    const bool         locked = groove.uniform() < InBar[std::clamp( static_cast<int>( c.m_style ), 0, 4 )];
+    const int          loop = groove.uniform() < 0.7f ? 16 : 8;
+    if ( depth > 0.0f && locked && !lengths.empty() ) lengths.front() = loop;
+    const bool eighths = depth > 0.0f && std::any_of( c.m_grooves.begin(), c.m_grooves.end(), []( const Groove &g )
+                                                      { return g.m_bass == BassFeelE::EIGHTHS; } );
     auto rowSet = [&]( int r, int index, float v ) { p.set( p.id( ModuleE::ROW, r, index ), v ); };
     for ( int r = 0; r < Rows; ++r ) rowSet( r, row::ACTIVE, 0.0f );
     // The bass ostinato: eight or sixteen steps (the style guide's 4.2), its gate long (4.4).
-    rowSet( 0, row::LENGTH, cfg.uniform() < 0.5f ? 8.0f : 16.0f );
+    rowSet( 0, row::LENGTH, cfg.uniform() < 0.5f && !eighths ? 8.0f : 16.0f );
     rowSet( 0, row::DIVISION, static_cast<float>( RowDivisionE::SIXTEENTH ) );
     rowSet( 0, row::GATE, 60.0f + 15.0f * cfg.uniform() );
     // The bass and the main sequence change at half the style's rate: the ground holds (hypnosis, 25.09.2026).
@@ -516,6 +570,7 @@ void writeRack( Piece &c )
         // Everything before this phase is played with the old patterns.
         s.sort();
         rack.run( s, entry->m_beat );
+        rack.setGroove( c.m_grooves[static_cast<size_t>( ph )] );
         rack.generate( 0, RowRoleE::BASS );
         for ( int k = 0; k < counters; ++k ) rack.generate( k + 1, k % 2 == 0 ? RowRoleE::COUNTER : RowRoleE::WALK );
         rack.generate( tr, RowRoleE::TRANSPOSER );
@@ -916,7 +971,9 @@ void writeLayers( Piece &c )
             if ( d1 - d0 >= 8 * BeatsPerBar )
             {
                 writeDrums( s, c.m_style, d0, d1,
-                            drawDrumLoop( c.m_style, mixSeed( c.m_seedOf( S_LAYERS ), 0x4C4F4F50ull ) ) );   // "LOOP"
+                            drawDrumLoop( c.m_style, mixSeed( c.m_seedOf( S_LAYERS ), 0x4C4F4F50ull ),   // "LOOP"
+                                          c.m_grooves[static_cast<size_t>( ph )] ),
+                            c.m_grooves[static_cast<size_t>( ph )] );
                 kitFrom = d0;
             }
         }
@@ -940,8 +997,8 @@ void writeLayers( Piece &c )
                                       : ( breakdown != nullptr ? breakdown->m_beat : peak->m_beat + peak->m_length );
                 if ( p1 - p0 >= 8 * BeatsPerBar )
                     writePulse( s, c.m_style, p0,
-                                std::min( p1, std::floor( 0.9 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar ),
-                                pr );
+                                std::min( p1, std::floor( 0.9 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar ), pr,
+                                c.m_grooves[static_cast<size_t>( ph )] );
             }
         }
     }

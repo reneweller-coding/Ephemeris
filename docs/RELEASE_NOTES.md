@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**A groove** (28.12.2026). Every row used to have accents of its own, hardly louder than the notes between them, and at the
+peak nearly every sixteenth was filled alike. Now every sequence phase has one groove that all rows, the kick's pushes and the
+hats play by: heavy steps loud, long and bright, light ones short and soft, the bass in sixteenths, eighths, a gallop or a
+figure, the counter rows in answer, and air in between. The figures come from 79 recordings of the school. New knob Groove on
+the Set page (0: as before). The same seeds give other pieces.
+
 **The drone goes with the bass** (28.12.2026). Where the sequence moved down a whole tone, the drone stayed on the old root
 and lay right beside it, in one bar of eight. Now it moves along. The strings, an octave lower since 1.4.0, no longer lay two notes
 of a chord side by side down there, nor one beside the drone. Many pieces sound different.

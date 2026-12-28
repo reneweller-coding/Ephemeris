@@ -99,6 +99,7 @@ const ParamDesc ComposeParams[compose::COUNT] = {
     { "pick_sounds", "Composer's Sounds", "", 0.0f, 1.0f, 1.0f, CurveE::TOGGLE },   // a preset per synth and piece
     { "keep_key", "Keep Key", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },               // a new seed draws no new key
     { "guitar", "Guitar", "", 0.0f, 2.0f, 0.0f, CurveE::CHOICE, GuitarUseNames },   // whether a piece has the guitar
+    { "groove", "Groove", "", 0.0f, 1.0f, 0.6f, CurveE::LINEAR },                   // the rows' common accents
 };
 
 /** A second oscillator's wave: as the first one, or any table (27.12.2026). */

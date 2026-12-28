@@ -13,6 +13,7 @@ add_library(EphemerisCore STATIC
     src/fx/Reverb.cpp
     src/synth/TapeKeys.cpp
     src/compose/Pads.cpp
+    src/compose/Groove.cpp
     src/synth/Atmos.cpp
     src/fx/Dynamics.cpp
     src/fx/Balance.cpp

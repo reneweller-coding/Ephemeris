@@ -211,7 +211,8 @@ const std::vector<GroupSpec> &layoutOf( eph::ModuleE m )
     static const std::vector<GroupSpec> compose = {
         { "Composer",
           F::SOURCE,
-          { "style", "key", "scale", "keep_key", "bpm", "style_tempo", "piece_minutes", "pick_sounds", "guitar" } },
+          { "style", "key", "scale", "keep_key", "bpm", "style_tempo", "piece_minutes", "pick_sounds", "groove",
+            "guitar" } },
         { "Concert", F::MOTION, { "concert_minutes", "night_set", "morph_to", "concert_arc", "album" } }
     };
     static const std::vector<GroupSpec> cue = { { "Cues", F::SPACE, { "enabled", "port" } } };

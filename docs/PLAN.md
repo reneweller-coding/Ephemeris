@@ -226,6 +226,34 @@ Teiltönen der Note gemessen. Drei Gruppen lagen daneben, der Rest steht auf wen
 - **Cosmic Siren** schwankte zusätzlich langsam um 75 bis 190 Cent, jetzt um 10 bis 24. **Cosmic Drip** fällt nur noch im
   Anschlag, nicht mehr über die halbe Note.
 
+## Ein Groove je Phase (28.12.2026)
+
+*Anlass.* Der Nutzer: „Können wir uns den Groove auch noch im Berlin-School-Generator anschauen, da besteht auch noch
+Verbesserungsbedarf!“
+
+*Gemessen.* 141 Aufnahmen der Schule (Stürtzer, Syndromeda, ['ramp], Boots, Boddy, Quaeschning, Dark Side of the Moog),
+79 davon mit klarem Sechzehntelraster, je 40 s; dazu 124 Sequenzen aus MIDI-Dateien (Jarre, Vangelis; nur Statistik).
+- Die Betonungen kehren dort zu 95 % nach 4, 8 oder 16 Sechzehnteln wieder. Hier liefen sie in Längen von 3, 5, 7 oder 12
+  gegen den Takt (Notiz vom 25.09.: „das eigentliche Groove-Mittel der modernen Schule“; für die Betonung stimmt das nicht).
+- Worauf sie zurückkommen, ist meist ein Gerüst aus Achteln mit leisen Sechzehnteln dazwischen (58 %), sonst Punktiertes
+  (18 %). Ähnlichkeit des Taktprofils mit sich selbst einen Schlag später, 200 bis 2000 Hz: dort 0,52, hier -0,10.
+- Auf dem Höhepunkt waren hier 99 % der Sechzehntel belegt, die Reihen auf 1 bis 1,5 dB gleich laut.
+- Swing: keiner (ungerade gegen gerade Sechzehntel im Median 0 ms). Also wird nichts verschoben.
+
+*Umgesetzt.* `drawGroove` (compose/Groove.h) zieht je Phase einen Takt aus Gewichten. `Rack::playStep` liest daraus Lautstärke,
+Länge, Helligkeit und Decay jeder Note nach ihrem Platz im Takt, auch in Reihen mit 7 oder 13 Schritten; die krummen
+Klangspuren laufen mit weniger Tiefe weiter. Die Gegenreihen antworten eine Achtel oder einen Schlag später. Der Bass läuft in
+Sechzehnteln, Achteln, im Galopp oder spielt die Figur; ein bis zwei leise Sechzehntel lassen Bass und Hauptsequenz gemeinsam
+frei. Die Hauptsequenz ist je nach Stil in 55 bis 80 % der Stücke so lang wie der Takt. Kick-Schübe, Hi-Hat und Shaker folgen
+demselben Gewicht; in Melodic und Modern tickt oft eine leise Hi-Hat zum Puls. Regler `compose.groove`, Vorgabe 0,6, bei 0 wie
+vorher.
+
+*Danach.* In den Noten (40 Stücke): Sechzehntel belegt 99 -> 88 %, die Sechzehntel zwischen den Achteln 0,82 der Lautstärke statt 0,96 (betonte Vorschläge
+mitgezählt), Hauptsequenz gleich dem Takt davor 0 -> 88 %. Harmonie und Vielfalt der Rhythmen unverändert. Im Klang (zehn Stücke,
+200 bis 2000 Hz; in Klammern die Platten): Taktprofil einen Schlag später -0,10 -> 0,55 (0,52), einen halben Takt später
+0,49 -> 0,68 (0,66), Kontrast der Betonung 0,15 -> 0,27 (0,22), in den Höhen 0,14 -> 0,45 (0,36). Zwei stärkere Fassungen lagen
+bei 0,40 und 0,39, am oberen Rand der Platten, mit zwei gleichen Takthälften; verworfen. Angehört hat es noch niemand.
+
 ## Harmonie und Melodie: ein Akkordplan für alle, ein Thema, das wiederkehrt (23.12.2026)
 
 *Anlass.* Der Nutzer: "Es kommt immer wieder zu Reibungen, die Melodien sind nicht wirklich catchy und einprägsam."

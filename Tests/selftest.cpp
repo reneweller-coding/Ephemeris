@@ -3310,6 +3310,62 @@ void testSendsAD()
                 20.0 * std::log10( std::fabs( in1 ) / std::max( 1e-30, std::fabs( out1 ) ) ), 100.0 * ch2 ) );
 }
 
+/** @brief The groove (28.12.2026): its own rules, the rows that play by it, and pieces with and without it. */
+void testGroove()
+{
+    section( "groove" );
+    int   bad = 0, air = 0, n = 0;
+    float even = 0.0f, odd = 0.0f;
+    for ( int style = 0; style < 5; ++style )
+        for ( int k = 0; k < 200; ++k )
+        {
+            Rng r;
+            r.seed( static_cast<uint64_t>( 1000 * style + k + 1 ) );
+            const Groove g = drawGroove( static_cast<StyleE>( style ), 0.7f, r );
+            ++n;
+            for ( int i = 0; i < GrooveSteps; ++i )
+            {
+                bad += g.m_level[i] < 0.0f || g.m_level[i] > g.m_level[0] ? 1 : 0;
+                ( i % 2 == 0 ? even : odd ) += g.m_level[i];
+            }
+            bad += ( g.m_accent & 1u ) == 0 || ( g.m_accent & ~g.m_figure ) != 0 || !g.bassPlays( 0 ) ? 1 : 0;
+            air += ( g.m_air & ( g.m_figure | 0x1111u ) ) != 0 ? 1 : 0;
+        }
+    check( bad == 0 && air == 0 && odd < 0.6f * even,
+           "the downbeat the heaviest, the accents on the figure, the air beside it, the sixteenths between soft",
+           fmt( "%d wrong, %d airs on the figure of %d; weight between %.2f of the eighths'", bad, air, n,
+                static_cast<double>( odd / even ) ) );
+
+    // How loud the bass and the main sequence are between the eighths against on them, and whether a bar's weights come
+    // back: with the groove, and without it as before.
+    const auto between = []( const char *set )
+    {
+        double sum[2] = {}, count[2] = {};
+        for ( int style = 0; style < 5; ++style )
+            for ( uint64_t seed = 1; seed <= 3; ++seed )
+            {
+                ParamStore p;
+                p.parseText( set );
+                p.set( p.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( style ) );
+                const Score sc = composePiece( p, seed, 8.0 );
+                for ( const NoteEvent &e : sc.m_notes )
+                {
+                    if ( e.m_part != PartE::ROW1 && e.m_part != PartE::ROW2 ) continue;
+                    const double x = e.m_beat * 4.0, at = std::round( x );
+                    if ( std::fabs( x - at ) > 0.01 ) continue;   // (a ratchet's later triggers)
+                    const int k = static_cast<int>( static_cast<long long>( at ) % 2 );
+                    sum[k] += e.m_velocity;
+                    count[k] += 1.0;
+                }
+            }
+        return ( sum[1] / std::max( 1.0, count[1] ) ) / ( sum[0] / std::max( 1.0, count[0] ) );
+    };
+    const double with = between( "compose.groove=0.6" ), without = between( "compose.groove=0" );
+    check( with < 0.88 && without > 0.93,
+           "the sixteenths between the eighths are soft; without the groove as loud as before",
+           fmt( "%.2f of the eighths' level, without %.2f", with, without ) );
+}
+
 /**
  * The modulation sequencer (Rack.h, ModVoice): a lane of cutoff offsets with its own length, so the timbre's accents
  * wander against the notes; a bright step sounds brighter.
@@ -5673,6 +5729,7 @@ const TestSection Sections[] = {
     { "testBlendAndBus", testBlendAndBus },
     { "testSendsAD", testSendsAD },
     { "testTunings", testTunings },
+    { "testGroove", testGroove },
     { "testModLane", testModLane },
     { "testNightSet", testNightSet },
     { "testVariations", testVariations },

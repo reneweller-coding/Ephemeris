@@ -91,10 +91,22 @@ void Rack::setup( const ParamStore &p, uint64_t seed )
         for ( Step &s : r.m_steps ) s = Step{};
     }
     m_position = 0.0;
+    m_groove = Groove{};
 }
 
 namespace
 {
+
+/**
+ * @brief How deep the lanes of timbre go, by style.
+ * @param[in] style  the style
+ * @return the depth in octaves of the cutoff
+ */
+float laneDepth( StyleE style )
+{
+    static const float Depth[] = { 0.8f, 0.6f, 0.7f, 1.0f, 0.5f };   // Cosmic, Doom, Melodic, Modern, Drift
+    return Depth[std::clamp( static_cast<int>( style ), 0, 4 )];
+}
 
 constexpr int Rest = -99;   ///< a rest in a shape
 
@@ -271,11 +283,9 @@ void Rack::generate( int row, RowRoleE role )
     // The modulation lane: a length against the row's (3, 5, 7 or 12, never the row's own), a few bright steps over
     // a darker ground -- accents of timbre that wander against the notes and make the groove. Its depth by style.
     {
-        static const float Depth[] = { 0.8f, 0.6f, 0.7f, 1.0f, 0.5f };   // Cosmic, Doom, Melodic, Modern, Drift
-        const float        depth =
-            role == RowRoleE::TRANSPOSER ? 0.0f : Depth[std::clamp( static_cast<int>( m_style ), 0, 4 )];
-        const int lengths[4] = { 3, 5, 7, 12 };
-        int       len = lengths[r.m_rng.below( 4 )];
+        const float depth = role == RowRoleE::TRANSPOSER ? 0.0f : laneDepth( m_style );
+        const int   lengths[4] = { 3, 5, 7, 12 };
+        int         len = lengths[r.m_rng.below( 4 )];
         if ( len == r.m_length ) len = len == 12 ? 7 : len + 2;
         r.m_modLength = len;
         r.m_modPos = 0;
@@ -429,6 +439,10 @@ void Rack::generate( int row, RowRoleE role )
         r.m_steps[i] = s;
     }
     if ( role == RowRoleE::TRANSPOSER ) return;
+    // The bass in eighths plays its figure at half the pace; a sixteenth before a beat repeats the eighth it follows.
+    const bool grooves = m_groove.m_depth > 0.0f;
+    if ( grooves && role == RowRoleE::BASS && m_groove.m_bass == BassFeelE::EIGHTHS )
+        for ( int i = MaxSteps - 1; i > 0; --i ) r.m_steps[i] = r.m_steps[i / 2];
     // The first step is the root or the fifth: it names the centre.
     if ( r.m_figure != F::CANON && r.m_steps[0].m_degree != 0 && r.m_steps[0].m_degree != fromSeven( m_scale, 4 ) )
         r.m_steps[0].m_degree = 0;
@@ -441,12 +455,17 @@ void Rack::generate( int row, RowRoleE role )
         int rests = 0;
         for ( int i = b; i < b + 8; ++i ) rests += r.m_steps[i].m_gate ? 0 : 1;
         const float u = g.uniform();
-        const int   want = role == RowRoleE::BASS ? ( u < 0.3f ? 0 : ( u < 0.8f ? 1 : 2 ) )
+        int         want = role == RowRoleE::BASS ? ( u < 0.3f ? 0 : ( u < 0.8f ? 1 : 2 ) )
                                                   : ( u < 0.45f ? 1 : ( u < 0.85f ? 2 : 3 ) );
-        for ( int tries = 0; rests < want && tries < 16; ++tries )
+        // The main sequence leaves more room over a bass that runs in sixteenths.
+        if ( grooves && row == 1 && m_groove.m_bass == BassFeelE::RUNNING ) want = std::min( 3, want + 1 );
+        const bool inBar = grooves && r.m_length % 8 == 0;
+        for ( int tries = 0; rests < want && tries < ( inBar ? 48 : 16 ); ++tries )
         {
             const int i = b + 1 + g.below( 7 );
             if ( i % 4 == 0 || !r.m_steps[i].m_gate ) continue;   // the first of every four always sounds
+            // (Where the row goes with the bar, the light steps rest and the heavy ones stay.)
+            if ( inBar && g.uniform() < 0.6f * m_groove.m_level[m_groove.place( i * r.m_divBeats, row )] ) continue;
             r.m_steps[i].m_gate = false;
             ++rests;
         }
@@ -456,6 +475,7 @@ void Rack::generate( int row, RowRoleE role )
             const int k = i - b;
             s.m_accent = threeThreeTwo ? ( k == 0 || k == 3 || k == 6 ) : ( k == 0 || k == 4 );
             if ( role != RowRoleE::BASS && !threeThreeTwo && k == 4 ) s.m_accent = g.uniform() < 0.5f;
+            if ( grooves ) s.m_accent = false;   // the groove has the accents; a mutation may add one of the step's own
             // The chance and the random notes only on the counter rows after the first: the bass and the main
             // sequence stay exactly what they are, the ground the ear locks onto.
             const bool loose = role != RowRoleE::BASS && row >= 2;
@@ -537,6 +557,13 @@ void Rack::advance( Row &r, int index, double beat, std::vector<RackEvent> &log 
     }
 }
 
+bool Rack::plays( int row, double beat ) const
+{
+    if ( m_groove.m_depth <= 0.0f || row > 1 ) return true;
+    const int k = m_groove.place( beat, row );
+    return ( ( m_groove.m_air >> k ) & 1u ) == 0 && ( row != 0 || m_groove.bassPlays( k ) );
+}
+
 void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &log )
 {
     const double beat = nextStepBeat( r );
@@ -550,8 +577,16 @@ void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &lo
             if ( m_shiftLog.empty() || m_shiftLog.back().second != m_shift ) m_shiftLog.push_back( { beat, m_shift } );
         }
     }
-    else if ( s.m_gate && ( s.m_chance >= 1.0f || r.m_dice.uniform() < s.m_chance ) )
+    else if ( s.m_gate && ( s.m_chance >= 1.0f || r.m_dice.uniform() < s.m_chance ) && plays( index, beat ) )
     {
+        // The groove: how heavy the note is, how long it holds, how bright it is, by its place in the bar.
+        const float depth = m_groove.m_depth;
+        const int   place = m_groove.place( beat, index );
+        const float level = m_groove.m_level[place], tilt = depth * ( level - 0.5f );
+        // (Louder as a whole by what the soft notes take away, or the sequence would sink into the pads.)
+        const float loud = ( 1.0f + 0.28f * depth ) * ( 1.0f + depth * ( 0.54f + 0.62f * level - 1.0f ) );
+        const float hold = 1.0f + depth * ( 0.6f + 0.75f * level - 1.0f );
+        const bool  accent = s.m_accent || ( depth > 0.0f && ( ( m_groove.m_accent >> place ) & 1u ) != 0 );
         // A ratchet splits the step into quick triggers, each a little softer.
         const int sub = std::max( 1, s.m_ratchet );
         const int degree = s.m_random ? quantisedDegree( m_scale, r.m_dice ) : s.m_degree;
@@ -565,16 +600,20 @@ void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &lo
                 rootNote( r ) + r.m_transpose + m_shift +
                     ( index > 0 ? ledTo( m_scale, m_chordLog.back().second, tone, m_style != StyleE::DOOM ) : tone ),
                 0, 127 );
-            e.m_accent = s.m_accent && k == 0;
-            e.m_bright = r.m_mod[r.m_modPos];
-            e.m_decay = r.m_decay[r.m_decayPos];
-            e.m_velocity =
-                std::min( 1.0f, s.m_velocity + ( e.m_accent ? 0.15f : 0.0f ) - 0.06f * static_cast<float>( k ) );
+            e.m_accent = accent && k == 0;
+            // (The lanes keep drifting against the bar, at less depth: they colour the groove instead of hiding it.)
+            e.m_bright = ( 1.0f - 0.6f * depth ) * r.m_mod[r.m_modPos] + 0.6f * laneDepth( m_style ) * tilt;
+            e.m_decay = ( 1.0f - 0.5f * depth ) * r.m_decay[r.m_decayPos] + 0.45f * tilt;
+            e.m_velocity = std::clamp( s.m_velocity * loud + ( s.m_accent && k == 0 ? 0.15f : 0.0f ) -
+                                           0.06f * static_cast<float>( k ),
+                                       0.05f, 1.0f );
             e.m_slide = s.m_slide && sub == 1;
             // A slide holds into the next step so the voice glides instead of retriggering.
-            e.m_length = sub > 1
-                             ? 0.5 * r.m_divBeats / sub
-                             : r.m_divBeats * ( s.m_slide ? 1.05 : static_cast<double>( std::max( 0.05f, r.m_gate ) ) );
+            e.m_length = sub > 1 ? 0.5 * r.m_divBeats / sub
+                                 : r.m_divBeats *
+                                       ( s.m_slide ? 1.05
+                                                   : static_cast<double>( std::clamp( r.m_gate * hold, 0.05f,
+                                                                                      std::max( 0.95f, r.m_gate ) ) ) );
             score.m_notes.push_back( e );
         }
     }
@@ -665,6 +704,11 @@ void Rack::run( Score &score, double endBeat )
                     {
                         Step &st = r.m_steps[1 + r.m_dice.below( std::max( 1, r.m_length - 1 ) )];
                         if ( !st.m_gate || st.m_ratchet > 1 || r.m_length < 2 ) continue;
+                        // In a row that goes with the bar it leads into an accent, mostly.
+                        const auto at = static_cast<double>( &st - r.m_steps );
+                        if ( m_groove.m_depth > 0.0f && r.m_length % 8 == 0 && r.m_dice.uniform() < 0.75f &&
+                             ( ( m_groove.m_accent >> m_groove.place( ( at + 1.0 ) * r.m_divBeats, i ) ) & 1u ) == 0 )
+                            continue;
                         const float u = r.m_dice.uniform();
                         st.m_ratchet = u < 0.7f ? 2 : ( u < 0.9f ? 3 : 4 );
                         ++k;
