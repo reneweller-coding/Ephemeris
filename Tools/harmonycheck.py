@@ -29,7 +29,9 @@ SEEDS = 12
 # seed, the median share of the notes off the scale.
 STYLES = [
     ("Cosmic", ["--minutes", "12", "--score-only", "--set", "compose.style=Cosmic"], 1.5, 3.5, 1.5),
-    ("Doom", ["--minutes", "12", "--score-only", "--set", "compose.style=Doom"], 1.5, 4, 2.5),
+    # (Doom's worst seed 4.5, until 28.12.2026 4: its drone stays on the tonic while the bass stands on bII, as the style means
+    # it -- Rack.cpp, ledTo -- and seed 8 holds that for 80 bars, 4.1 %. The median is 0.8.)
+    ("Doom", ["--minutes", "12", "--score-only", "--set", "compose.style=Doom"], 1.5, 4.5, 2.5),
     ("Melodic", ["--minutes", "12", "--score-only", "--set", "compose.style=Melodic"], 1.5, 4, 2.5),
     ("Modern", ["--minutes", "12", "--score-only", "--set", "compose.style=Modern"], 1.5, 3, 1.5),
     ("Drift", ["--minutes", "12", "--score-only", "--set", "compose.style=Drift"], 1.5, 3, 1.5),
