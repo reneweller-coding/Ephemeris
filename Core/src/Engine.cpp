@@ -1083,8 +1083,8 @@ static HeardAs heardAs( int c )
 {
     // Lead, drone, tape keys, strings, pad, drums, atmosphere, guitar (it plays the tunes: the lead's part): 1 is a note of -14 dBFS (its mean square in the mix against
     // its envelope and velocity, the median over three places in a piece of every style; testSounding).
-    static constexpr HeardAs After[8] = { { 2, 0.75f }, { 0, 1.1f }, { 3, 0.145f }, { 4, 0.145f },
-                                          { 5, 0.17f }, { 7, 1.0f }, { 6, 1.0f },   { 2, 1.0f } };
+    static constexpr HeardAs After[8] = { { 2, 0.75f }, { 0, 1.1f }, { 3, 0.28f }, { 4, 0.145f },
+                                          { 5, 0.27f }, { 7, 1.0f }, { 6, 1.0f },  { 2, 0.16f } };
     return c < Rows ? HeardAs{ 1, 1.1f } : After[c - Rows];
 }
 

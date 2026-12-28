@@ -591,6 +591,13 @@ Adventure Kid waveforms (AKWF, by Kristoffer Ekstrand; WaveEdit Online and AKWF 
 classic VCOs (921, Prophet, SEM, 2600 and E-mu Waves; see Oscillators), each model's ramp morphing into its square
 and then into a narrowing pulse -- the analog pads read them now and then instead of the PWM table.
 
+The second layer lies behind the oscillators: Tone chooses one of fifteen soft spectra -- strings, choir, monks,
+organ, pipes, glass, hollow, octaves, brass, breath, abyss, nebula, overtone, fantasia, reeds --, Tone Mix blends it in,
+Tone Colour goes from its dark to its bright frame, and Tone Walk lets every key wander between the two. Dust breaks the
+tone into grains, Air adds breath, Low a sine under the lowest note. Motion goes over all of it: Ensemble, Phaser,
+Flanger, Vowel, Rotary, Dimension, Endless, Tide or Bloom, with its Depth, Rate and Tint. Nothing of it is detuned
+against the root: the bands are centred on the harmonics.
+
 The composer brings the pads in where the other planes leave room: in the atmosphere under the drone, from the
 first build until the tape keys come in, in the breakdowns and the bridges -- never as a third plane beside the
 tape keys and the strings, and an octave under the strings where they play (the production guide's rule). Four

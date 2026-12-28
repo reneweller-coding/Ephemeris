@@ -21,6 +21,7 @@ const char *const PadMotionNames[PadMotionCount] = { "Off",    "Ensemble",  "Pha
 
 namespace
 {
+/** @brief The spectra, in PadToneNames' order. */
 enum ToneE : int
 {
     OFF,
@@ -40,6 +41,7 @@ enum ToneE : int
     FANTASIA,
     REEDS
 };
+/** @brief The motions, in PadMotionNames' order. */
 enum MotionE : int
 {
     STILL,
@@ -54,26 +56,42 @@ enum MotionE : int
     BLOOM
 };
 
-constexpr double HalfTurn = 3.141592653589793;
-constexpr int    LoopBits = 16, Loop = 1 << LoopBits;   ///< a loop's length: 2.7 s
+constexpr double HalfTurn = 3.141592653589793;          ///< pi
+constexpr int    LoopBits = 16;                         ///< a loop's length as a power of two
+constexpr int    Loop = 1 << LoopBits;                  ///< a loop's length: 2.7 s
 constexpr double LoopRate = 24000.0;                    ///< its sample rate; nothing in it lies over HighestHz
 constexpr double HighestHz = 9000.0;                    ///< the highest partial
 constexpr int    Zones = 5;                             ///< the registers
 constexpr int    ZoneLow = 42;                          ///< the first one's note (F#2); the others an octave apart each
 constexpr float  LoopRms = 0.16f;                       ///< a loop's level
 
-/** @brief A bump at @p centre Hz, @p width Hz wide. */
+/**
+ * @brief A bump on the frequency axis.
+ * @param[in] f  the frequency, Hz
+ * @param[in] centre  its middle, Hz
+ * @param[in] width  how wide it is, Hz
+ * @return 0..1
+ */
 double bump( double f, double centre, double width )
 {
     const double x = ( f - centre ) / width;
     return std::exp( -0.5 * x * x );
 }
-/** @brief A low pass of 12 dB per octave from @p corner Hz on. */
+/**
+ * @brief A low pass of 12 dB per octave.
+ * @param[in] f  the frequency, Hz
+ * @param[in] corner  where it begins, Hz
+ * @return its gain
+ */
 double under( double f, double corner )
 {
     return 1.0 / ( 1.0 + ( f / corner ) * ( f / corner ) );
 }
-/** @brief 1 for the powers of two. */
+/**
+ * @brief Whether a harmonic is an octave of the first one.
+ * @param[in] n  its number
+ * @return true for the powers of two
+ */
 bool isOctave( int n )
 {
     return ( n & ( n - 1 ) ) == 0;
@@ -170,7 +188,12 @@ double partial( int tone, bool bright, int n, double f )
     }
 }
 
-/** @brief How wide a harmonic's band is, cents: an ensemble 25, a choir 35, an organ hardly at all. */
+/**
+ * @brief How wide a harmonic's band is: an ensemble 25 cents, a choir 35, an organ hardly at all.
+ * @param[in] tone  the spectrum
+ * @param[in] bright  the bright frame, not the dark one
+ * @return cents
+ */
 double widthOf( int tone, bool bright )
 {
     static const double Width[PadToneCount][2] = { { 1, 1 },   { 26, 22 }, { 34, 30 },  { 24, 24 },
@@ -185,7 +208,11 @@ double widthOf( int tone, bool bright )
 constexpr double Steady[PadToneCount] = { 1.0, 0.35, 0.4, 0.55, 0.96, 0.9,  0.88, 0.75,
                                           0.5, 0.8,  0.3, 0.6,  0.55, 0.85, 0.6,  0.92 };
 
-/** @brief A register's key, Hz: moved by a cent or two so that its harmonics are whole turns of the loop. */
+/**
+ * @brief A register's key, moved by a cent or two so that its harmonics are whole turns of the loop.
+ * @param[in] zone  the register
+ * @return its frequency, Hz
+ */
 double zoneHz( int zone )
 {
     return std::round( midiToHz( ZoneLow + 12 * zone ) * Loop / LoopRate ) * LoopRate / Loop;
@@ -195,7 +222,11 @@ double zoneHz( int zone )
 constexpr float Apart[PadToneCount] = { 0.0f, 1.0f, 1.0f, 0.6f,  0.3f, 0.35f, 0.8f, 0.5f,
                                         0.9f, 0.7f, 1.0f, 0.45f, 0.9f, 0.6f,  0.8f, 0.25f };
 
-/** @brief The ear's weight on a frequency (ITU-R BS.1770's curve, roughly): the frames of one tone are equally loud. */
+/**
+ * @brief The ear's weight on a frequency (ITU-R BS.1770's curve, roughly): the frames of one tone are equally loud.
+ * @param[in] f  the frequency, Hz
+ * @return the weight
+ */
 double heard( double f )
 {
     const double low = f * f / ( f * f + 45.0 * 45.0 ), high = f * f / ( f * f + 1500.0 * 1500.0 );
@@ -280,13 +311,23 @@ struct Loops
             }
     }
 };
+/**
+ * @brief The loops, built at the first call.
+ * @return them
+ */
 const Loops &loops()
 {
     static const Loops all;
     return all;
 }
 
-/** @brief The loop at @p at + 1, through four points (Catmull-Rom). */
+/**
+ * @brief The loop between two samples, through four points (Catmull-Rom).
+ * @param[in] d  the loop
+ * @param[in] i  the sample before the first of the two
+ * @param[in] x  how far between them, 0..1
+ * @return the sample
+ */
 inline float readLoop( const int16_t *d, uint32_t i, float x )
 {
     const int16_t *p = d + i;
@@ -296,12 +337,20 @@ inline float readLoop( const int16_t *d, uint32_t i, float x )
            ( 1.0f / 32768.0f );
 }
 
-/** @brief sin() of turns. */
+/**
+ * @brief The sine of an angle in turns.
+ * @param[in] turns  the angle
+ * @return its sine
+ */
 float turnSin( double turns )
 {
     return static_cast<float>( std::sin( 2.0 * HalfTurn * ( turns - std::floor( turns ) ) ) );
 }
-/** @brief The part after the point. */
+/**
+ * @brief The part after the point.
+ * @param[in] turns  an angle in turns
+ * @return it, 0..1
+ */
 double wrap( double turns )
 {
     return turns - std::floor( turns );

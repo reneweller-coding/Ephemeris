@@ -1,6 +1,6 @@
 # Ephemeris release notes
 
-## 1.4.0 (16.10.2026, not released)
+## 1.4.0 (28.12.2026): every sound new, wide and deep pads, harmony that agrees
 
 **New sounds in every bank** (27.12.2026). The presets of a group used to stand on a grid of eight by eight, two to six
 knobs in even steps, and neighbours sounded alike. Now every preset is a design of its own over the whole synth. Many

@@ -81,9 +81,9 @@ double rowDivisionBeats( RowDivisionE d )
 namespace
 {
 
-/** @brief The compose module: what the composer is asked for. */
 const char *const GuitarUseNames[] = { "By Style", "Never", "Always" };   ///< compose.guitar
-const ParamDesc   ComposeParams[compose::COUNT] = {
+/** @brief The compose module: what the composer is asked for. */
+const ParamDesc ComposeParams[compose::COUNT] = {
     { "bpm", "Tempo", "BPM", 60.0f, 160.0f, 118.0f, CurveE::LINEAR },
     { "key", "Key", "", 0.0f, 11.0f, 9.0f, CurveE::CHOICE, KeyNames },
     { "scale", "Scale", "", 0.0f, 7.0f, 0.0f, CurveE::CHOICE, ScaleNames },
@@ -109,9 +109,10 @@ const std::array<const char *, WavetableCount + 1> SecondWaveNames = []()
     for ( size_t i = 0; i < static_cast<size_t>( WavetableCount ); ++i ) names[i + 1] = WavetableNames[i];
     return names;
 }();
-const char *const SecondPitchNames[] = { "-1 Octave", "Unison", "+1 Octave", "+1 Octave + Fifth", "+2 Octaves" };
-const char *const SubWaveNames[] = { "Sine", "Triangle", "Saw", "Square" };
-const char *const SubOctaveNames[] = { "-1 Octave", "-2 Octaves" };
+const char *const SecondPitchNames[] = { "-1 Octave", "Unison", "+1 Octave", "+1 Octave + Fifth",
+                                         "+2 Octaves" };                      ///< the second oscillator's interval
+const char *const SubWaveNames[] = { "Sine", "Triangle", "Saw", "Square" };   ///< the sub oscillator's wave
+const char *const SubOctaveNames[] = { "-1 Octave", "-2 Octaves" };           ///< its octave
 /** @brief A row of the rack: its pattern, its voice's place and sends. */
 const ParamDesc RowParamDescs[row::COUNT] = {
     { "active", "Active", "", 0.0f, 1.0f, 0.0f, CurveE::TOGGLE },
@@ -932,15 +933,17 @@ const ParamDesc PolyParams[poly::COUNT] = {
 /** The electric guitar's names (25.12.2026): its parts, and the sources and targets of its own small list (Engine.cpp maps
  *  them onto Modulation.h's). */
 const char *const TuningNames[] = { "Standard", "Drop D", "DADGAD", "Baritone" };
-const char *const PickupTypeNames[] = { "Single Coil", "Humbucker" };
-const char *const PickupNames[] = { "Bridge", "Middle", "Neck", "Bridge + Neck" };
-const char *const DrivePedalNames[] = { "Off", "Overdrive", "Fuzz" };
-const char *const ModPedalNames[] = { "Off", "Phaser", "Flanger" };
-const char *const CabNames[] = { "1x12 Open", "2x12 Closed", "4x12 Closed" };
-const char *const TremShapeNames[] = { "Opto", "Harmonic" };
-const char *const ExciteNames[] = { "Pick", "Bow", "EBow", "EBow Harmonic" };
+const char *const PickupTypeNames[] = { "Single Coil", "Humbucker" };                ///< the pickups' kind
+const char *const PickupNames[] = { "Bridge", "Middle", "Neck", "Bridge + Neck" };   ///< which of them
+const char *const DrivePedalNames[] = { "Off", "Overdrive", "Fuzz" };                ///< the drive pedal
+const char *const ModPedalNames[] = { "Off", "Phaser", "Flanger" };                  ///< the modulation pedal
+const char *const CabNames[] = { "1x12 Open", "2x12 Closed", "4x12 Closed" };        ///< the cabinet
+const char *const TremShapeNames[] = { "Opto", "Harmonic" };                         ///< the tremolo's shape
+const char *const ExciteNames[] = { "Pick", "Bow", "EBow", "EBow Harmonic" };        ///< what moves the string
+/** @brief What moves a knob of the guitar. */
 const char *const GuitarModSourceNames[] = { "Off",     "LFO 1",    "LFO 2", "LFO 3", "LFO 4",
                                              "Mod Env", "Velocity", "Key",   "Random" };
+/** @brief ... and which. */
 const char *const GuitarModDestNames[] = { "Off", "Pitch", "Pick Place", "Brightness", "Sustain", "Drive", "Level" };
 
 /** The electric guitar (Guitar.h; Skybreak's table behind the strip): by default clean, the neck's single coil through a

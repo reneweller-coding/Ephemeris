@@ -31,7 +31,7 @@ float tableOf( const char *name )
 namespace
 {
 
-using KnobsT = std::vector<KnobRange>;
+using KnobsT = std::vector<KnobRange>;   ///< the knobs a group sets, each with its range
 
 /** @brief The filter models by number (Filters.h). */
 enum FilterE : int

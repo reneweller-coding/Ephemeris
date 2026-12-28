@@ -106,7 +106,11 @@ if (Test-Path $pluginval) {
     Write-Host "pluginval not in ThirdParty\pluginval: skipped"
 }
 
-# 3. The manual, from this build's eph_render (the screenshots in docs\screenshots are committed).
+# 3. The manual, from this build's eph_render and standalone: the screenshots are taken again (docs\screenshots).
+$standalone = Join-Path $build "Plugin\Ephemeris_artefacts\Release\Standalone\Ephemeris.exe"
+& python (Join-Path $root "Tools\manual\make_shots.py") $standalone
+if ($LASTEXITCODE -ne 0) { throw "screenshots failed" }
+& python (Join-Path $root "Tools\manual\make_preview.py")
 & python (Join-Path $root "Tools\manual\make_manual.py") --render $render
 if ($LASTEXITCODE -ne 0) { throw "manual failed" }
 

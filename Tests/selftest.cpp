@@ -2611,8 +2611,8 @@ void testMixBus()
                 mainCut = valueAt( ModuleE::ROW, 1, row::LOW_CUT, 1.0 );
     const float counterCut = valueAt( ModuleE::ROW, 2, row::LOW_CUT, 1.0 );
     check( std::fabs( bassCut - 30.0f ) < 1.0f && std::fabs( mainCut - 90.0f ) < 2.0f &&
-               std::fabs( counterCut - 200.0f ) < 4.0f,
-           "the frequency plan: the bass from 30 Hz, the main sequence from 90, the counter rows from 200",
+               std::fabs( counterCut - 120.0f ) < 3.0f,
+           "the frequency plan: the bass from 30 Hz, the main sequence from 90, the counter rows from 120",
            fmt( "%.0f, %.0f, %.0f Hz", bassCut, mainCut, counterCut ) );
     double atmoEnd = -1.0, peakEnd = -1.0, leadMid = -1.0;
     for ( size_t m = 0; m + 1 < sc.m_markers.size(); ++m )
@@ -3816,6 +3816,7 @@ struct PooledSynth
     pool::PlayE m_play;     ///< the phrase
     int         m_base;     ///< its lowest note
 };
+/** @brief The banks whose drafts are played and measured. */
 const PooledSynth PooledSynths[] = {
     { ModuleE::VOICE, "Voice", PartE::ROW1, pool::PlayE::SEQUENCE, 57 },
     { ModuleE::LEAD, "Lead", PartE::LEAD, pool::PlayE::LINE, 60 },

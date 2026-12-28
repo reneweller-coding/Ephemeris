@@ -2280,20 +2280,32 @@ struct Knobs
 {
     SoundPreset &m_p;        ///< the preset
     ModuleE      m_module;   ///< its synth
-    /** @brief A knob's description. */
+    /**
+     * @brief A knob's description.
+     * @param[in] k  the knob
+     * @return it
+     */
     const ParamDesc &desc( int k ) const
     {
         static const ParamStore store;
         return store.desc( store.id( m_module, 0, k ) );
     }
-    /** @brief A knob's value. */
+    /**
+     * @brief A knob's value.
+     * @param[in] k  the knob
+     * @return it, its default where the preset is silent
+     */
     float get( int k ) const
     {
         for ( const auto &e : m_p.m_values )
             if ( e.first == k ) return e.second;
         return desc( k ).m_defValue;
     }
-    /** @brief Sets a knob. */
+    /**
+     * @brief Sets a knob.
+     * @param[in] k  the knob
+     * @param[in] value  its value, brought into its range
+     */
     void set( int k, float value )
     {
         const ParamDesc &d = desc( k );
@@ -2591,7 +2603,13 @@ void widenGuitar( SoundPreset &p, Rng &r )
     }
 }
 
-/** @brief The value a preset gives a knob, the knob's default without one. */
+/**
+ * @brief The value a preset gives a knob.
+ * @param[in] p  the preset
+ * @param[in] store  the knobs
+ * @param[in] k  the knob
+ * @return it, the knob's default without one
+ */
 float valueOf( const SoundPreset &p, const ParamStore &store, int k )
 {
     for ( auto e = p.m_values.rbegin(); e != p.m_values.rend(); ++e )

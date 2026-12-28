@@ -98,7 +98,10 @@ inline int reach( PlayE play )
                                 : ( play == PlayE::SEQUENCE || play == PlayE::BASS || play == PlayE::ACID ? 12 : 7 );
 }
 
-/** @brief A plain radix-two transform in place. */
+/**
+ * @brief A plain radix-two transform in place.
+ * @param[in,out] a  the samples, then the spectrum; a power of two of them
+ */
 inline void transform( std::vector<std::complex<double>> &a )
 {
     const size_t n = a.size();

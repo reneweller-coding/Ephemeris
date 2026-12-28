@@ -142,8 +142,10 @@ private:
         float  m_octave = 1.0f;                  ///< 1 at the key's pitch, 2 an octave over it
         float  m_phase = 1.0f;                   ///< 0..1 through its window; under 0 it waits, from 1 on it is over
         float  m_inc = 0.0f;                     ///< the phase's step
-        float  m_l = 0.0f, m_r = 0.0f;           ///< its place between the sides
-        float  m_dark = 1.0f, m_bright = 0.0f;   ///< the frames' gains
+        float  m_l = 0.0f;                       ///< its gain on the left
+        float  m_r = 0.0f;                       ///< its gain on the right
+        float  m_dark = 1.0f;                    ///< the dark frame's gain
+        float  m_bright = 0.0f;                  ///< the bright frame's gain
     };
     static constexpr int Grains = 3;   ///< grains a key has at once
     /** @brief One key of the tone. */
@@ -161,25 +163,66 @@ private:
         double   m_at = 0.0;                               ///< the left head's place in the loop, samples
         double   m_step = 1.0;                             ///< loop samples per sample
         uint32_t m_apart = 0;                              ///< the right head's distance
-        float    m_walkA = 0.0f, m_walkB = 0.0f;           ///< its own places in the two slow sines
-        float    m_dark = 1.0f, m_bright = 0.0f;           ///< the frames' gains
-        float    m_darkStep = 0.0f, m_brightStep = 0.0f;   ///< ... their steps to the next control point
-        float    m_swell = 1.0f, m_swellStep = 0.0f;       ///< its coming and going, and the step
+        float    m_walkA = 0.0f;                           ///< its place in the first slow sine
+        float    m_walkB = 0.0f;                           ///< its place in the second slow sine
+        float    m_dark = 1.0f;                            ///< the dark frame's gain
+        float    m_bright = 0.0f;                          ///< the bright frame's gain
+        float    m_darkStep = 0.0f;                        ///< its step to the next control point
+        float    m_brightStep = 0.0f;                      ///< the bright frame's step
+        float    m_swell = 1.0f;                           ///< its coming and going
+        float    m_swellStep = 0.0f;                       ///< its step
         Grain    m_grain[Grains];                          ///< its grains
-        float    m_g = 0.1f, m_a1 = 1.0f, m_a2 = 0.0f;     ///< the low pass
+        float    m_g = 0.1f;                               ///< the low pass
+        float    m_a1 = 1.0f;                              ///< its first coefficient
+        float    m_a2 = 0.0f;                              ///< its second coefficient
         float    m_s1[2] = { 0.0f, 0.0f };                 ///< its states
         float    m_s2[2] = { 0.0f, 0.0f };                 ///< ...
-        double   m_subPhase = 0.0, m_subInc = 0.0;         ///< the sine an octave below
-        float    m_sub = 0.0f, m_subTo = 0.0f;             ///< its level and where it goes
+        double   m_subPhase = 0.0;                         ///< the sine an octave below
+        double   m_subInc = 0.0;                           ///< its step
+        float    m_sub = 0.0f;                             ///< its level
+        float    m_subTo = 0.0f;                           ///< where its level goes
     };
     void control();                               ///< the slow things, every ControlEvery samples
-    void move( float &l, float &r );              ///< the motion, one sample
-    void motionPoint( float ( &to )[8] ) const;   ///< the motion's coefficients at its phase of the moment
+    /**
+     * @brief The motion, one sample.
+     * @param[in,out] l  the left channel
+     * @param[in,out] r  the right channel
+     */
+    void move( float &l, float &r );
+    /**
+     * @brief The motion's coefficients at its phase of the moment.
+     * @param[out] to  the coefficients
+     */
+    void motionPoint( float ( &to )[8] ) const;
     void clearMotion();                           ///< its states and lines empty
-    void scatter( Grain &g, bool first );         ///< a new grain
-    double chance();                              ///< a random number, 0..1
-    float line( int side, float delay ) const;    ///< the delay line, read between samples
-    float allpass( int side, int first, int stages, float a, float in );   ///< a chain of first-order all-passes
+    /**
+     * @brief A new grain.
+     * @param[out] g  the grain
+     * @param[in] first  the key's first ones, which begin apart
+     */
+    void scatter( Grain &g, bool first );
+    /**
+     * @brief A random number.
+     * @return 0..1
+     */
+    double chance();
+    /**
+     * @brief The delay line, read between samples.
+     * @param[in] side  0 left, 1 right
+     * @param[in] delay  how far back, samples
+     * @return the sample
+     */
+    float line( int side, float delay ) const;
+    /**
+     * @brief A chain of first-order all-passes.
+     * @param[in] side  0 left, 1 right
+     * @param[in] first  its first state
+     * @param[in] stages  how many
+     * @param[in] a  their coefficient
+     * @param[in] in  the sample
+     * @return the sample after them
+     */
+    float allpass( int side, int first, int stages, float a, float in );
 
     static constexpr int ControlEvery = 32;   ///< samples between two control points
     static constexpr int Stages = 16;         ///< all-pass states per side (two chains of eight for the endless one)
@@ -194,13 +237,18 @@ private:
     double               m_lfo = 0.0;         ///< the motion's, turns
     double               m_fast = 0.0;        ///< the ensemble's fast sine, turns
     uint64_t             m_rng = 1;           ///< its random numbers
-    float                m_attack = 0.0f, m_release = 0.0f, m_decay = 0.0f;   ///< the envelope's steps
-    float                m_mixPad = 1.0f, m_mixTone = 0.0f;                   ///< the blend, smoothed
+    float                m_attack = 0.0f;     ///< the attack's step
+    float                m_release = 0.0f;    ///< the release's step
+    float                m_decay = 0.0f;      ///< the decay's step
+    float                m_mixPad = 1.0f;     ///< the pad's share, smoothed
+    float                m_mixTone = 0.0f;    ///< the tone's share, smoothed
     float                m_wet = 0.0f;                                        ///< the motion's depth, smoothed
     float                m_dust = 0.0f;                                       ///< the grains' share, smoothed
     float                m_airLevel = 0.0f;                                   ///< the breath's level, smoothed
-    float                m_airG = 0.1f, m_airState[2][2] = {};                ///< its band
-    float                m_side = 0.0f, m_sideG = 0.02f;                      ///< the low end's middle
+    float                m_airG = 0.1f;                                       ///< the breath's band
+    float                m_airState[2][2] = {};                               ///< its band's states
+    float                m_side = 0.0f;                                       ///< the low end's middle
+    float                m_sideG = 0.02f;                                     ///< its corner
     float                m_now[8] = {};               ///< the motion's coefficients of the moment
     float                m_by[8] = {};                ///< ... their steps to the next control point
     bool                 m_fresh = true;              ///< the coefficients jump instead of gliding
@@ -208,7 +256,8 @@ private:
     float                m_fb[2] = {};                ///< feedback
     float                m_band[2][6] = {};           ///< band filter states
     std::vector<float>   m_line[2];                   ///< the delay lines
-    size_t               m_mask = 0, m_write = 0;     ///< their size - 1; where the next sample goes
+    size_t               m_mask = 0;                  ///< the lines' size - 1
+    size_t               m_write = 0;                 ///< where the next sample goes
     std::vector<float>   m_smear[2][Smears];          ///< the bloom's lines
     size_t               m_smearAt[2][Smears] = {};   ///< where each writes
     float                m_ring = 0.0f;               ///< decaying peak of the output

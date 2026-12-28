@@ -1582,9 +1582,10 @@ void writeSounds( Piece &c )
                                                  : bank::RowPartE::SWELL );
 }
 
-/// The guitar's fader by its part, dB, over sounds that are all as loud as each other (PresetTrims.inl): beside the lead,
-/// beside the counter rows, beside the pads.
-constexpr float GuitarLineDb = -8.0f, GuitarPulseDb = -11.0f, GuitarSwellDb = -14.0f;
+/// The guitar's fader by its part, dB, over sounds that are all as loud as each other (PresetTrims.inl): beside the lead.
+constexpr float GuitarLineDb = -8.0f;
+constexpr float GuitarPulseDb = -11.0f;   ///< ... beside the counter rows
+constexpr float GuitarSwellDb = -14.0f;   ///< ... beside the pads
 
 /**
  * @brief Step 5, the settings of the piece as steps at its start: tape set, hall, loudness.

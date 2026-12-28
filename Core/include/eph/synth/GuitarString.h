@@ -240,7 +240,11 @@ private:
      * @return the displacement
      */
     double underBow( int ( &at )[2] ) const;
-    /** @brief The bow's push @p u into both waves at the ages @p at: every slot that passes the bow gets it once. */
+    /**
+     * @brief The bow's push into both waves: every slot that passes the bow gets it once.
+     * @param[in] u  the push
+     * @param[in] at  the slots' ages in the two waves
+     */
     void push( double u, const int ( &at )[2] );
     /**
      * @brief The bow's mean force out of the waves: on either side of the bow what one wave has too much and the other too
