@@ -172,7 +172,8 @@ std::vector<ThemeNote> drawFigure( const Cell &a, const Cell &b, int start, cons
     for ( int trial = 0; trial < 48; ++trial )
     {
         std::vector<ThemeNote> v;
-        int                    step = start + ( rng.below( 3 ) - 1 ) * ( rng.uniform() < 0.5f ? 1 : 0 );
+        const int              beside = rng.below( 3 ) - 1;   // (two draws, two statements: in one they have no order)
+        int                    step = start + ( rng.uniform() < 0.5f ? beside : 0 );
         for ( const auto &c : a )
         {
             if ( !v.empty() ) step += drawStep( rng );
@@ -448,7 +449,8 @@ LeadTheme drawTheme( int scale, float intensity, Rng &rng )
     // (Two and three notes a bar are the first quarter of the cells, five the last third.)
     const float      centre = static_cast<float>( count ) * ( 0.08f + 0.5f * intensity );
     const float      spread = 0.3f * static_cast<float>( count );
-    const int        pick = static_cast<int>( std::lround( centre + spread * ( rng.uniform() - rng.uniform() ) ) );
+    const float      up = rng.uniform(), down = rng.uniform();
+    const int        pick = static_cast<int>( std::lround( centre + spread * ( up - down ) ) );
     const Cell      &a = at( pick );
     const float      u = rng.uniform();
     const Cell      &b = u < 0.55f ? a : ( u < 0.8f ? at( rng.below( 2 ) ) : at( pick - 1 - rng.below( count / 4 ) ) );

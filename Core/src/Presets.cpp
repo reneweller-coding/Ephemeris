@@ -2722,8 +2722,11 @@ void widenPad( SoundPreset &p, const std::string &group, const ParamStore &store
     // The second body and the motion.
     std::string recipe = padRecipes( group )[static_cast<size_t>( r.below( 4 ) )];
     if ( r.uniform() < 0.4f )
-        recipe = std::string( PadToneNames[1 + r.below( PadToneCount - 1 )] ) + " " +
-                 PadMotionNames[r.below( PadMotionCount )];
+    {
+        const char *const motion =
+            PadMotionNames[r.below( PadMotionCount )];   // (drawn first, as Windows' compilers do)
+        recipe = std::string( PadToneNames[1 + r.below( PadToneCount - 1 )] ) + " " + motion;
+    }
     for ( const auto &[word, chance] : std::initializer_list<std::pair<const char *, float>>{
               { " air", 0.1f }, { " dust", 0.15f }, { " low", 0.15f }, { " fast", 0.1f } } )
         if ( r.uniform() < chance ) recipe += word;
