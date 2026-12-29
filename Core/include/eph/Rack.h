@@ -383,6 +383,7 @@ private:
     std::vector<std::pair<double, int>> m_shiftLog;   ///< every change of the transposer's offset, as (beat, semitones)
     std::vector<std::pair<double, int>> m_scaleLog;   ///< every change of the scale, as (beat, scale)
     std::vector<std::pair<double, int>> m_chordLog;   ///< every change of the first row's chord, as (beat, degrees)
+    bool                                m_still = false;          ///< the rows over the bass hold the tonic (RackOp::Bed)
     double                              m_position = 0.0;         ///< beat up to which the rack has run
     int                                 m_heldPitch[Rows] = {};   ///< the pitch every row played last
     double                              m_heldUntil[Rows] = {};   ///< and the beat it sounds until

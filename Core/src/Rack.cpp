@@ -65,6 +65,7 @@ void Rack::setup( const ParamStore &p, uint64_t seed )
     m_shiftLog.assign( 1, { 0.0, 0 } );
     m_scaleLog.assign( 1, { 0.0, m_scale } );
     m_chordLog.assign( 1, { 0.0, 0 } );
+    m_still = false;
     for ( int i = 0; i < Rows; ++i )
     {
         Row &r = m_rows[i];
@@ -628,8 +629,16 @@ int Rack::following( int index, const Row &r, double beat ) const
 
 int Rack::fitted( int index, const Row &r, int degree, int octave, double beat, int base, bool free ) const
 {
-    const int       chord = m_chordLog.back().second;
-    const CoreTones core = coreTones( m_scale, chord, m_book.of( m_scale, chord ) );
+    // Under a bed that stands still the rows hold the tonic, and the bass keeps to its chord's root and fifth: the third
+    // is what rubs against the tonic's tones (D under E flat on VII, RackOp::Bed).
+    const bool still = m_still && m_chordLog.back().second != 0, alone = still && index == 0;
+    const int  chord = still && index > 0 ? 0 : m_chordLog.back().second;
+    CoreTones  core = coreTones( m_scale, chord, alone ? ChordKindE::TRIAD : m_book.of( m_scale, chord ) );
+    if ( alone && core.m_count == 3 )
+    {
+        core.m_tone[1] = core.m_tone[2];
+        core.m_count = 2;
+    }
     // The triad the figure is written over: the tonic's, the bass's own on its chord.
     const int       move = index == 0 ? r.m_chord : 0;
     const CoreTones home = coreTones( m_scale, move, ChordKindE::TRIAD );
@@ -658,7 +667,7 @@ int Rack::fitted( int index, const Row &r, int degree, int octave, double beat, 
     const bool on = std::fabs( beat - std::round( beat ) ) < 1e-6;
     const int  next = free && std::fabs( std::remainder( beat, 2.0 ) ) > 1e-6 ? following( index, r, beat ) : -1;
     const bool main = index == 1, ground = index <= 1;
-    if ( next < 0 ) return nearest;
+    if ( next < 0 || alone ) return nearest;
     const int was = scaleSemitones( m_scale, r.m_steps[next].m_degree + move ) + 12 * r.m_steps[next].m_octave;
     int       to = was;
     if ( !rests( to ) ) to = nearestOf( core, was );
@@ -917,6 +926,7 @@ void Rack::run( Score &score, double endBeat )
                     r.m_turn = std::clamp( e.m_value, 0, 2 );
                     r.m_turnFrom = e.m_beat;
                     break;
+                case RackOpE::BED: m_still = e.m_value != 0; break;
                 default: break;
                 }
             }

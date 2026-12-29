@@ -292,6 +292,13 @@ int main( int argc, char **argv )
         else
             score = composePiece( p, seed, mins, 0, &curation );
         setMinutes = mins;
+        // A bed that stands still while the bass wanders (RackOp::Bed), said, so such a piece can be found.
+        for ( const auto &ch : score.m_chordShifts )
+            if ( ch.second != 0 && score.harmonyAt( ch.first ) == 0 )
+            {
+                std::printf( "the bed stands still from beat %.0f on, only the bass moves\n", ch.first );
+                break;
+            }
         // Every piece as loud as its style means (Leveler.h), as the plugin does with a new piece.
         if ( !noLevel )
         {

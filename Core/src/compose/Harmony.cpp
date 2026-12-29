@@ -349,6 +349,27 @@ CoreTones coreTones( int scale, int degree, ChordKindE kind )
     return c;
 }
 
+int underTonic( int scale, int degree, ChordKindE tonic )
+{
+    const int       n = scaleSize( scale );
+    const CoreTones home = coreTones( scale, 0, tonic );
+    for ( const int by : { 0, 2, -2 } )
+    {
+        const int d = ( ( degree + by ) % n + n ) % n;
+        if ( d == 0 && by != 0 ) continue;
+        const int root = scaleSemitones( scale, d );
+        bool      good = usableDegree( scale, d );
+        for ( int k = 0; k < home.m_count; ++k )
+            for ( const int low : { root, root + 7 } )
+            {
+                const int iv = pitchClass( home.m_tone[k] - low );
+                good = good && iv != 1 && iv != 6;
+            }
+        if ( good || d == 0 ) return d;
+    }
+    return 0;
+}
+
 ChordKindE ChordBook::of( int scale, int degree ) const
 {
     const int n = scaleSize( scale );

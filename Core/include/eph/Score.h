@@ -147,6 +147,7 @@ enum class RackOpE : uint8_t
     DIRECTION,     ///< the row's direction becomes @p value (RowDirection) from its next step
     THEME,         ///< the row goes back to its pattern as drawn: what gates, octaves and mutations changed is undone
     TURN,   ///< the row takes turns (29.12.2026): it plays the first (@p value 1) or the last (2) two bars of every four, 0: all
+    BED,    ///< @p value 1: the rows over the bass hold the tonic while the bass wanders (29.12.2026); 0: they follow it
 };
 
 /** @brief One change to the rack. */
@@ -249,6 +250,10 @@ struct Score
      *  the bass wandering under the sequence (RackOp::Chord). The kick and the toms end on that chord's root
      *  (04.12.2026). Empty: 0 throughout. */
     std::vector<std::pair<double, int>> m_chordShifts;
+    /** The chord the voices over the bass stand on, as (beat, scale degrees), written by the composer (29.12.2026): the
+     *  bass's own, or the tonic throughout where the bed stands still under a wandering bass (RackOp::Bed). Empty: as
+     *  m_chordShifts. */
+    std::vector<std::pair<double, int>> m_harmonyShifts;
     /** The chords' kinds over time as (beat, ChordKindE), written by the composer (planChordKinds, 29.12.2026): with
      *  the chord's degree they name the tones the atmosphere's bleeps and grains may take. Empty: triads. */
     std::vector<std::pair<double, int>> m_kindShifts;
@@ -293,6 +298,15 @@ struct Score
      * @return the chord degree in scale degrees
      */
     int chordAt( double beat ) const { return m_chordShifts.empty() ? 0 : rootShiftAt( m_chordShifts, beat ); }
+    /**
+     * @brief The chord the voices over the bass stand on at @p beat (harmonyShifts), the bass's where the score has none.
+     * @param[in] beat  the position in beats
+     * @return the chord degree in scale degrees
+     */
+    int harmonyAt( double beat ) const
+    {
+        return m_harmonyShifts.empty() ? chordAt( beat ) : rootShiftAt( m_harmonyShifts, beat );
+    }
     /**
      * @brief The kind of the chord at @p beat (kindShifts), a triad where the score has none.
      * @param[in] beat  the position in beats

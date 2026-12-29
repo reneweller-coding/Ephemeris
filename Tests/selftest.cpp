@@ -1636,7 +1636,7 @@ void testHarmony()
     // and plays its figure on the chord's tones, passing ones between them (Rack::fitted; 29.12.2026: it stayed in the
     // tonic's chord until then, but for the tones a semitone beside the other's).
     {
-        auto play = []( bool chord )
+        auto play = []( bool chord, bool still = false )
         {
             ParamStore p;
             p.parseText( "row1.active=1 row1.length=16 row1.division=1/16 row1.mutation=0 "
@@ -1647,6 +1647,7 @@ void testHarmony()
             r.setup( p, 21 );
             r.generate( 0, RowRoleE::BASS );
             r.generate( 1, RowRoleE::COUNTER );
+            if ( still ) s.m_rack.push_back( { 0.0, 0, RackOpE::BED, 1 } );
             if ( chord ) s.m_rack.push_back( { 16.0, 0, RackOpE::CHORD, -2 } );   // VI, below the centre
             r.run( s, 48.0 );
             s.sort();
@@ -1691,6 +1692,27 @@ void testHarmony()
                "a chord moves the bass row down to VI in the scale and the counter row's figure onto its tones",
                fmt( "%d bass notes moved, %d wrong, %d foreign; %d of %d counter notes led, %d wrong, %d foreign",
                     bassMoved, bassWrong, foreignBass, led, under, counterWrong, foreign ) );
+        // Under a bed that stands still the counter row plays as if no chord had come, the bass its root and fifth.
+        const Score held = play( true, true );
+        int         strayed = 0, off = 0, below = 0;
+        for ( size_t i = 0; i < plain.m_notes.size() && i < held.m_notes.size(); ++i )
+        {
+            const NoteEvent &a = plain.m_notes[i], &b = held.m_notes[i];
+            if ( b.m_part == PartE::ROW1 && b.m_beat >= 16.0 - 1e-6 )
+            {
+                ++below;
+                off += pitchClass( b.m_pitch ) == 5 || pitchClass( b.m_pitch ) == 0 ? 0 : 1;   // F and C
+            }
+            if ( b.m_part != PartE::ROW1 && a.m_pitch != b.m_pitch ) ++strayed;
+        }
+        const int minor[] = { underTonic( 0, 3, ChordKindE::TRIAD ), underTonic( 0, 5, ChordKindE::TRIAD ),
+                              underTonic( 0, 6, ChordKindE::TRIAD ), underTonic( 0, 4, ChordKindE::TRIAD ),
+                              underTonic( 2, 1, ChordKindE::TRIAD ) };
+        check( strayed == 0 && off == 0 && below > 0 && minor[0] == 3 && minor[1] == 5 && minor[2] == 6 &&
+                   minor[3] == 6 && minor[4] == 3,
+               "under a bed that stands still only the bass moves, to degrees the tonic can stand over",
+               fmt( "%d notes strayed, %d of %d bass notes off; iv %d, VI %d, VII %d, v %d, II %d", strayed, off, below,
+                    minor[0], minor[1], minor[2], minor[3], minor[4] ) );
     }
 
     // Pieces: the bass follows the chord, the transposer only moves by +7, +5, -3, the drone stays, the end is open.
@@ -1719,7 +1741,9 @@ void testHarmony()
                 const int       off = pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) );
                 const int       shift = sc.rootAt( n.m_beat ) - keyAt( n.m_beat );
                 const CoreTones core = coreTones( sc.scaleAt( n.m_beat, 0 ), sc.chordAt( n.m_beat ),
-                                                  static_cast<ChordKindE>( sc.kindAt( n.m_beat ) ) );
+                                                  sc.chordAt( n.m_beat ) != sc.harmonyAt( n.m_beat )
+                                                      ? ChordKindE::TRIAD   // a bed that stands still
+                                                      : static_cast<ChordKindE>( sc.kindAt( n.m_beat ) ) );
                 if ( off != ( core.has( -shift ) ? 0 : pitchClass( shift + core.m_tone[0] ) ) ) ++droneOff;
             }
         for ( const auto &e : sc.m_scaleShifts ) shifted += e.second != sc.m_scaleShifts.front().second ? 1 : 0;

@@ -8,6 +8,10 @@ voices read them: the counter rows bend their figures onto the chord and keep th
 by step, the drone leaves its note where the chord does not have it, and the bleeps and the grain cloud ring on the chord as
 well. The rows' filters rest higher, so short low notes sound less flat.
 
+**A bed that stands still** (29.12.2026). In about one piece in four the sequences, the pads and the lead stay on the home
+chord, and only the bass wanders under them, with the drone and the kick. The same notes become the seventh of one chord and
+the ninth of the next. The bass takes the steps the home chord can stand over, and keeps to roots and fifths there.
+
 **Solos with a shape** (29.12.2026). The lead played phrases of four or eight bars, each with a rest after it, from one end of
 its section to the other. Now a solo enters with its section or four bars later, starts calm with short phrases and long
 rests, climbs with longer ones, comes to a climax near the end and closes on a long note of the chord. Before it the last

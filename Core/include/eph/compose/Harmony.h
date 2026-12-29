@@ -210,6 +210,17 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng );
 std::vector<int> chordTones( int scale, int degree, ChordKindE kind );
 
 /**
+ * @brief The degree a bass may take under a tonic that is held over it (29.12.2026): @p degree where no tone of the
+ *        tonic stands a minor ninth or a tritone over its root or its fifth, else its relative a third up or down, else
+ *        the tonic. In minor iv, VI, VII and III stay; v goes to VII, the Phrygian II to iv.
+ * @param[in] scale   the mode
+ * @param[in] degree  the degree drawn
+ * @param[in] tonic   the kind of the chord held over it
+ * @return the degree for the bass, from 0 to the scale's size
+ */
+int underTonic( int scale, int degree, ChordKindE tonic );
+
+/**
  * @brief The kinds of a piece's chords over time, read from its table: a chord that comes back is the same chord, and
  *        every voice that plays it plays the same tones.
  * @param[in] scale   the scale where @p scales is empty

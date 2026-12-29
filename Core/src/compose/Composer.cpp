@@ -340,6 +340,8 @@ struct Piece
     GuitarPartE         m_guitar = GuitarPartE::NONE;   ///< what the guitar does (Guitar.h)
     double              m_polyFrom = -1.0;             ///< first beat of the pad synth, -1 if the piece has none
     std::vector<std::pair<double, int>>    m_chords;   ///< the chord track: degrees of the mode over time (Harmony.h)
+    std::vector<std::pair<double, int>>    m_ground;   ///< the bass's own: another only under a bed that stands still
+    bool                                   m_still = false;   ///< the bed holds the tonic, only the bass moves
     ChordBook                              m_book;     ///< the chords' kinds, one for each degree of each mode
     std::vector<std::pair<double, int>>    m_kinds;    ///< the chords' kinds over time (planChordKinds)
     LeadTheme                              m_theme;    ///< the piece's tune (Lead.h)
@@ -597,6 +599,15 @@ void writeRack( Piece &c )
     // The chords' kinds before the first note (29.12.2026): the rows play on the same chords as the pads and the lead.
     c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
     rack.setChords( c.m_book );
+    // The bed that stands still (29.12.2026, a trial the user agreed to): in some pieces the sequences, the
+    // pads and the lead hold the tonic, and only the bass wanders under them, so the same tones become the seventh of one
+    // chord and the ninth of the next. The bass takes the degrees the tonic can stand over (underTonic). Its own stream.
+    {
+        Rng bed;
+        bed.seed( mixSeed( c.m_seedOf( S_RACK ), 0x626564u ) );   // "bed"
+        c.m_still = bed.uniform() < 0.25f;
+        if ( c.m_still ) s.m_rack.push_back( { 0.0, 0, RackOpE::BED, 1 } );
+    }
     std::vector<double> &rowFrom = c.m_rowFrom;
     rowFrom.assign( Rows, -1.0 );
     c.m_scale = p.getInt( p.id( ModuleE::COMPOSE, 0, compose::SCALE ) );
@@ -859,8 +870,11 @@ void writeRack( Piece &c )
             if ( b1 <= b0 ) return;
             for ( const auto &ch : drawChordTrack( c.m_style, scale, b0, b1, harm ) )
             {
-                ev.push_back( { ch.first, 0, RackOpE::CHORD, bassDegree( scale, ch.second ) } );
-                c.m_chords.push_back( ch );
+                const int degree =
+                    c.m_still ? underTonic( scale, ch.second, c.m_book.of( scale, 0 ) ) : ch.second;
+                ev.push_back( { ch.first, 0, RackOpE::CHORD, bassDegree( scale, degree ) } );
+                c.m_ground.push_back( { ch.first, degree } );
+                if ( !c.m_still ) c.m_chords.push_back( ch );
             }
         };
         if ( build0 != nullptr )
@@ -868,6 +882,7 @@ void writeRack( Piece &c )
             chordSpan( build0->m_beat, peak != nullptr ? std::min( peak->m_beat, chordsEnd ) : chordsEnd, base );
             if ( peak != nullptr ) chordSpan( peak->m_beat, chordsEnd, peakScale );
             ev.push_back( { chordsEnd, 0, RackOpE::CHORD, 0 } );
+            c.m_ground.push_back( { chordsEnd, 0 } );
             c.m_chords.push_back( { chordsEnd, 0 } );
         }
         // A DJ outro (a night set's piece): the rows play on, whole, for the next piece to come in over them -- the
@@ -966,7 +981,13 @@ void writeLayers( Piece &c )
     const Section *coda = form.find( SectionTypeE::CODA, c.m_phases - 1 );
     c.m_kinds = planChordKinds( c.m_scale, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_book );
     s.m_kindShifts = c.m_kinds;
-    c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_kinds, c.m_scale );
+    s.m_harmonyShifts = { { 0.0, 0 } };
+    s.m_harmonyShifts.insert( s.m_harmonyShifts.end(), c.m_chords.begin(), c.m_chords.end() );
+    // The drone goes with the bass, over whose degrees it finds plain triads under a bed that stands still.
+    auto under = planChordKinds( c.m_scale, s.m_rootShifts, c.m_ground, s.m_scaleShifts, c.m_book );
+    for ( auto &k : under )
+        if ( c.m_still && rootShiftAt( c.m_ground, k.first ) != 0 ) k.second = static_cast<int>( ChordKindE::TRIAD );
+    c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_ground, s.m_scaleShifts, under, c.m_scale );
     writeDrone( s, c.m_key, 0.0, coda != nullptr ? coda->m_beat + coda->m_length * 0.8 : form.m_lengthBeats,
                 &c.m_keys );
 
@@ -2699,6 +2720,7 @@ void mixInto( Score &dst, const Score &src, double overlap, int rootOffset, int 
         cut( dst.m_rootShifts );
         cut( dst.m_scaleShifts );
         cut( dst.m_chordShifts );
+        cut( dst.m_harmonyShifts );
         cut( dst.m_kindShifts );
     }
     // Where dst leaves each of src's knobs: its latest move (in the order the engine reads them).
@@ -2832,6 +2854,8 @@ void mixInto( Score &dst, const Score &src, double overlap, int rootOffset, int 
     for ( const auto &r : src.m_rootShifts ) dst.m_rootShifts.push_back( { at + r.first, r.second + rootOffset } );
     for ( const auto &r : src.m_scaleShifts ) dst.m_scaleShifts.push_back( { at + r.first, r.second } );
     for ( const auto &r : src.m_chordShifts ) dst.m_chordShifts.push_back( { at + r.first, r.second } );
+    for ( const auto &r : src.m_harmonyShifts.empty() ? src.m_chordShifts : src.m_harmonyShifts )
+        dst.m_harmonyShifts.push_back( { at + r.first, r.second } );
     for ( const auto &r : src.m_kindShifts ) dst.m_kindShifts.push_back( { at + r.first, r.second } );
     for ( RowShape r : src.m_rowShapes )
     {
@@ -2959,6 +2983,8 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
             out.m_rootShifts.clear();
             out.m_scaleShifts.clear();
             out.m_chordShifts.clear();
+            out.m_harmonyShifts.clear();
+            out.m_kindShifts.clear();
             out.m_lengthBeats = 0.0;
             out.m_notes.clear();
             out.m_gestures.clear();
@@ -3082,6 +3108,8 @@ Score composeNightSet( const ParamStore &p, uint64_t seed, double minutes, const
             out.m_rootShifts.clear();
             out.m_scaleShifts.clear();
             out.m_chordShifts.clear();
+            out.m_harmonyShifts.clear();
+            out.m_kindShifts.clear();
             out.m_lengthBeats = 0.0;
             out.m_notes.clear();
             out.m_gestures.clear();
