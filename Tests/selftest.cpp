@@ -2074,12 +2074,18 @@ void testFormAndSpace()
         p.parseText( "compose.style=Melodic" );
         const Score sc = composePiece( p, static_cast<uint64_t>( seed ), 14.0 );
         ++pieces;
-        bool drums = false;
+        // Since 29.12.2026 the kick comes four bars after the second row (it was a fifth of the piece).
+        std::vector<double> starts;
+        for ( const RackEvent &e : sc.m_rack )
+            if ( e.m_op == RackOpE::START ) starts.push_back( e.m_beat );
+        std::sort( starts.begin(), starts.end() );
+        const double bed = ( starts.size() > 1 ? starts[1] : 0.2 * sc.m_lengthBeats ) + 4 * BeatsPerBar;
+        bool         drums = false;
         for ( const NoteEvent &n : sc.m_notes )
             if ( n.m_part == PartE::DRUMS )
             {
                 drums = true;
-                drumsOutside += n.m_beat < 0.2 * sc.m_lengthBeats - 1e-6 || n.m_beat > 0.9 * sc.m_lengthBeats ? 1 : 0;
+                drumsOutside += n.m_beat < bed - 1e-6 || n.m_beat > 0.9 * sc.m_lengthBeats ? 1 : 0;
             }
         drumPieces += drums ? 1 : 0;
         const int echo = p.id( ModuleE::ROW, 0, row::ECHO_SEND );
@@ -2098,7 +2104,7 @@ void testFormAndSpace()
         if ( peakEnd > 0.0 && atmoMid > 0.0 && sc.gestureOffset( hall, peakEnd ) < sc.gestureOffset( hall, atmoMid ) )
             ++hallShrinks;
     }
-    check( drumPieces > 0 && drumsOutside == 0, "the pulse and the drums only between 20 and 90 % of the piece",
+    check( drumPieces > 0 && drumsOutside == 0, "the pulse and the drums from four bars after the second row to 90 % of the piece",
            fmt( "%d pieces with drums, %d hits outside", drumPieces, drumsOutside ) );
     check( dryBass == pieces, "the bass without echo", fmt( "%d of %d", dryBass, pieces ) );
     check( hallShrinks == pieces, "the hall shorter at the peak than in the atmosphere",

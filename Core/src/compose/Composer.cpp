@@ -1066,21 +1066,31 @@ void writeLayers( Piece &c )
                 kitFrom = d0;
             }
         }
-        // The pulse under the sequence from the second build (or the first), not before a fifth of the piece, to the
-        // kit or the breakdown; its own stream, so the layers' draws stay as they were.
+        // The pulse under the sequence, to the kit or the breakdown; its own stream, so the layers' draws stay as they
+        // were. 29.12.2026: in Cosmic, Melodic and Modern from four bars after the second row on, the heartbeat that says
+        // where the bar begins under rows of unequal lengths -- in 178 transcribed pieces of Jarre's and Vangelis' time the
+        // drums come in after 3 % of the piece (three quarters of them before 10), here Cosmic's came after 38. The dark
+        // styles keep it late: from the second build (or the first), not before a fifth of the piece.
         {
-            static const float Pulse[] = { 0.5f, 0.35f, 0.8f, 0.7f, 0.3f };   // Cosmic, Doom, Melodic, Modern, Drift
+            static const float Pulse[] = { 0.75f, 0.35f, 0.8f, 0.7f, 0.3f };   // Cosmic, Doom, Melodic, Modern, Drift
             Rng                pr;
             pr.seed( mixSeed( c.m_seedOf( S_LAYERS ), 0x7075u + static_cast<uint64_t>( ph ) ) );
             const Section *from = nullptr;
+            const bool     early =
+                c.m_style == StyleE::COSMIC || c.m_style == StyleE::MELODIC || c.m_style == StyleE::MODERN;
             for ( const Section &sec : form.m_sections )
-                if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD && ( from == nullptr || sec.m_index == 1 ) )
+                if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD &&
+                     ( from == nullptr || ( sec.m_index == 1 && !early ) ) )
                     from = &sec;
             if ( from != nullptr && peak != nullptr &&
                  pr.uniform() < Pulse[std::clamp( static_cast<int>( c.m_style ), 0, 4 )] )
             {
-                const double p0 =
-                    std::max( from->m_beat, std::ceil( 0.2 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
+                double p0 = std::max( from->m_beat, std::ceil( 0.2 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
+                if ( early )
+                {
+                    const double bed = c.m_rowFrom.size() > 1 && c.m_rowFrom[1] >= 0.0 ? c.m_rowFrom[1] : from->m_beat;
+                    p0 = ph == 0 ? std::ceil( bed / BeatsPerBar + 4.0 ) * BeatsPerBar : from->m_beat;
+                }
                 const double p1 = kitFrom >= 0.0
                                       ? kitFrom
                                       : ( breakdown != nullptr ? breakdown->m_beat : peak->m_beat + peak->m_length );

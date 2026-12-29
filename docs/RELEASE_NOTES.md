@@ -16,7 +16,9 @@ build may hint at the tune, and a breakdown may remember it. Where the tune come
 **Drums in every style** (29.12.2026). Cosmic, the default style, never had more than a soft kick that the bass covered. A
 third of its pieces now has a rhythm box or a drummer in the manner of the seventies, and the kick is as loud as it should
 be. Doom has a slow beat of kick and toms now and then, Drift seldom a shaker. In Melodic and Modern more pieces have their
-kit, and it comes in earlier. The same seeds give other pieces.
+kit, and it comes in earlier. The kick now starts four bars after the second row in Cosmic, Melodic and Modern, as a
+heartbeat that says where the bar begins under rows of unequal lengths; in Cosmic three pieces in four have it. The same
+seeds give other pieces.
 
 ## 1.5.0 (29.12.2026): one groove for every row
 
