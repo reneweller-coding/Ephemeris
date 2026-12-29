@@ -15,21 +15,21 @@ the room of a tape echo and a long hall. Everything is synthesised; nothing is p
 
 ## Download
 
-**[Ephemeris-1.4.0-Setup.exe](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.4.0/Ephemeris-1.4.0-Setup.exe)**
+**[Ephemeris-1.5.0-Setup.exe](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-Setup.exe)**
 installs the standalone, the VST3, the offline renderer and the manual. Nothing else has to be installed: the runtime
 is linked in. There is a
-**[portable zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.4.0/Ephemeris-1.4.0-portable.zip)**
+**[portable zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-portable.zip)**
 for anyone who would rather not run an installer, the
-**[Quest app](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.4.0/EphemerisQuest-1.4.0.apk)**
+**[Quest app](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/EphemerisQuest-1.5.0.apk)**
 (installed with `adb install -r`, developer mode), and the
-**[manual](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.4.0/Ephemeris-Manual.pdf)** -- every
+**[manual](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-Manual.pdf)** -- every
 page of the panel as a picture, what each control does, and why it is built the way it is.
 
-**[macOS zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.4.0/Ephemeris-1.4.0-macOS.zip)** for Apple Silicon (macOS 12 or newer): the standalone,
+**[macOS zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-macOS.zip)** for Apple Silicon (macOS 12 or newer): the standalone,
 the VST3 and the Audio Unit, built on GitHub's runners and attached to the release within the hour after it; signed ad hoc,
 not notarized (README-macOS.txt inside says how to open it), and not yet tried on a real Mac.
 
-**[Linux archive](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.4.0/Ephemeris-1.4.0-linux-x86_64.tar.gz)** for x86-64 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
+**[Linux archive](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-linux-x86_64.tar.gz)** for x86-64 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
 Fedora 36 and later): the standalone, the VST3, the LV2 and the renderer, built and tested on GitHub's Ubuntu runners
 and tried under WSL; README-Linux.txt inside says where everything goes.
 
@@ -61,6 +61,8 @@ track's own score cues (the bars, the sections, the drops). `Tools/demo/make_dem
 * **The rack.** Eight rows of different lengths and steps and a transposer row; sequence archetypes, probability
   gates, ratchets, a doubled pulse, a pattern that loses its steps in the breakdown; two modulation lanes per row that
   move the timbre against the notes.
+* **One groove.** Every sequence phase has a bar of heavy and light sixteenths that all rows, the kick's pushes and the hats
+  play by, drawn from figures measured in recordings of the school.
 * **The moves.** A player's two hands, never more: the filters opening towards the peak and closing in the coda, the
   echo thrown now and then, the wind rising and falling -- as offsets on the knobs you set.
 * **An electric guitar** in some of the pieces: it takes the lead's solo over, plays a row's figure muted into the tape

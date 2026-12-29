@@ -40,6 +40,14 @@ if ($project -notmatch 'project\(\s*Ephemeris\s+VERSION\s+([0-9.]+)') { throw "n
 $Version = $Matches[1]
 Write-Host "Ephemeris $Version"
 
+# (28.12.2026) JUCE writes a program's version resource once and then only for a new icon: in a build folder that has built
+# an older version, the old number would stay in the files' properties. Such a resource is removed, so it is written again.
+foreach ($dir in "build\release", "build\release-msvc") {
+    Get-ChildItem -Recurse (Join-Path $root $dir) -Filter "*_resources.rc" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '_deps' -and (Get-Content $_.FullName -Raw) -notmatch ('"FileVersion",\s+"' + [regex]::Escape($Version) + '\\0"') } |
+        ForEach-Object { Write-Host "an older version's resource, written again: $($_.Name)"; Remove-Item $_.FullName }
+}
+
 # 1. Build: with icx where oneAPI is installed (its environment and Visual Studio's, Ninja from Visual Studio), else MSVC.
 $icxVars = Get-ChildItem "C:\Program Files (x86)\Intel\oneAPI\compiler\*\env\vars.bat" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
 if ($Compiler -eq "") { $Compiler = if ($icxVars) { "icx" } else { "msvc" } }
@@ -136,6 +144,11 @@ Copy-Item (Join-Path $root "README.md") (Join-Path $stage "README.txt")
 # 5. Check: the files, and no dependency on the dynamic MSVC runtime.
 $expected = @("Ephemeris.exe", "eph_render.exe", "EphemerisSets.exe", "Ephemeris.vst3", "Ephemeris-Manual.pdf", "ephemeris.ico", "LICENSE.txt", "README.txt")
 foreach ($f in $expected) { if (-not (Test-Path (Join-Path $stage $f))) { throw "missing in the stage: $f" } }
+foreach ($f in "Ephemeris.exe", "EphemerisSets.exe", "Ephemeris.vst3\Contents\x86_64-win\Ephemeris.vst3") {
+    $has = (Get-Item (Join-Path $stage $f)).VersionInfo.FileVersion
+    if ($has -ne $Version) { throw "$f says it is version $has, not $Version" }
+}
+Write-Host "version $Version in the files' properties"
 $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($dumpbin) {
     $binaries = @((Join-Path $stage "Ephemeris.exe"), (Join-Path $stage "eph_render.exe"), (Join-Path $stage "EphemerisSets.exe")) +

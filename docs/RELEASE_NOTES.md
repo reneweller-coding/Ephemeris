@@ -1,6 +1,6 @@
 # Ephemeris release notes
 
-## Unreleased
+## 1.5.0 (29.12.2026): one groove for every row
 
 **A groove** (28.12.2026). Every row used to have accents of its own, hardly louder than the notes between them, and at the
 peak nearly every sixteenth was filled alike. Now every sequence phase has one groove that all rows, the kick's pushes and the
