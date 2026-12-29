@@ -66,6 +66,7 @@ void Score::clear( double bpm )
     m_rootShifts.clear();
     m_scaleShifts.clear();
     m_chordShifts.clear();
+    m_kindShifts.clear();
     m_rowShapes.clear();
     m_sounds.clear();
     m_knobs.clear();

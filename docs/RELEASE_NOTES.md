@@ -1,5 +1,23 @@
 # Ephemeris release notes
 
+## Unreleased
+
+**Every voice on the same chord** (29.12.2026). The bass, the pads and the lead followed the chords, the counter rows played
+on in the home key, and the pads added sevenths and ninths of their own on top. Now a piece draws its chords once and all
+voices read them: the counter rows bend their figures onto the chord and keep their rhythm, notes between the chord's go on
+by step, the drone leaves its note where the chord does not have it, and the bleeps and the grain cloud ring on the chord as
+well. The rows' filters rest higher, so short low notes sound less flat.
+
+**Solos with a shape** (29.12.2026). The lead played phrases of four or eight bars, each with a rest after it, from one end of
+its section to the other. Now a solo enters with its section or four bars later, starts calm with short phrases and long
+rests, climbs with longer ones, comes to a climax near the end and closes on a long note of the chord. Before it the last
+build may hint at the tune, and a breakdown may remember it. Where the tune comes back over the same chords it is the same.
+
+**Drums in every style** (29.12.2026). Cosmic, the default style, never had more than a soft kick that the bass covered. A
+third of its pieces now has a rhythm box or a drummer in the manner of the seventies, and the kick is as loud as it should
+be. Doom has a slow beat of kick and toms now and then, Drift seldom a shaker. In Melodic and Modern more pieces have their
+kit, and it comes in earlier. The same seeds give other pieces.
+
 ## 1.5.0 (29.12.2026): one groove for every row
 
 **A groove** (28.12.2026). Every row used to have accents of its own, hardly louder than the notes between them, and at the

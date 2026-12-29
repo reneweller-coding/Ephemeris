@@ -30,7 +30,9 @@ HandStyle hands( double medianSeconds, double restSeconds )
 
 /// Designated initializers (C++20): every value stands by its name, in the order of Style.h.
 const StyleProfile Profiles[] = {
-    // Cosmic: the seventies' sound, no drums, choir tapes, long intros, slow builds.
+    // Cosmic: the seventies' sound, choir tapes, long intros, slow builds; a rhythm box or a drummer in every third
+    // piece (29.12.2026: none until then; Jarre has them from Oxygene on, Schulze from Moondawn, Tangerine Dream not
+    // until 1977).
     {
         .m_name = "Cosmic",
         .m_bpmLow = 112.0f,
@@ -52,7 +54,7 @@ const StyleProfile Profiles[] = {
         .m_stringsChance = 0.5f,
         .m_leadChance = 0.75f,
         .m_bleepChance = 0.4f,
-        .m_drumsChance = 0.0f,
+        .m_drumsChance = 0.35f,
         .m_tape = TapeSetE::CHOIR,
         .m_leadIntensity = 0.5f,
         .m_hands = hands( 8.0, 14.0 ),
@@ -86,7 +88,7 @@ const StyleProfile Profiles[] = {
         .m_stringsChance = 0.3f,
         .m_leadChance = 0.45f,
         .m_bleepChance = 0.2f,
-        .m_drumsChance = 0.05f,
+        .m_drumsChance = 0.2f,
         .m_tape = TapeSetE::STRINGS,
         .m_leadIntensity = 0.35f,
         .m_hands = hands( 10.0, 16.0 ),
@@ -120,7 +122,7 @@ const StyleProfile Profiles[] = {
         .m_stringsChance = 0.6f,
         .m_leadChance = 0.95f,
         .m_bleepChance = 0.2f,
-        .m_drumsChance = 0.8f,
+        .m_drumsChance = 0.9f,
         .m_tape = TapeSetE::STRINGS,
         .m_leadIntensity = 0.75f,
         .m_hands = hands( 7.0, 12.0 ),
@@ -154,7 +156,7 @@ const StyleProfile Profiles[] = {
         .m_stringsChance = 0.7f,
         .m_leadChance = 0.8f,
         .m_bleepChance = 0.6f,
-        .m_drumsChance = 0.5f,
+        .m_drumsChance = 0.7f,
         .m_tape = TapeSetE::FLUTE,
         .m_leadIntensity = 0.6f,
         .m_hands = hands( 6.0, 11.0 ),
@@ -188,7 +190,7 @@ const StyleProfile Profiles[] = {
         .m_stringsChance = 0.4f,
         .m_leadChance = 0.6f,
         .m_bleepChance = 0.5f,
-        .m_drumsChance = 0.0f,
+        .m_drumsChance = 0.15f,
         .m_tape = TapeSetE::CHOIR,
         .m_leadIntensity = 0.4f,
         .m_hands = hands( 12.0, 18.0 ),

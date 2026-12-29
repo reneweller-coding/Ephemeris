@@ -9,6 +9,26 @@ Ein Sequenzer ist eine solche Tafel, und die Musik, die hier entstehen soll, bes
 verschiedener Länge um einen gemeinsamen Grundton, die nur selten wieder zusammenfallen.
 
 
+## Ein Akkord für alle, Soli mit Bogen, Schlagzeug in jedem Stil (29.12.2026)
+
+Nutzer: Die Spuren passen harmonisch noch nicht zusammen, Einsatz und Länge der Melodiebögen wirken teils daneben, und
+Schlagzeug war in diesem Generator nie zu hören. Gemessen an je vier Seeds der fünf Stile (12 Minuten) und an
+Transkriptionen von Jarre und Vangelis; davon stehen hier nur die Zahlen.
+
+- **Ursache der Reibung**: Nur Reihe 1 folgte den Akkorden, die Gegenreihen spielten in der Tonika weiter (24 % ihrer Töne
+  akkordfremd, 20 % nicht in Schritten aufgelöst). Die Flächen würfelten Septimen und Nonen dazu, die nur sie kannten, der
+  Bordun blieb unter III und v auf dem Grundton, die Bleeps nahmen irgendeinen Ton der Skala.
+- **`ChordBook`** (Harmony.h): eine Akkordart je Stufe und Modus, gezogen, bevor etwas klingt. Reihen (`Rack::fitted`),
+  Flächen, Bordun, Lead, Gitarre und Atmosphäre lesen dieselbe. Kurze Durchgangstöne neben dem Schlag bleiben.
+- **Lead** (`writeLead`, `Phrases`): zehn Phrasenformen von vier bis sechzehn Takten, ein Bogen über Abschnitt und
+  Höhepunkt, Einsätze auf der Viertaktgruppe des Abschnitts, ein langer Schlusston. Über denselben Akkorden kommt ein Motiv
+  Ton für Ton wieder (`Played`).
+- **Schlagzeug**: Cosmic, der voreingestellte Stil, hatte in keinem von 20 Stücken mehr als eine Kick, und die lag 9 dB unter
+  dem Bass. Jetzt hat gut jedes dritte eine Rhythmusbox oder einen Schlagzeuger, die Kick ist 4 dB lauter.
+- **Verstimmung**: Kein Oszillator ist verstimmt. Ein Tiefpass, der durch den Grundton einer kurzen Note zufällt, dreht dessen
+  Phase zurück; der Grundton klingt dann im ersten Drittel bis 70 Cent tief, die Teiltöne darüber kaum. Die Filter der Reihen
+  ruhen deshalb bei mindestens 260 statt 140 Hz (Bass 110 statt 75), außer das Preset selbst liegt tiefer.
+
 ## Neue Klänge: jedes Preset ein eigener Entwurf (27.12.2026)
 
 Nutzer: „Anstatt die Presets nicht mehr auszuwählen, solltest du sie besser reparieren! Können wir auch, gerade bei den

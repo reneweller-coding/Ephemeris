@@ -9,11 +9,11 @@
  * - **Sweeps**: now and then a resonant filter sweeps over pink-ish noise, up or down over four to twelve
  *   seconds -- the "cosmic sweep" of the style's intros. Their rate is per minute; their start times are
  *   a Poisson process on the atmosphere's own stream.
- * - **Bleeps**: sample-and-hold tones -- short sines on random notes of the scale over the current root,
+ * - **Bleeps**: sample-and-hold tones -- short sines on random notes of the chord over the current root,
  *   two or three octaves up, a few in a burst -- the sound of a modular's random voltage into an
  *   oscillator. They go to the echo most of all.
  * - **Grains** (25.09.2026): a cloud of short tones -- each a sine in a Hann window, 40 to 250 ms, on a note of
- *   the scale over the current root two to three octaves up, at its own place in the stereo field -- started
+ *   the chord over the current root two to three octaves up, at its own place in the stereo field -- started
  *   as a Poisson process at `grainsPerSecond`, up to 24 at once. The granular shimmer of the space sections.
  *   They draw on a stream of their own, so switching them on moves no other layer's randomness.
  * Deterministic: one stream (and the grains' own), seeded once; the rates are drawn per 32-sample cell.
@@ -38,6 +38,8 @@ struct AtmosSettings
     float m_bleepGain = 0.0f;          ///< linear
     int   m_rootPc = 9;                ///< the root the bleeps and the grains take their notes from
     int   m_scale = 0;                 ///< compose.scale order
+    int   m_chord = 0;                 ///< the chord's degree of it, whose tones they are (29.12.2026)
+    int   m_kind = 1;                  ///< the chord's kind (ChordKindE)
     float m_grainGain = 0.0f;          ///< linear, 0 = no grains
     float m_grainsPerSecond = 12.0f;   ///< the cloud's density
 };

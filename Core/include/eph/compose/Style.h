@@ -11,7 +11,7 @@
  * measured RMS of the references (Cosmic, Melodic and Modern around -14 to -16 dBFS, Doom and Drift
  * around -20 with far more dynamics), and the tempo ranges were lowered after the measurement hinted
  * that PLAN 2.8's first ranges were high. Lengths and layer chances are still from listening and the
- * literature; the drums are drawn but not yet played (they come with the kit, later in Phase 4).
+ * literature.
  * @author Rene Weller
  */
 #pragma once

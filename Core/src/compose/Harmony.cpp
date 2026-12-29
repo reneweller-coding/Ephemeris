@@ -7,7 +7,6 @@
 #include "eph/Rack.h"
 #include <algorithm>
 #include <cmath>
-#include <map>
 
 namespace eph
 {
@@ -231,35 +230,40 @@ std::vector<int> rawChordTones( int scale, int degree, ChordKindE kind )
 {
     auto             st = [&]( int k ) { return scaleSemitones( scale, degree + k ); };
     const int        root = st( 0 );
-    std::vector<int> triad = { root, st( 2 ), st( 4 ) };
-    if ( scale == 4 ) return triad;   // on the pentatonic every "triad" is already open
-    const bool fifthOk = st( 4 ) - root == 7;
+    const CoreTones  core = coreTones( scale, degree, kind );
+    std::vector<int> tones( core.m_tone, core.m_tone + core.m_count );
+    if ( scale == 4 )
+    {
+        // (29.12.2026: every second note of the five until then, A D G over A, which no figure and no tune of it
+        // plays.)
+        if ( core.m_count == 3 && kind == ChordKindE::FIFTH && core.m_tone[2] - root == 7 )
+            return { root, root + 7, root + 12 };
+        if ( core.m_count == 2 ) tones.push_back( root + 12 );
+        return tones;
+    }
+    const std::vector<int> triad = { root, st( 2 ), st( 4 ) };
+    const bool             fifthOk = st( 4 ) - root == 7;
     switch ( kind )
     {
     case ChordKindE::FIFTH:
         if ( fifthOk ) return { root, st( 4 ), root + 12 };
         break;
     case ChordKindE::SUS2:
-        if ( fifthOk && st( 1 ) - root == 2 ) return { root, st( 1 ), st( 4 ) };
-        break;
-    case ChordKindE::SUS4:
-        if ( fifthOk && st( 3 ) - root == 5 ) return { root, st( 3 ), st( 4 ) };
-        break;
+    case ChordKindE::SUS4: return tones;
     case ChordKindE::ADD9:
         // 03.12.2026: only a major ninth. On a degree with a minor second above its root (v in Aeolian, i in Phrygian)
         // the ninth was a minor ninth against the root, held the whole chord; there the triad stays plain.
-        if ( st( 8 ) - root == 14 ) triad.push_back( st( 8 ) );
-        return triad;
+        if ( st( 8 ) - root == 14 ) tones.push_back( st( 8 ) );
+        return tones;
     case ChordKindE::QUARTAL:
         // Fourths stacked from the root (D G C F): only where all three are perfect.
-        if ( st( 3 ) - root == 5 && st( 6 ) - st( 3 ) == 5 && st( 9 ) - st( 6 ) == 5 )
-            return { root, st( 3 ), st( 6 ), st( 9 ) };
-        break;
+        if ( tones != triad ) tones.push_back( st( 9 ) );
+        return tones;
     case ChordKindE::STACK:
         // The triad and the triad a fifth up (Dm + Am = Dm9) -- with a major ninth only (03.12.2026, as ADD9).
         if ( fifthOk && st( 8 ) - root == 14 ) return { root, st( 2 ), st( 4 ), st( 6 ), st( 8 ) };
         break;
-    case ChordKindE::SEVENTH: triad.push_back( st( 6 ) ); return triad;
+    case ChordKindE::SEVENTH: tones.push_back( st( 6 ) ); return tones;
     default: break;
     }
     return triad;
@@ -313,9 +317,61 @@ std::vector<int> drawProgression( StyleE style, int scale, int steps, int barsPe
     return out;
 }
 
+CoreTones coreTones( int scale, int degree, ChordKindE kind )
+{
+    const int n = scaleSize( scale );
+    const int octave = degree >= 0 ? degree / n : -( ( n - 1 - degree ) / n );
+    CoreTones c;
+    if ( scale == 4 )
+    {
+        // The pentatonic's five chords as its own notes have them: i, III, the open fifth on iv, III over v, the open
+        // fifth on VII (the triads of iv and VII need a tone it lacks).
+        static const CoreTones Pentatonic[5] = {
+            { { 0, 3, 7 }, 3 }, { { 3, 7, 10 }, 3 }, { { 5, 12, 0 }, 2 }, { { 7, 10, 15 }, 3 }, { { 10, 17, 0 }, 2 } };
+        c = Pentatonic[degree - n * octave];
+        for ( int k = 0; k < c.m_count; ++k ) c.m_tone[k] += 12 * octave;
+        return c;
+    }
+    auto       st = [&]( int k ) { return scaleSemitones( scale, degree + k ); };
+    const int  root = st( 0 );
+    const bool fifthOk = st( 4 ) - root == 7;
+    c.m_count = 3;
+    c.m_tone[0] = root;
+    c.m_tone[1] = st( 2 );
+    c.m_tone[2] = st( 4 );
+    if ( kind == ChordKindE::SUS2 && fifthOk && st( 1 ) - root == 2 ) c.m_tone[1] = st( 1 );
+    if ( kind == ChordKindE::SUS4 && fifthOk && st( 3 ) - root == 5 ) c.m_tone[1] = st( 3 );
+    if ( kind == ChordKindE::QUARTAL && st( 3 ) - root == 5 && st( 6 ) - st( 3 ) == 5 && st( 9 ) - st( 6 ) == 5 )
+    {
+        c.m_tone[1] = st( 3 );
+        c.m_tone[2] = st( 6 );
+    }
+    return c;
+}
+
+ChordKindE ChordBook::of( int scale, int degree ) const
+{
+    const int n = scaleSize( scale );
+    return m_kind[std::clamp( scale, 0, Scales - 1 )][( ( degree % n ) + n ) % n];
+}
+
+ChordBook drawChordBook( uint64_t seed )
+{
+    static_assert( Scales == sizeof( ChordBook::m_kind ) / sizeof( ChordBook::m_kind[0] ) );
+    ChordBook book;
+    for ( int scale = 0; scale < Scales; ++scale )
+        for ( int d = 0; d < scaleSize( scale ); ++d )
+        {
+            Rng rng;   // (one of its own for every chord: a further mode in a piece moves no other)
+            rng.seed( mixSeed( seed, static_cast<uint64_t>( 16 * scale + d + 1 ) ) );
+            book.m_kind[scale][d] = drawChordKind( scale, d, false, rng );
+        }
+    return book;
+}
+
 bool usableDegree( int scale, int degree )
 {
-    if ( scale == 4 ) return true;   // the pentatonic's "chords" are stacked fourths, always open
+    if ( scale == 4 ) return true;   // the pentatonic's chords have a perfect fifth or no fifth at all (coreTones)
     const int n = scaleSize( scale );
     const int d = ( ( degree % n ) + n ) % n;
     if ( d == 0 ) return true;
@@ -408,7 +464,10 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng )
                                            KT::ADD9,  KT::QUARTAL, KT::STACK, KT::SEVENTH };
     // The choirs (3.4: "simple minor triads are the standard") and the pads' whole vocabulary.
     static const std::vector<float> Choir = { 0.15f, 0.70f, 0.05f, 0.05f, 0.05f, 0.0f, 0.0f, 0.0f };
-    static const std::vector<float> Pads = { 0.12f, 0.38f, 0.13f, 0.06f, 0.15f, 0.06f, 0.05f, 0.05f };
+    // 29.12.2026: half the chords plain triads and fewer suspensions, which every row now plays as well (coreTones).
+    // With the drone and the rows on top the minor seventh chords and those of four tones were 38 % of the time; in
+    // pieces of Jarre and Vangelis they are 9 %.
+    static const std::vector<float> Pads = { 0.12f, 0.46f, 0.07f, 0.04f, 0.11f, 0.02f, 0.05f, 0.13f };
     std::vector<float>              w = choir ? Choir : Pads;
     // The seventh as the guide has it: a major seventh held over VI; elsewhere a little less often.
     const int n = scaleSize( scale );
@@ -440,23 +499,20 @@ std::vector<int> chordTones( int scale, int degree, ChordKindE kind )
 
 std::vector<std::pair<double, int>> planChordKinds( int scale, const std::vector<std::pair<double, int>> &shifts,
                                                     const std::vector<std::pair<double, int>> &chords,
-                                                    const std::vector<std::pair<double, int>> &scales, Rng &rng )
+                                                    const std::vector<std::pair<double, int>> &scales,
+                                                    const ChordBook                           &book )
 {
     std::vector<double> at = { 0.0 };
     for ( const auto *list : { &shifts, &chords, &scales } )
         for ( const auto &e : *list ) at.push_back( std::max( 0.0, e.first ) );
     std::sort( at.begin(), at.end() );
     at.erase( std::unique( at.begin(), at.end() ), at.end() );
-    std::map<std::pair<int, int>, int>  drawn;
     std::vector<std::pair<double, int>> out;
     for ( double b : at )
     {
-        const int  mode = scales.empty() ? scale : rootShiftAt( scales, b );
-        const int  degree = chords.empty() ? 0 : rootShiftAt( chords, b );
-        const auto key = std::make_pair( mode, degree );
-        if ( drawn.find( key ) == drawn.end() )
-            drawn[key] = static_cast<int>( drawChordKind( mode, degree, false, rng ) );
-        out.push_back( { b, drawn[key] } );
+        const int mode = scales.empty() ? scale : rootShiftAt( scales, b );
+        const int degree = chords.empty() ? 0 : rootShiftAt( chords, b );
+        out.push_back( { b, static_cast<int>( book.of( mode, degree ) ) } );
     }
     return out;
 }
@@ -482,8 +538,8 @@ std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng )
 std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
                                                 const std::vector<std::pair<double, int>> &shifts,
                                                 const std::vector<std::pair<double, int>> &chords,
-                                                const std::vector<std::pair<double, int>> &scales, int scale,
-                                                bool edge )
+                                                const std::vector<std::pair<double, int>> &scales,
+                                                const std::vector<std::pair<double, int>> &kinds, int scale )
 {
     std::vector<double> at;
     for ( const auto *list : { &keys, &shifts, &chords, &scales } )
@@ -494,10 +550,12 @@ std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<doub
     {
         const int mode = scales.empty() ? scale : rootShiftAt( scales, b );
         const int degree = chords.empty() ? 0 : rootShiftAt( chords, b );
-        const int key = rootShiftAt( keys, b );
-        const int above = pitchClass( rootShiftAt( shifts, b ) + scaleSemitones( mode, degree ) - key );
-        const int off = above > 6 ? above - 12 : above;
-        const int root = key + ( std::abs( off ) == 2 || ( std::abs( off ) == 1 && !edge ) ? off : 0 );
+        const int key = rootShiftAt( keys, b ), shift = rootShiftAt( shifts, b );
+        const CoreTones core =
+            coreTones( mode, degree,
+                       kinds.empty() ? ChordKindE::TRIAD : static_cast<ChordKindE>( rootShiftAt( kinds, b ) ) );
+        const int above = pitchClass( shift + core.m_tone[0] - key );
+        const int root = key + ( core.has( key - shift ) ? 0 : ( above > 6 ? above - 12 : above ) );
         if ( out.empty() || out.back().second != root ) out.push_back( { b, root } );
     }
     return out;

@@ -28,10 +28,10 @@
  * on. A fast row riding on a slow one is the epicycle of PLAN 5.1. At equal beats the transposer steps
  * first, so the downbeat of a bar already sounds in the new root.
  *
- * **The chord** (RackOp::Chord, 25.09.2026, after the style guide's 3.5 D): a row's steps move by some
- * degrees of the scale -- diatonically, so the bass row under an unchanged sequence plays the sixth
- * degree's root, fifth and octave while the counter rows keep their notes. The sequence is heard anew
- * over the new bass: the Berlin-School way of changing chords without touching the machine.
+ * **The chord** (RackOp::Chord, 25.09.2026, after the style guide's 3.5 D): the bass row's steps move by some
+ * degrees of the scale, diatonically, so it plays the sixth degree's root, fifth and octave. The counter rows keep
+ * their figure, their rhythm and their register, and its tones go to the nearest ones of the chord (fitted(),
+ * 29.12.2026; until then they kept the tonic's notes under every chord).
  *
  * **A new mode** (RackOp::Scale): the rows play in another scale from the next step on, on the same
  * centre -- Aeolian brightening to Dorian at the peak (the style guide's 3.2).
@@ -52,6 +52,7 @@
  */
 #pragma once
 #include "eph/compose/Groove.h"
+#include "eph/compose/Harmony.h"
 #include "eph/Dsp.h"
 #include "eph/Params.h"
 #include "eph/Score.h"
@@ -170,6 +171,11 @@ public:
      */
     void setGroove( const Groove &groove ) { m_groove = groove; }
     /**
+     * @brief The kinds of the piece's chords (29.12.2026), which every row plays its figure on; triads without them.
+     * @param[in] book  the piece's chord kinds
+     */
+    void setChords( const ChordBook &book ) { m_book = book; }
+    /**
      * @brief The pattern of a row, for inspection and for locking.
      * @param[in] row  the row
      * @return its pattern
@@ -244,7 +250,8 @@ public:
     void run( Score &score, double endBeat );
 
 private:
-    Groove m_groove;   ///< the phase's groove (depth 0: none)
+    Groove    m_groove;   ///< the phase's groove (depth 0: none)
+    ChordBook m_book;     ///< the kinds of the piece's chords
     /** @brief One row of the rack: its pattern, its settings, where it is, its lanes and its streams. */
     struct Row
     {
@@ -296,6 +303,37 @@ private:
      */
     bool plays( int row, double beat ) const;
     /**
+     * @brief The step row @p r plays after the one it is on, within a beat.
+     * @param[in] index  the row's index
+     * @param[in] r      the row
+     * @param[in] beat   the beat of the step it is on
+     * @return the step's index; -1 where none is certain to sound
+     */
+    int following( int index, const Row &r, double beat ) const;
+    /**
+     * @brief A tone of a row's figure on the chord of the moment (29.12.2026). The figures are written over the tonic's
+     *        triad; its three tones go to the three of the chord by the shortest way (A C E over VI: A C F), so a
+     *        figure keeps its shape and its rhythm and bends the same way each time the chord comes back. The bass
+     *        moves with the chord and has its triad already. Every other tone is a passing one: it stays, or goes to
+     *        the scale's neighbour of the tone that follows, where it lies off the first and the third beat, the next
+     *        note takes it up by step (the bass and the main sequence: within a third) and it stands no semitone beside
+     *        a tone of the chord -- the main sequence may, for a sixteenth -- and from the second counter row on where
+     *        no other row holds a semitone or a tritone against it. Else it is the nearest tone of the chord.
+     *
+     * Until then only tones a semitone beside the chord's gave way (24.12.2026), and only while the bass had left the
+     * tonic: 24 % of the rows' notes were foreign to their chord and 20 % not taken up by step (Jarre and Vangelis: 18
+     * and 10), and two rows stood in a second or a tritone for 17 % of their common time.
+     * @param[in] index   the row's index
+     * @param[in] r       the row
+     * @param[in] degree  the step's degree
+     * @param[in] octave  its octave
+     * @param[in] beat    its beat
+     * @param[in] base    the pitch of the row's root
+     * @param[in] free    whether the tone may be a passing one (a random step's may not)
+     * @return the tone in semitones above the row's root
+     */
+    int fitted( int index, const Row &r, int degree, int octave, double beat, int base, bool free ) const;
+    /**
      * @brief Writes the note of row @p r's next step (row @p index) into @p score; what it does goes to @p log.
      * @param[in]     index  the row's index
      * @param[in,out] r      the row
@@ -336,7 +374,9 @@ private:
     std::vector<std::pair<double, int>> m_shiftLog;   ///< every change of the transposer's offset, as (beat, semitones)
     std::vector<std::pair<double, int>> m_scaleLog;   ///< every change of the scale, as (beat, scale)
     std::vector<std::pair<double, int>> m_chordLog;   ///< every change of the first row's chord, as (beat, degrees)
-    double                              m_position = 0.0;   ///< beat up to which the rack has run
+    double                              m_position = 0.0;         ///< beat up to which the rack has run
+    int                                 m_heldPitch[Rows] = {};   ///< the pitch every row played last
+    double                              m_heldUntil[Rows] = {};   ///< and the beat it sounds until
 };
 
 }   // namespace eph

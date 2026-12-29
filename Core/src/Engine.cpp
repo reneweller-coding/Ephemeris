@@ -923,6 +923,8 @@ void Engine::updateCell()
     // a later phase's own mode, Score::scaleAt) and the transposition the notes are played with.
     as.m_rootPc = pitchClass( m_score.m_keyRoot + m_score.rootAt( beat ) + m_transpose );
     as.m_scale = m_score.scaleAt( beat, m_params.getInt( m_params.id( ModuleE::COMPOSE, 0, compose::SCALE ) ) );
+    as.m_chord = m_score.chordAt( beat );
+    as.m_kind = m_score.kindAt( beat );
     if ( changed( m_cache.m_atmos, as, m_cache.m_valid ) ) m_atmos.set( as );
     {
         // Stereo already: the strip only sets the level; the echo takes the bleeps (renderSpan).

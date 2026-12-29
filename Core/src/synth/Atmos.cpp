@@ -4,12 +4,27 @@
  * @author Rene Weller
  */
 #include "eph/synth/Atmos.h"
-#include "eph/Rack.h"
+#include "eph/compose/Harmony.h"
 #include <algorithm>
 #include <cmath>
 
 namespace eph
 {
+
+/**
+ * @brief A note for a bleep or a grain, two or three octaves up: a tone of the chord of the moment. It was any note of
+ *        the scale until 29.12.2026, and G, D or C rang out over A minor in no voice's chord, up to 30 dB over the mix
+ *        there.
+ * @param[in]     s    the settings
+ * @param[in,out] rng  the random stream, one draw
+ * @return its frequency in Hz
+ */
+static double chordNoteHz( const AtmosSettings &s, Rng &rng )
+{
+    const CoreTones c = coreTones( s.m_scale, s.m_chord, static_cast<ChordKindE>( s.m_kind ) );
+    const int       k = rng.below( 2 * c.m_count );
+    return midiToHz( 72 + s.m_rootPc % 12 + pitchClass( c.m_tone[k % c.m_count] ) + 12 * ( k / c.m_count ) );
+}
 
 void Atmos::prepare( double sampleRate, uint64_t seed )
 {
@@ -78,9 +93,8 @@ void Atmos::process( float *L, float *R, float *bleepL, float *bleepR, int n )
                 for ( Grain &g : m_grains )
                 {
                     if ( g.m_on ) continue;
-                    const int d = m_grainRng.below( scaleSize( m_s.m_scale ) * 2 );
                     g.m_on = true;
-                    g.m_inc = midiToHz( 72 + m_s.m_rootPc % 12 + scaleSemitones( m_s.m_scale, d ) ) / m_sr;
+                    g.m_inc = chordNoteHz( m_s, m_grainRng ) / m_sr;
                     g.m_phase = 0.0;
                     g.m_age = 0.0;
                     g.m_length = 0.04 + 0.21 * static_cast<double>( m_grainRng.uniform() );
@@ -124,9 +138,7 @@ void Atmos::process( float *L, float *R, float *bleepL, float *bleepR, int n )
         {
             if ( m_bleepAge <= 0.0 )
             {
-                // Sample and hold: a random note of the scale over the root, two or three octaves up.
-                const int d = m_rng.below( scaleSize( m_s.m_scale ) * 2 );
-                m_bleepHz = midiToHz( 72 + m_s.m_rootPc % 12 + scaleSemitones( m_s.m_scale, d ) );
+                m_bleepHz = chordNoteHz( m_s, m_rng );   // sample and hold
                 m_bleepPhase = 0.0;
             }
             m_bleepPhase += m_bleepHz / m_sr;

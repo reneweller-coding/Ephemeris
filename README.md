@@ -91,7 +91,7 @@ track's own score cues (the bars, the sections, the drops). `Tools/demo/make_dem
 * **A polyphonic wavetable pad synth** (51 tables: formulas, the PPG's, the classic VCOs' waves, sampled single
   cycles) with **a second layer** -- fifteen soft spectra from strings and monks to glass and nebula, dust, air, a sub and
   nine motions --, which the drone and the lead have as well, **a tape keyboard** (choir, strings, flute -- and the machine: wow, flutter, sag, the tape's end), **a string
-  machine** after the Streichfett, drums for the styles that have them, and an atmosphere of wind, sweeps, bleeps and
+  machine** after the Streichfett, drums from a rhythm box to a full kit, and an atmosphere of wind, sweeps, bleeps and
   grains.
 
 ## Rooms and mix

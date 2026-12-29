@@ -64,10 +64,29 @@ def figure(bars, start):
     return out
 
 
+def passages(notes):
+    """A voice's notes, cut at its rests of two bars and more."""
+    out = []
+    for n in sorted(notes):
+        if out and n[0] - out[-1][-1][0] < 8.5:
+            out[-1].append(n)
+        else:
+            out.append([n])
+    return out
+
+
 def new_share(notes):
-    """The share of a voice's phrases that are not like one before, in per cent; None under six phrases."""
-    bars = by_bar(notes)
-    phrases = [f for f in (figure(bars, s) for s in range(min(bars) // UNIT * UNIT, max(bars) + 1, UNIT)) if len(f) > 1]
+    """The share of a voice's phrases that are not like one before, in per cent; None under six phrases.
+
+    The phrases are counted from the bar in which the voice comes in after a rest (a pickup belongs to the bar after
+    it). Until 29.12.2026 they were counted from the piece's first bar; but the sections here begin on any bar, and a
+    tune that came back at another place of that grid was cut elsewhere and taken for a new one.
+    """
+    phrases = []
+    for p in passages(notes):
+        bars = by_bar(p)
+        first = min(bars) + (1 if p[0][0] % 4 > 2.5 and len(bars) > 1 else 0)
+        phrases += [f for f in (figure(bars, s) for s in range(first, max(bars) + 1, UNIT)) if len(f) > 1]
     if len(phrases) < 6:
         return None
     new = sum(not any(2 * len(f & g) >= SAME * (len(f) + len(g)) for g in phrases[:i]) for i, f in enumerate(phrases))

@@ -1632,8 +1632,9 @@ void testHarmony()
     }
     check( !lydianFifth, "no fifth up in Lydian, where the centre would leave the scale", "" );
 
-    // The bass row under a chord (RackOp::Chord): moved diatonically; the counter row stays, but for the tones a semitone
-    // beside the chord's, which go to it (ledTo, 24.12.2026).
+    // The bass row under a chord (RackOp::Chord): moved diatonically; the counter row keeps its rhythm and its register
+    // and plays its figure on the chord's tones, passing ones between them (Rack::fitted; 29.12.2026: it stayed in the
+    // tonic's chord until then, but for the tones a semitone beside the other's).
     {
         auto play = []( bool chord )
         {
@@ -1652,22 +1653,27 @@ void testHarmony()
             return s;
         };
         const Score plain = play( false ), moved = play( true );
-        int         bassWrong = 0, counterWrong = 0, bassMoved = 0, led = 0;
+        int         bassWrong = 0, counterWrong = 0, bassMoved = 0, led = 0, under = 0, foreign = 0, foreignBass = 0;
+        const auto  inChord = []( int pitch )
+        { return pitchClass( pitch ) == 5 || pitchClass( pitch ) == 9 || pitchClass( pitch ) == 0; };
         for ( size_t i = 0; i < plain.m_notes.size() && i < moved.m_notes.size(); ++i )
         {
             const NoteEvent &a = plain.m_notes[i], &b = moved.m_notes[i];
             if ( a.m_part == PartE::ROW2 )
             {
-                // F A C over A minor: E goes to F and B to C, everything else is where it was.
-                const int  d = b.m_pitch - a.m_pitch, from = pitchClass( a.m_pitch ), to = pitchClass( b.m_pitch );
-                const bool inChord = to == 5 || to == 9 || to == 0;
-                if ( a.m_beat < 16.0 || d == 0 )
-                    counterWrong += d != 0 || ( a.m_beat >= 16.0 && ( from == 4 || from == 11 ) ) ? 1 : 0;
-                else
+                // F A C over A minor: A and C stay, E goes to F; a passing tone may go a little further.
+                const int d = b.m_pitch - a.m_pitch, from = pitchClass( a.m_pitch );
+                if ( a.m_beat < 16.0 )
                 {
-                    counterWrong += std::abs( d ) != 1 || !inChord ? 1 : 0;
-                    ++led;
+                    counterWrong += d != 0 ? 1 : 0;
+                    continue;
                 }
+                ++under;
+                led += d != 0 ? 1 : 0;
+                foreign += inChord( b.m_pitch ) ? 0 : 1;
+                counterWrong += a.m_beat != b.m_beat || std::abs( d ) > 4 || !inScale( b.m_pitch, 9, 0 ) ? 1 : 0;
+                counterWrong += ( from == 9 || from == 0 ) && d != 0 ? 1 : 0;
+                counterWrong += from == 4 && d != 1 ? 1 : 0;
                 continue;
             }
             const int d = b.m_pitch - a.m_pitch;
@@ -1675,15 +1681,16 @@ void testHarmony()
                 bassWrong += d != 0 ? 1 : 0;
             else
             {
-                bassWrong += ( d != -3 && d != -4 ) || !inScale( b.m_pitch, 9, 0 ) ? 1 : 0;
+                bassWrong += d > -1 || d < -12 || !inScale( b.m_pitch, 9, 0 ) ? 1 : 0;
+                foreignBass += inChord( b.m_pitch ) ? 0 : 1;
                 ++bassMoved;
             }
         }
         check( plain.m_notes.size() == moved.m_notes.size() && bassWrong == 0 && counterWrong == 0 && bassMoved > 20 &&
-                   led > 0,
-               "a chord moves the bass row down to VI in the scale, the counter row only off the chord's neighbours",
-               fmt( "%d bass notes moved, %d wrong, %d counter notes led, %d wrong", bassMoved, bassWrong, led,
-                    counterWrong ) );
+                   led > 0 && foreign * 4 <= under && foreignBass * 4 <= bassMoved,
+               "a chord moves the bass row down to VI in the scale and the counter row's figure onto its tones",
+               fmt( "%d bass notes moved, %d wrong, %d foreign; %d of %d counter notes led, %d wrong, %d foreign",
+                    bassMoved, bassWrong, foreignBass, led, under, counterWrong, foreign ) );
     }
 
     // Pieces: the bass follows the chord, the transposer only moves by +7, +5, -3, the drone stays, the end is open.
@@ -1708,11 +1715,12 @@ void testHarmony()
         for ( const NoteEvent &n : sc.m_notes )
             if ( n.m_part == PartE::DRONE )
             {
-                // On the centre, or along with a bass a semitone or a whole tone from it (droneRoots, 23. and 28.12.2026).
-                const int off = pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) );
-                const int bass = pitchClass( sc.rootAt( n.m_beat ) - keyAt( n.m_beat ) +
-                                             scaleSemitones( sc.scaleAt( n.m_beat, 0 ), sc.chordAt( n.m_beat ) ) );
-                if ( off != 0 && !( ( off <= 2 || off >= 10 ) && off == bass ) ) ++droneOff;
+                // On the centre while that is a tone of the chord, else on the chord's root (droneRoots, 29.12.2026).
+                const int       off = pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) );
+                const int       shift = sc.rootAt( n.m_beat ) - keyAt( n.m_beat );
+                const CoreTones core = coreTones( sc.scaleAt( n.m_beat, 0 ), sc.chordAt( n.m_beat ),
+                                                  static_cast<ChordKindE>( sc.kindAt( n.m_beat ) ) );
+                if ( off != ( core.has( -shift ) ? 0 : pitchClass( shift + core.m_tone[0] ) ) ) ++droneOff;
             }
         for ( const auto &e : sc.m_scaleShifts ) shifted += e.second != sc.m_scaleShifts.front().second ? 1 : 0;
         // The last chord of the piece: the open fifth on the centre.
@@ -1734,7 +1742,7 @@ void testHarmony()
     }
     check( badMoves == 0, "the transposer moves only by a fifth up, a fourth up or a minor third down",
            fmt( "%d other moves", badMoves ) );
-    check( droneOff == 0, "the drone stays on the centre, or goes along with a bass a semitone from it",
+    check( droneOff == 0, "the drone stays on the centre while the chord has it, else it goes along with the root",
            fmt( "%d drone notes elsewhere", droneOff ) );
     check( ends >= 3 && fifthEnds == ends, "the piece ends on the open fifth", fmt( "%d of %d", fifthEnds, ends ) );
     check( shifted > 0, "a parallel change of mode at some peak", fmt( "%d changes of mode in ten pieces", shifted ) );
@@ -2003,9 +2011,10 @@ void testFrictionAndTheme()
 }
 
 /**
- * Form, space and lead after the style guide (3.8, 5.3, 7.3): phrases of four to eight bars with rests of two to
- * four, ending on the fifth or the minor third, a little behind the beat; the drums between 45 and 90 % of the
- * piece; the bass dry; the hall shorter at the peak than in the spaces.
+ * Form, space and lead after the style guide (3.8, 5.3, 7.3): phrases of two to sixteen bars, not all as long
+ * (29.12.2026: four and eight bars were nine in ten), with a breath of a beat every eight bars at least and rests of
+ * two bars and more between them, ending on the fifth or the minor third, a little behind the beat; the drums between
+ * 20 and 90 % of the piece; the bass dry; the hall shorter at the peak than in the spaces.
  */
 void testFormAndSpace()
 {
@@ -2019,14 +2028,16 @@ void testFormAndSpace()
     rng.seed( 31 );
     writeLead( ls, lp, 0.0, 4.0 * 128, rng );
     ls.sort();
-    int    phrases = 0, longPhrases = 0, shortRests = 0, endings = 0, goodEndings = 0, early = 0;
-    double phraseStart = -1.0, lastEnd = -100.0;
-    int    lastPitch = -1;
+    int           phrases = 0, longPhrases = 0, shortRests = 0, endings = 0, goodEndings = 0, early = 0;
+    double        phraseStart = -1.0, lastEnd = -100.0, breath = 0.0, breathless = 0.0;
+    int           lastPitch = -1;
+    std::set<int> lengths;
     auto   closePhrase = [&]()
     {
         if ( phraseStart < 0.0 ) return;
         ++phrases;
-        if ( lastEnd - phraseStart > 8 * 4.0 + 0.5 ) ++longPhrases;
+        if ( lastEnd - phraseStart > 16 * 4.0 + 5.0 ) ++longPhrases;
+        lengths.insert( static_cast<int>( std::lround( ( lastEnd - phraseStart ) / 8.0 ) ) );
         ++endings;
         const int pc = pitchClass( lastPitch - 9 );
         goodEndings += pc == 7 || pc == 3 ? 1 : 0;
@@ -2036,18 +2047,22 @@ void testFormAndSpace()
         if ( n.m_beat - lastEnd > 4.0 )
         {
             closePhrase();
-            if ( phraseStart >= 0.0 && n.m_beat - lastEnd < 2 * 4.0 - 0.5 ) ++shortRests;
+            // (Two bars less a pickup.)
+            if ( phraseStart >= 0.0 && n.m_beat - lastEnd < 2 * 4.0 - 1.5 ) ++shortRests;
             phraseStart = n.m_beat;
         }
+        if ( n.m_beat - lastEnd > 0.75 ) breath = n.m_beat;
+        breathless = std::max( breathless, n.m_beat + n.m_length - breath );
         const double off = std::fmod( n.m_beat, 0.25 );
         if ( off < 0.014 || off > 0.05 ) ++early;
         lastEnd = std::max( lastEnd, n.m_beat + n.m_length );
         lastPitch = n.m_pitch;
     }
     closePhrase();
-    check( phrases >= 6 && longPhrases == 0 && shortRests == 0,
-           "lead phrases of four to eight bars, rests of two or more",
-           fmt( "%d phrases, %d too long, %d rests too short", phrases, longPhrases, shortRests ) );
+    check( phrases >= 6 && longPhrases == 0 && shortRests == 0 && breathless <= 8 * 4.0 + 5.0 && lengths.size() >= 3,
+           "lead phrases of two to sixteen bars, a breath in the long ones, rests of two or more",
+           fmt( "%d phrases of %zu lengths, %d too long, %d rests too short, %.1f bars without a breath", phrases,
+                lengths.size(), longPhrases, shortRests, breathless / 4.0 ) );
     check( goodEndings * 10 >= endings * 9, "the phrases end on the fifth or the minor third",
            fmt( "%d of %d", goodEndings, endings ) );
     check( early == 0, "the lead a little behind the beat", fmt( "%d notes on or before the grid", early ) );

@@ -248,6 +248,9 @@ struct Score
      *  the bass wandering under the sequence (RackOp::Chord). The kick and the toms end on that chord's root
      *  (04.12.2026). Empty: 0 throughout. */
     std::vector<std::pair<double, int>> m_chordShifts;
+    /** The chords' kinds over time as (beat, ChordKindE), written by the composer (planChordKinds, 29.12.2026): with
+     *  the chord's degree they name the tones the atmosphere's bleeps and grains may take. Empty: triads. */
+    std::vector<std::pair<double, int>> m_kindShifts;
 
     /** @brief Sorts every list by beat (stable, so equal beats keep the order they were written in). */
     void sort();
@@ -289,6 +292,12 @@ struct Score
      * @return the chord degree in scale degrees
      */
     int chordAt( double beat ) const { return m_chordShifts.empty() ? 0 : rootShiftAt( m_chordShifts, beat ); }
+    /**
+     * @brief The kind of the chord at @p beat (kindShifts), a triad where the score has none.
+     * @param[in] beat  the position in beats
+     * @return the kind (ChordKindE)
+     */
+    int kindAt( double beat ) const { return m_kindShifts.empty() ? 1 : rootShiftAt( m_kindShifts, beat ); }
 };
 
 }   // namespace eph

@@ -29,8 +29,11 @@
  *
  * Only degrees whose fifth is perfect are drawn (no diminished chord; the tonic of Locrian excepted), and
  * nothing chromatic: bII exists in Phrygian, where it is a degree of the mode. The composer plays the track
- * on the bass row alone (RackOp::Chord): the counter rows keep their notes and are heard anew over the
- * wandering bass, the drone stays on the centre.
+ * on the bass row (RackOp::Chord), and since 29.12.2026 every other voice reads the same chord at the same beat: its
+ * kind comes from one table a piece (ChordBook), the counter rows play their figure on its tones (Rack::fitted), the
+ * pads, the strings, the lead and the guitar on the same ones, and the drone goes along where the centre is no tone of
+ * it. Until then the counter rows kept the tonic's notes over the wandering bass: a quarter of them were foreign to the
+ * chord.
  *
  * **The transposer** (drawProgression): the sequencer transposition of 3.7 -- the whole sequence up a fifth,
  * up a fourth or down a minor third and back, in the chain tonic, move, tonic, other move, tonic; four to
@@ -127,6 +130,65 @@ enum class ChordKindE : int
 };
 
 /**
+ * @brief The tones of a chord that every voice may rest on (29.12.2026): the root, the third -- or the suspension in
+ *        its place -- and the fifth. Sevenths and ninths are the pads' colour alone.
+ */
+struct CoreTones
+{
+    int m_tone[3] = {};   ///< semitones above the centre, the root first
+    int m_count = 0;      ///< how many there are: three, on two degrees of the pentatonic two
+    /**
+     * @brief Whether @p pc is one of them.
+     * @param[in] pc  a pitch class above the centre
+     * @return true for a core tone
+     */
+    bool has( int pc ) const
+    {
+        for ( int k = 0; k < m_count; ++k )
+            if ( pitchClass( m_tone[k] - pc ) == 0 ) return true;
+        return false;
+    }
+};
+
+/**
+ * @brief The core tones of a chord; no allocation, for the audio thread as well.
+ * @param[in] scale   the mode
+ * @param[in] degree  the chord's degree, any integer
+ * @param[in] kind    the chord's kind
+ * @return its core tones; an open fifth has the mode's third among them, which nothing contradicts
+ */
+CoreTones coreTones( int scale, int degree, ChordKindE kind );
+
+/**
+ * @brief The kinds of a piece's chords (29.12.2026): one for each degree of each mode, drawn before anything plays, so
+ *        the rows, the pads, the strings, the lead and the drone all read the same chord. Triads until drawn.
+ */
+struct ChordBook
+{
+    ChordKindE m_kind[8][7];   ///< by mode (compose.scale order) and degree
+    /** @brief Triads throughout. */
+    ChordBook()
+    {
+        for ( auto &mode : m_kind )
+            for ( ChordKindE &kind : mode ) kind = ChordKindE::TRIAD;
+    }
+    /**
+     * @brief The kind of the chord on @p degree of @p scale.
+     * @param[in] scale   the mode
+     * @param[in] degree  the degree, any integer
+     * @return its kind
+     */
+    ChordKindE of( int scale, int degree ) const;
+};
+
+/**
+ * @brief Draws a piece's chord kinds.
+ * @param[in] seed  the seed of the pads' unit
+ * @return the table
+ */
+ChordBook drawChordBook( uint64_t seed );
+
+/**
  * @brief Draws a kind for a chord on @p degree: plain triads for a choir (@p choir), the whole vocabulary otherwise.
  * @param[in]     scale   the mode
  * @param[in]     degree  the chord's degree
@@ -148,18 +210,19 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng );
 std::vector<int> chordTones( int scale, int degree, ChordKindE kind );
 
 /**
- * @brief The kinds of a piece's chords over time: one kind for each degree of each scale, so a chord that comes back
- *        is the same chord, and every plane that plays it (tape keys, strings, pad synth, lead) plays the same tones.
- * @param[in]     scale   the scale where @p scales is empty
- * @param[in]     shifts  the transposer's roots over time
- * @param[in]     chords  the chord track's degrees over time
- * @param[in]     scales  the scale over time
- * @param[in,out] rng     the random stream
+ * @brief The kinds of a piece's chords over time, read from its table: a chord that comes back is the same chord, and
+ *        every voice that plays it plays the same tones.
+ * @param[in] scale   the scale where @p scales is empty
+ * @param[in] shifts  the transposer's roots over time
+ * @param[in] chords  the chord track's degrees over time
+ * @param[in] scales  the scale over time
+ * @param[in] book    the piece's chord kinds
  * @return (beat, ChordKindE) at every change
  */
 std::vector<std::pair<double, int>> planChordKinds( int scale, const std::vector<std::pair<double, int>> &shifts,
                                                     const std::vector<std::pair<double, int>> &chords,
-                                                    const std::vector<std::pair<double, int>> &scales, Rng &rng );
+                                                    const std::vector<std::pair<double, int>> &scales,
+                                                    const ChordBook                           &book );
 
 /**
  * @brief A key and a scale for a new piece: any of the twelve keys, the low-lying ones a little more often, and a
@@ -172,28 +235,29 @@ std::vector<std::pair<double, int>> planChordKinds( int scale, const std::vector
 std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng );
 
 /**
- * @brief The drone's roots over time: the phases' keys, and where the bass's root stands a semitone (the Phrygian bII) or
- *        a whole tone (the bVII, 28.12.2026) from the key that root, so the drone goes along instead of grinding against
- *        the bass. Under a fourth, a fifth or a third it stays: there its tone belongs to the chord or lies far from it.
+ * @brief The drone's roots over time: the phases' keys as long as that tone is one of the chord's (VI, iv, the
+ *        transposer a fourth up or a minor third down), else the chord's root. Since 23.12.2026 it left a root a
+ *        semitone beside it and since 28.12.2026 one a whole tone beside it; under III, v and the transposer's fifth up
+ *        it stayed, and the held A under C major or E minor made a minor seventh chord of every one of them
+ *        (29.12.2026: a quarter of all chords).
  * @param[in] keys    the phases' keys over time, in semitones
  * @param[in] shifts  the transposer's roots over time (the keys included)
  * @param[in] chords  the chord track's degrees over time
  * @param[in] scales  the scale over time
+ * @param[in] kinds   the chords' kinds over time (planChordKinds; empty: triads)
  * @param[in] scale   the scale where @p scales is empty
- * @param[in] edge    whether the drone stays under a root a semitone from it (Doom)
  * @return (beat, semitones) at every change
  */
 std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
                                                 const std::vector<std::pair<double, int>> &shifts,
                                                 const std::vector<std::pair<double, int>> &chords,
-                                                const std::vector<std::pair<double, int>> &scales, int scale,
-                                                bool edge );
+                                                const std::vector<std::pair<double, int>> &scales,
+                                                const std::vector<std::pair<double, int>> &kinds, int scale );
 
 /**
  * @brief Moves the notes of the rows and the lead that stand a semitone (in any of the near octaves) from a held chord
- *        tone to the nearest scale tone that does not, a chord tone first. The rows run in the home mode while the
- *        chords move above them; a pattern so keeps its rhythm and shape and bends to the chord, the same way each
- *        time the chord comes back.
+ *        tone to the nearest scale tone that does not, a chord tone first. The safety net under the rows' and the
+ *        lead's own fitting (Rack::fitted, Lead.cpp): what is left for it are passing tones beside a held one.
  * @param[in,out] score    the score
  * @param[in]     keyRoot  pitch class of the key
  * @param[in]     scale    the scale where the score has no scale changes

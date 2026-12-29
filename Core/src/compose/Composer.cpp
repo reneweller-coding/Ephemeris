@@ -71,6 +71,9 @@ struct DrumLoop
     unsigned m_push = 0;     ///< the kick's steps from the phase's groove, in every bar
     unsigned m_answer = 0;   ///< and those of every second bar
     int      m_fill = 0;     ///< which way the toms go
+    unsigned m_tom = 0;      ///< the low tom, in the slow beat of Doom
+    int      m_every = 8;    ///< the bars from fill to fill (0: none)
+    float    m_weight = 1.0f;   ///< the strokes' weight against the eighties' kit's
 };
 
 /**
@@ -107,6 +110,45 @@ DrumLoop drawDrumLoop( StyleE style, uint64_t seed, const Groove &groove )
         d.m_hat = one( { 0x5555u, 0x5555u, 0xFFFFu, 0xDDDDu, 0x7777u, 0x5D5Du, 0xD5D5u } );
         d.m_open = one( { 0u, 0x4000u, 0x4040u, 0x4444u } );
     }
+    else if ( style == StyleE::COSMIC || style == StyleE::DRIFT || style == StyleE::DOOM )
+    {
+        // 29.12.2026 (nobody had heard percussion in them): the seventies' drums. Until then these styles had none but
+        // a soft kick under the bass, 9 dB below it in its own band, or a tom every second bar.
+        d.m_every = 0;
+        if ( style == StyleE::COSMIC && r.uniform() < 0.4f )
+        {
+            // A drummer behind the sequencer, as on Moondawn: kick, backbeat, eighths, a fill now and then.
+            d.m_kick = 0x0101u;
+            d.m_snare = 0x1010u;
+            d.m_hat = one( { 0x5555u, 0x5555u, 0xFFFFu, 0xDDDDu } );
+            d.m_open = one( { 0u, 0u, 0x4000u } );
+            d.m_every = 16;
+            d.m_weight = 1.15f;   // (at 0.95 the snare lay 13 dB under the tapes and the rows)
+        }
+        else if ( style == StyleE::COSMIC )
+        {
+            // The rhythm box of Oxygene: kick, a rim on two and four, ticking hats and a shaker.
+            d.m_kick = 0x0101u;
+            d.m_ghost = 0x1010u | one( { 0u, 0x0080u, 0x8000u } );
+            d.m_hat = one( { 0x5555u, 0x4444u, 0xDDDDu } );
+            d.m_shaker = one( { 0xEEEEu, 0xAAAAu, 0u } );
+            d.m_weight = 0.95f;
+        }
+        else if ( style == StyleE::DRIFT )
+        {
+            d.m_kick = 0x0001u;
+            d.m_ghost = one( { 0x0100u, 0x0400u, 0x1000u } );
+            d.m_shaker = one( { 0x4444u, 0x5555u } );
+            d.m_weight = 0.8f;
+        }
+        else
+        {
+            d.m_kick = 0x0001u;
+            d.m_tom = 0x0100u | one( { 0u, 0x4000u, 0x0400u } );
+            d.m_hat = one( { 0u, 0x1010u } );
+        }
+        d.m_turn = 0u;
+    }
     else
     {
         // The sparse one, in half time: the snare on three, the hats a loop with holes, a rim beside the beat.
@@ -116,17 +158,22 @@ DrumLoop drawDrumLoop( StyleE style, uint64_t seed, const Groove &groove )
         for ( int tries = 0; tries < 16 && ( d.m_hat & 0xFF00u ) == 0; ++tries ) d.m_hat = cell( Hat );
         d.m_ghost = cell( Rim ) & ~0x0101u;
         d.m_open = r.uniform() < 0.3f ? 0x4000u : 0u;
+        d.m_every = 16;
     }
-    d.m_shaker = r.uniform() < 0.4f ? ( style == StyleE::MELODIC ? one( { 0xFFFFu, 0xEEEEu, 0xDDDDu } )
-                                                                 : one( { 0x5555u, 0x4444u, 0xEEEEu } ) )
-                                    : 0u;
-    d.m_turn = 1u << ( 9 + r.below( 7 ) );
+    const bool kit = style == StyleE::MELODIC || style == StyleE::MODERN;
+    if ( kit )
+    {
+        d.m_shaker = r.uniform() < 0.4f ? ( style == StyleE::MELODIC ? one( { 0xFFFFu, 0xEEEEu, 0xDDDDu } )
+                                                                     : one( { 0x5555u, 0x4444u, 0xEEEEu } ) )
+                                        : 0u;
+        d.m_turn = 1u << ( 9 + r.below( 7 ) );
+    }
     d.m_fill = r.below( 3 );
     if ( groove.m_depth > 0.0f )
     {
         // The kick leans on the steps of the groove beside the beats, one in every bar and another in every second: bass,
         // sequence and kick push together. (Its own pushes, drawn without the rows, go.)
-        d.m_kick &= style == StyleE::MELODIC ? 0x0101u : 0x0001u;
+        d.m_kick &= style == StyleE::MELODIC || style == StyleE::COSMIC ? 0x0101u : 0x0001u;
         std::vector<unsigned> beside;
         for ( int k = 3; k < GrooveSteps; ++k )
             if ( k % 4 != 0 && ( ( ( groove.m_figure | groove.m_pickups ) >> k ) & 1u ) != 0 )
@@ -137,15 +184,16 @@ DrumLoop drawDrumLoop( StyleE style, uint64_t seed, const Groove &groove )
                        ? 0u
                        : beside[static_cast<size_t>( r.below( static_cast<int>( beside.size() ) ) )];
         };
-        d.m_push = some( 0.8f );
-        d.m_answer = some( 0.8f );
+        d.m_push = some( kit ? 0.8f : ( style == StyleE::COSMIC ? 0.5f : 0.0f ) );
+        d.m_answer = some( kit ? 0.8f : ( style == StyleE::COSMIC ? 0.5f : 0.0f ) );
     }
     return d;
 }
 
 /**
- * @brief Drums for a span, by style (PLAN 5.7): an eighties kit in "Melodic", a sparse one in "Modern",
- *        a lone tom now and then in "Doom". General MIDI numbers; toms are tuned by the engine.
+ * @brief Drums for a span, by style (PLAN 5.7): an eighties kit in "Melodic", a sparse one in "Modern", a rhythm box or
+ *        a seventies' drummer in "Cosmic", kick and toms in "Doom", a shaker over a slow kick in "Drift"
+ *        (drawDrumLoop). General MIDI numbers; toms are tuned by the engine.
  * @param[in,out] s      the score written to
  * @param[in]     style  the style
  * @param[in]     from   the span's first beat
@@ -157,15 +205,16 @@ void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop 
 {
     auto hit = [&]( double beat, int note, float vel )
     {
-        if ( beat >= from && beat < to ) s.m_notes.push_back( { beat, 0.1, PartE::DRUMS, note, vel, false, false } );
+        if ( beat >= from && beat < to )
+            s.m_notes.push_back(
+                { beat, 0.1, PartE::DRUMS, note, std::min( 1.0f, loop.m_weight * vel ), false, false } );
     };
     int bar = 0;
     for ( double b = std::ceil( from / BeatsPerBar ) * BeatsPerBar; b < to; b += BeatsPerBar, ++bar )
     {
         if ( style == StyleE::DOOM && bar % 2 == 0 ) hit( b, 45, 0.8f );
-        if ( style != StyleE::MELODIC && style != StyleE::MODERN ) continue;
-        const bool     full = style == StyleE::MELODIC;
-        const bool     fill = full ? ( bar % 8 ) == 7 : ( bar % 16 ) == 15;
+        const bool     full = style == StyleE::MELODIC || ( style == StyleE::COSMIC && loop.m_snare != 0 );
+        const bool     fill = loop.m_every > 0 && bar % loop.m_every == loop.m_every - 1;
         const unsigned hat = bar % 4 == 3 ? loop.m_hat ^ loop.m_turn : loop.m_hat;
         for ( int k = 0; k < 16; ++k )
         {
@@ -176,6 +225,7 @@ void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop 
             if ( on( loop.m_kick | loop.m_push | ( bar % 2 == 1 ? loop.m_answer : 0u ) ) )
                 hit( at, 36, k == 0 ? 0.95f : ( on( loop.m_kick ) && k == 8 ? 0.9f : 0.62f ) );
             if ( toms ) continue;
+            if ( on( loop.m_tom ) ) hit( at, 45, k == 8 ? 0.7f : 0.5f );
             if ( on( loop.m_snare ) ) hit( at, 38, 0.84f );
             if ( on( loop.m_ghost ) && !on( loop.m_snare ) ) hit( at, full ? 38 : 37, full ? 0.35f : 0.55f );
             const bool open = on( loop.m_open );
@@ -204,7 +254,8 @@ void writeDrums( Score &s, StyleE style, double from, double to, const DrumLoop 
  * @param[in]     from   the span's first beat
  * @param[in]     to     the span's end in beats
  * @param[in,out] rng    the random stream
- * @param[in]     groove  the phase's groove: in Melodic and Modern a soft hat ticks along with it from the middle on
+ * @param[in]     groove  the phase's groove: in Melodic, Modern and Cosmic a soft hat ticks along with it from the
+ *        middle on
  */
 void writePulse( Score &s, StyleE style, double from, double to, Rng &rng, const Groove &groove )
 {
@@ -216,7 +267,8 @@ void writePulse( Score &s, StyleE style, double from, double to, Rng &rng, const
     Rng ticks = rng;   // (a stream of its own, so the kicks stay as they were)
     ticks.seed( mixSeed( static_cast<uint64_t>( ticks.below( 1 << 20 ) ), 0x7469636Bu ) );
     const bool hat =
-        groove.m_depth > 0.0f && ( style == StyleE::MELODIC || style == StyleE::MODERN ) && ticks.uniform() < 0.65f;
+        groove.m_depth > 0.0f && ( style == StyleE::MELODIC || style == StyleE::MODERN || style == StyleE::COSMIC ) &&
+        ticks.uniform() < 0.65f;
     const bool   sixteenths = ticks.uniform() < 0.5f;
     const double hatFrom = from + std::max( 8.0 * BeatsPerBar, 0.4 * ( to - from ) );
     for ( double b = std::ceil( from / BeatsPerBar ) * BeatsPerBar; b < to; b += BeatsPerBar )
@@ -231,15 +283,16 @@ void writePulse( Score &s, StyleE style, double from, double to, Rng &rng, const
         case StyleE::MODERN:
             for ( int q = 0; q < 4; ++q ) hit( b + q, 36, q == 0 ? 0.68f : 0.58f );
             break;
+        // (Louder by 4 to 5 dB since 29.12.2026: it lay 5 to 11 dB under the bass in its own band.)
         case StyleE::COSMIC:
-            hit( b, 36, 0.58f );
-            hit( b + 0.5, 36, 0.38f );
-            hit( b + 2.0, 36, 0.52f );
-            hit( b + 2.5, 36, 0.35f );
+            hit( b, 36, 0.95f );
+            hit( b + 0.5, 36, 0.62f );
+            hit( b + 2.0, 36, 0.88f );
+            hit( b + 2.5, 36, 0.58f );
             break;
         case StyleE::DRIFT:
-            hit( b, 36, 0.45f );
-            hit( b + 2.0, 36, 0.4f );
+            hit( b, 36, 0.72f );
+            hit( b + 2.0, 36, 0.64f );
             break;
         case StyleE::DOOM: hit( b, 45, 0.6f ); break;
         default: break;
@@ -287,8 +340,10 @@ struct Piece
     GuitarPartE         m_guitar = GuitarPartE::NONE;   ///< what the guitar does (Guitar.h)
     double              m_polyFrom = -1.0;             ///< first beat of the pad synth, -1 if the piece has none
     std::vector<std::pair<double, int>>    m_chords;   ///< the chord track: degrees of the mode over time (Harmony.h)
+    ChordBook                              m_book;     ///< the chords' kinds, one for each degree of each mode
     std::vector<std::pair<double, int>>    m_kinds;    ///< the chords' kinds over time (planChordKinds)
     LeadTheme                              m_theme;    ///< the piece's tune (Lead.h)
+    LeadPlan                               m_lead;     ///< and the chords it is played over (writeEvents)
     std::vector<std::pair<double, int>>    m_keys = { { 0.0, 0 } };   ///< the phases' keys over time, for the drone
     std::vector<std::pair<double, double>> m_doubled;   ///< spans where row 2 plays sixteenths (the pulse doubled)
     std::vector<std::pair<double, double>>
@@ -524,10 +579,10 @@ void planLayerMoves( const Piece &c, std::vector<RackEvent> &ev, int ph, double 
 /**
  * @brief Step 2b, the rack: new patterns in every phase; rows in through the builds, all at the peak, the
  *        counters out in the breakdown, everything out at the bridge or the coda (the bass a third into the coda).
- *        The harmony (Harmony.h, the style guide's 3.x): the chord track on the bass row from the first build to
- *        the breakdown, drawn anew at the peak in the peak's mode; the transposer only on the plateau (the lead's
- *        section) and at the peak; a parallel change of mode at the peak (Aeolian to Dorian) or in the
- *        breakdown (to Phrygian).
+ *        The harmony (Harmony.h, the style guide's 3.x): the chord track, which the bass and every other row follow,
+ *        from the first build to the breakdown, drawn anew at the peak in the peak's mode; the transposer only on the
+ *        plateau (the lead's section) and at the peak; a parallel change of mode at the peak (Aeolian to Dorian) or in
+ *        the breakdown (to Phrygian).
  * @param[in,out] c  the piece
  */
 void writeRack( Piece &c )
@@ -539,6 +594,9 @@ void writeRack( Piece &c )
     const int        tr = Rows - 1;
     Rack             rack;
     rack.setup( p, c.m_seedOf( S_RACK ) );
+    // The chords' kinds before the first note (29.12.2026): the rows play on the same chords as the pads and the lead.
+    c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
+    rack.setChords( c.m_book );
     std::vector<double> &rowFrom = c.m_rowFrom;
     rowFrom.assign( Rows, -1.0 );
     c.m_scale = p.getInt( p.id( ModuleE::COMPOSE, 0, compose::SCALE ) );
@@ -878,8 +936,9 @@ void writeLayers( Piece &c )
     c.m_bleepsOn = layers.uniform() < prof.m_bleepChance;
     const bool drumsOn = layers.uniform() < prof.m_drumsChance;   // drawn last, so the draws above stay as they were
     const Section *coda = form.find( SectionTypeE::CODA, c.m_phases - 1 );
-    c.m_keys =
-        droneRoots( c.m_keys, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_scale, c.m_style == StyleE::DOOM );
+    c.m_kinds = planChordKinds( c.m_scale, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_book );
+    s.m_kindShifts = c.m_kinds;
+    c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_chords, s.m_scaleShifts, c.m_kinds, c.m_scale );
     writeDrone( s, c.m_key, 0.0, coda != nullptr ? coda->m_beat + coda->m_length * 0.8 : form.m_lengthBeats,
                 &c.m_keys );
 
@@ -891,12 +950,7 @@ void writeLayers( Piece &c )
     pp.m_chords = c.m_chords;
     pp.m_scales = s.m_scaleShifts;
     pp.m_drone = c.m_keys;   // the chords mind the drone (Pads.h)
-    {
-        Rng kinds;
-        kinds.seed( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
-        c.m_kinds = planChordKinds( c.m_scale, pp.m_shifts, pp.m_chords, pp.m_scales, kinds );
-        pp.m_kinds = c.m_kinds;
-    }
+    pp.m_kinds = c.m_kinds;
     PadPlan sp = pp;
     sp.m_part = PartE::STRINGS;
     sp.m_low = StringsLow;
@@ -913,6 +967,7 @@ void writeLayers( Piece &c )
     lp.m_kinds = c.m_kinds;
     c.m_theme = drawTheme( c.m_scale, prof.m_leadIntensity, leadRng );
     lp.m_theme = &c.m_theme;
+    c.m_lead = lp;
     for ( int ph = 0; ph < c.m_phases; ++ph )
     {
         const Section *peak = form.find( SectionTypeE::PEAK, ph );
@@ -942,30 +997,64 @@ void writeLayers( Piece &c )
         }
         if ( lead != nullptr )
         {
+            // One solo with an arc over its section and the peak (29.12.2026). Before it, once every row stands, the
+            // last build has a hint of the tune, or the solo sets out there already, calm; a breakdown remembers it.
+            Rng arc;
+            arc.seed( mixSeed( c.m_seedOf( S_LEAD ), 0x617263u + static_cast<uint64_t>( ph ) ) );
+            const float    early = arc.uniform();
+            const Section *build = nullptr;
+            for ( const Section &sec : form.m_sections )
+                if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD ) build = &sec;
             lp.m_intensity = prof.m_leadIntensity;
             lp.m_lift = false;
+            double first = lead->m_beat;
+            if ( build != nullptr && build->m_length >= 16.0 * BeatsPerBar && early < 0.8f )
+            {
+                constexpr double Four = 4.0 * BeatsPerBar;
+                const double     mid = build->m_beat + std::round( 0.5 * build->m_length / Four ) * Four;
+                lp.m_arcFrom = 0.0f;
+                lp.m_arcTo = 0.15f;
+                if ( early < 0.35f )
+                    writeLead( s, lp, mid, lead->m_beat, arc );
+                else
+                    writeStatement( s, lp, mid, lead->m_beat - 2.0 * BeatsPerBar, arc );
+                first = mid;
+            }
+            lp.m_arcFrom = 0.15f;
+            lp.m_arcTo = 0.6f;
             writeLead( s, lp, lead->m_beat, lead->m_beat + lead->m_length, leadRng );
-            if ( c.m_firstLead < 0.0 ) c.m_firstLead = lead->m_beat;
-        }
-        if ( lead != nullptr && peak != nullptr )
-        {
-            lp.m_intensity = std::min( 1.0f, prof.m_leadIntensity + 0.25f );
-            lp.m_lift = true;
-            writeLead( s, lp, peak->m_beat, peak->m_beat + peak->m_length, leadRng );
+            if ( c.m_firstLead < 0.0 ) c.m_firstLead = first;
+            if ( peak != nullptr )
+            {
+                lp.m_intensity = std::min( 1.0f, prof.m_leadIntensity + 0.25f );
+                lp.m_lift = true;
+                lp.m_arcFrom = 0.6f;
+                lp.m_arcTo = 1.0f;
+                writeLead( s, lp, peak->m_beat, peak->m_beat + peak->m_length, leadRng );
+            }
+            if ( breakdown != nullptr && arc.uniform() < 0.5f )
+            {
+                const double third = std::floor( breakdown->m_length / 3.0 / BeatsPerBar ) * BeatsPerBar;
+                writeStatement( s, lp, breakdown->m_beat + third, breakdown->m_beat + breakdown->m_length, arc );
+            }
         }
         const Section *bridge = form.find( SectionTypeE::BRIDGE, ph + 1 );
         if ( tapeOn && bridge != nullptr )
             writeChords( s, pp, bridge->m_beat, bridge->m_beat + bridge->m_length, pads );
-        // The drums come late: from the second build (or the peak) to the end of the peak, and never before 45 % of
-        // the piece or after 90 % (the style guide's 5.3: the kick not before the sequence, gone before the end).
+        // The drums come late: from the second build (where there is only one, or in the styles that seldom have them,
+        // from the lead's section) to the end of the peak, and never before a quarter of the piece or after 90 % (the
+        // style guide's 5.3: the kick not before the sequence, gone before the end). 29.12.2026: it was 30 %, and in a
+        // phase with one build, every third, the drums had the peak alone.
         double kitFrom = -1.0;
         if ( drumsOn && peak != nullptr )
         {
             const Section *second = nullptr;
             for ( const Section &sec : form.m_sections )
                 if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD && sec.m_index == 1 ) second = &sec;
+            const bool seldom = c.m_style != StyleE::MELODIC && c.m_style != StyleE::MODERN;
+            if ( lead != nullptr && ( second == nullptr || seldom ) ) second = lead;
             const double d0 = std::max( second != nullptr ? second->m_beat : peak->m_beat,
-                                        std::ceil( 0.3 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
+                                        std::ceil( 0.25 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
             const double d1 = std::min( peak->m_beat + peak->m_length,
                                         std::floor( 0.9 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
             if ( d1 - d0 >= 8 * BeatsPerBar )
@@ -1565,7 +1654,9 @@ void writeSounds( Piece &c )
         pick( ModuleE::DRUMS, 0, { "Boom Kit", "Dark Machine", "Tribal Kit", "Metal Kit" }, nullptr, nullptr );
         break;
     default:
-        pick( ModuleE::DRUMS, 0, { "Deep Kit", "Warm Analog", "Round Kit", "Soft Kit", "Sub Kit" }, nullptr, nullptr );
+        // (The dry machine for the sub kit since 29.12.2026: there are hats and a rim to be heard now.)
+        pick( ModuleE::DRUMS, 0, { "Deep Kit", "Warm Analog", "Round Kit", "Soft Kit", "Dry Machine" }, nullptr,
+              nullptr );
         break;
     }
     pick( ModuleE::ATMOS, 0, {}, nullptr, nullptr );
@@ -2005,11 +2096,14 @@ void writeEvents( Piece &c )
             const int scale = c.m_s.scaleAt( t, c.m_scale );
             const int notes = 1 + ev.below( 3 );
             double    b = std::floor( t );
+            int       before = -1;
             for ( int k = 0; k < notes && b < to; ++k )
             {
                 int pitch = themePitch( c.m_theme, static_cast<size_t>( k ), scale, 48 + root );
                 while ( pitch < LeadLow ) pitch += 12;
                 while ( pitch > LeadHigh - 2 ) pitch -= 12;
+                // Notes this long rest on the chord (29.12.2026).
+                pitch = before = leadChordTone( c.m_lead, b, pitch, before );
                 const double len = 1.5 + 1.5 * ev.uniform();
                 c.m_s.m_notes.push_back( { b, len, PartE::LEAD, pitch, 0.6f + 0.12f * ev.uniform(), false, false } );
                 b += len + 0.5;
@@ -2031,11 +2125,16 @@ void writeHands( Piece &c )
     // it off their cutoffs again left Doom's lead at 149 Hz under notes of 440.
     const float dark = p.getBool( p.id( ModuleE::COMPOSE, 0, compose::PICK_SOUNDS ) ) ? 0.0f : prof.m_darkness;
     // No filter comes to rest under its part's fundamental: the lowest offset of a cutoff, by module (or the preset's own
-    // cutoff where that lies lower: its envelope opens it).
+    // cutoff where that lies lower: its envelope opens it). 29.12.2026: over the notes' upper end, 110 and 260 Hz for
+    // the bass and the rows instead of 75 and 140. A low pass falling through a note's fundamental turns its phase back
+    // while it sounds, and a short note is flat by that: 12 to 32 cents at the rows' entries (measured on the stems,
+    // the same with drift and detune off), another amount in every row.
     auto lowest = [&]( ModuleE m, int inst, int index )
     {
         const int   id = p.id( m, inst, index );
-        const float hz = m == ModuleE::LEAD ? 600.0f : ( m == ModuleE::DRONE ? 90.0f : ( inst == 0 ? 75.0f : 140.0f ) );
+        const float hz = m == ModuleE::LEAD    ? 600.0f
+                         : m == ModuleE::DRONE ? 90.0f
+                                               : ( inst == 0 ? 110.0f : 260.0f );
         return std::min( c.m_s.gestureOffset( id, 0.0 ), p.toNormalised( id, hz ) - p.toNormalised( id, p.get( id ) ) );
     };
     // A hand moves a knob around where the settings left it (a preset's cutoff, the main sequence's), not around the
@@ -2298,7 +2397,6 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     s.m_chordShifts = { { 0.0, 0 } };
     const Section &atmo = form.m_sections[0];
     const Section &coda = form.m_sections[1];
-    writeDrone( s, key, 0.0, coda.m_beat + coda.m_length * 0.9, &c.m_keys );
     // Slow chords, a chord every 16 to 32 bars (Drift's rhythm), on the string machine or the tape keys' choir.
     Rng     pads = c.stream( S_PADS );
     PadPlan pp;
@@ -2318,6 +2416,12 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     const double from = 4.0 * BeatsPerBar;
     pp.m_chords = drawChordTrack( StyleE::DRIFT, scale, from, atmo.m_beat + atmo.m_length, pads );
     pp.m_chords.push_back( { atmo.m_beat + atmo.m_length, 0 } );
+    // One chord for all here as well (29.12.2026): the pads, the drone, the bleeps and the fragments of the tune.
+    c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
+    s.m_chordShifts.insert( s.m_chordShifts.end(), pp.m_chords.begin(), pp.m_chords.end() );
+    pp.m_kinds = s.m_kindShifts = planChordKinds( scale, s.m_rootShifts, pp.m_chords, s.m_scaleShifts, c.m_book );
+    pp.m_drone = c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, pp.m_chords, s.m_scaleShifts, pp.m_kinds, scale );
+    writeDrone( s, key, 0.0, coda.m_beat + coda.m_length * 0.9, &c.m_keys );
     writeChords( s, pp, from, atmo.m_beat + atmo.m_length, pads );
     if ( pp.m_part == PartE::STRINGS ) c.m_stringsFrom = from;
     PadPlan fifth = pp;
@@ -2326,6 +2430,11 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
     c.m_grainsOn = true;
     writeAtmosphere( c );
     c.m_theme = drawTheme( scale, 0.3f, pads );
+    c.m_lead.m_keyRoot = key;
+    c.m_lead.m_scale = scale;
+    c.m_lead.m_shifts = s.m_rootShifts;
+    c.m_lead.m_chords = pp.m_chords;
+    c.m_lead.m_kinds = pp.m_kinds;
     writeEvents( c );
     easeFrictions( s, key, scale );
     writeSettings( c );
@@ -2522,6 +2631,7 @@ void mixInto( Score &dst, const Score &src, double overlap, int rootOffset, int 
         cut( dst.m_rootShifts );
         cut( dst.m_scaleShifts );
         cut( dst.m_chordShifts );
+        cut( dst.m_kindShifts );
     }
     // Where dst leaves each of src's knobs: its latest move (in the order the engine reads them).
     std::vector<int> lastOf( static_cast<size_t>( n ), -1 );
@@ -2654,6 +2764,7 @@ void mixInto( Score &dst, const Score &src, double overlap, int rootOffset, int 
     for ( const auto &r : src.m_rootShifts ) dst.m_rootShifts.push_back( { at + r.first, r.second + rootOffset } );
     for ( const auto &r : src.m_scaleShifts ) dst.m_scaleShifts.push_back( { at + r.first, r.second } );
     for ( const auto &r : src.m_chordShifts ) dst.m_chordShifts.push_back( { at + r.first, r.second } );
+    for ( const auto &r : src.m_kindShifts ) dst.m_kindShifts.push_back( { at + r.first, r.second } );
     for ( RowShape r : src.m_rowShapes )
     {
         // src's transposer lies in dst's bank: a display shows it there from dst's end.

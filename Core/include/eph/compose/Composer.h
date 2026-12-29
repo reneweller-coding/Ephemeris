@@ -23,7 +23,8 @@
  *
  * **Curation** (SetFile.h): every stream can be drawn again on its own; the rest stays bit for bit.
  *
- * The drums come in from the second build to the end of the peak in the styles that have them (Drums.h).
+ * The drums (Drums.h) come in with the second build in Melodic and Modern, with the lead's section in the other styles,
+ * where they are the exception, and stay to the end of the peak.
  * @author Rene Weller
  */
 #pragma once

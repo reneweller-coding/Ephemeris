@@ -92,6 +92,8 @@ void Rack::setup( const ParamStore &p, uint64_t seed )
     }
     m_position = 0.0;
     m_groove = Groove{};
+    m_book = ChordBook{};
+    for ( double &until : m_heldUntil ) until = 0.0;
 }
 
 namespace
@@ -210,33 +212,62 @@ int tonalAnswer( int scale, int d )
 }
 
 /**
- * @brief A tone of a row above the bass over the bass's chord (24.12.2026): one that lies a semitone beside the chord's
- *        root, third or fifth goes to it, every other stays where the figure has it. The upper rows played on as if the
- *        bass had not moved, so A E A E stood against a Bb and its F for as long as the chord lasted. None goes to a
- *        tone a semitone beside the tonic, where the drone lies -- unless it is the chord's root and the drone goes along
- *        (droneRoots; Doom's never does by a semitone).
- * @param[in] scale  the scale
- * @param[in] chord  the degree of the bass's chord (0: the tonic, nothing moves)
- * @param[in] tone   the tone, semitones above the row's root
- * @param[in] along  whether the drone goes along with a root a semitone beside it
- * @return the tone, or its neighbour in the chord
+ * @brief The shortest way from one pitch class to another, a tritone upwards.
+ * @param[in] from  the one, any octave
+ * @param[in] to    the other
+ * @return the semitones, -5..6
  */
-int ledTo( int scale, int chord, int tone, bool along )
+int wayTo( int from, int to )
 {
-    const int n = scaleSize( scale );
-    if ( chord - n * floorDiv( chord, n ) == 0 ) return tone;
-    int near = 0;
-    for ( const int step : { 4, 2, 0 } )   // the root last: where two of them are near, it decides
+    const int up = pitchClass( to - from );
+    return up > 6 ? up - 12 : up;
+}
+
+/**
+ * @brief The nearest tone of a chord, the upper one of two as near.
+ * @param[in] core  the chord
+ * @param[in] tone  the tone, semitones
+ * @return the chord's tone next to it
+ */
+int nearestOf( const CoreTones &core, int tone )
+{
+    int best = 99;
+    for ( int k = 0; k < core.m_count; ++k )
     {
-        if ( n != 7 && step == 2 ) continue;   // a pentatonic scale has no thirds to stack
-        const int t = scaleSemitones( scale, chord + fromSeven( scale, step ) ) - tone;
-        const int d = t - 12 * floorDiv( t + 6, 12 );   // the shortest way there, -6..5
-        if ( d == 0 ) return tone;
-        const int  beside = ( tone + d ) - 12 * floorDiv( tone + d, 12 );
-        const bool rubs = ( beside == 1 || beside == 11 ) && !( along && step == 0 );
-        if ( ( d == 1 || d == -1 ) && !rubs ) near = d;
+        const int d = wayTo( tone, core.m_tone[k] );
+        if ( std::abs( d ) < std::abs( best ) || ( d == -best && d > 0 ) ) best = d;
     }
-    return tone + near;
+    return tone + best;
+}
+
+/**
+ * @brief Where the three tones of the tonic's triad go in a chord: each to one of its own, all together by the shortest
+ *        way.
+ * @param[in]  home  the tonic's triad
+ * @param[in]  core  the chord
+ * @param[out] way   the semitones each of the three moves by
+ */
+void leadInto( const CoreTones &home, const CoreTones &core, int ( &way )[3] )
+{
+    static const int Orders[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 0, 2 }, { 1, 2, 0 }, { 2, 0, 1 }, { 2, 1, 0 } };
+    if ( core.m_count < 3 )
+    {
+        for ( int k = 0; k < 3; ++k ) way[k] = nearestOf( core, home.m_tone[k] ) - home.m_tone[k];
+        return;
+    }
+    int best = 99;
+    for ( const auto &order : Orders )
+    {
+        int d[3], sum = 0;
+        for ( int k = 0; k < 3; ++k )
+        {
+            d[k] = wayTo( home.m_tone[k], core.m_tone[order[k]] );
+            sum += std::abs( d[k] );
+        }
+        if ( sum >= best ) continue;
+        best = sum;
+        std::copy( d, d + 3, way );
+    }
 }
 
 template <size_t N>
@@ -564,6 +595,91 @@ bool Rack::plays( int row, double beat ) const
     return ( ( m_groove.m_air >> k ) & 1u ) == 0 && ( row != 0 || m_groove.bassPlays( k ) );
 }
 
+int Rack::following( int index, const Row &r, double beat ) const
+{
+    if ( r.m_direction == RowDirectionE::RANDOM_WALK ) return -1;
+    const int L = r.m_length;
+    int       pos = r.m_pos, dir = r.m_dir;
+    for ( int k = 1; k * r.m_divBeats <= 1.0 + 1e-9; ++k )
+    {
+        // (As advance() goes on.)
+        if ( r.m_direction == RowDirectionE::BACKWARD )
+            pos = ( pos - 1 + L ) % L;
+        else if ( r.m_direction == RowDirectionE::PENDULUM && L > 1 )
+        {
+            if ( pos + dir < 0 || pos + dir >= L ) dir = -dir;
+            pos += dir;
+        }
+        else
+            pos = ( pos + 1 ) % L;
+        const Step &s = r.m_steps[pos];
+        if ( s.m_gate && plays( index, beat + k * r.m_divBeats ) ) return s.m_random || s.m_chance < 1.0f ? -1 : pos;
+    }
+    return -1;
+}
+
+int Rack::fitted( int index, const Row &r, int degree, int octave, double beat, int base, bool free ) const
+{
+    const int       chord = m_chordLog.back().second;
+    const CoreTones core = coreTones( m_scale, chord, m_book.of( m_scale, chord ) );
+    // The triad the figure is written over: the tonic's, the bass's own on its chord.
+    const int       move = index == 0 ? r.m_chord : 0;
+    const CoreTones home = coreTones( m_scale, move, ChordKindE::TRIAD );
+    int             way[3] = {};
+    if ( index == 0 )
+        for ( int k = 0; k < 3; ++k )
+            way[k] = wayTo( home.m_tone[k], k < core.m_count ? core.m_tone[k] : nearestOf( core, home.m_tone[k] ) );
+    else
+        leadInto( home, core, way );
+    // A tone of the triad on the chord; false for any other.
+    const auto rests = [&]( int &tone )
+    {
+        for ( int k = 0; k < home.m_count; ++k )
+            if ( pitchClass( home.m_tone[k] - tone ) == 0 )
+            {
+                tone += way[k];
+                return true;
+            }
+        return false;
+    };
+    const int plain = scaleSemitones( m_scale, degree + move ) + 12 * octave;
+    int       tone = plain;
+    if ( rests( tone ) || core.has( tone ) ) return tone;
+    const int  nearest = nearestOf( core, plain );
+    // (On the second and the fourth beat only one that rubs nothing and goes on by step; never on the first and third.)
+    const bool on = std::fabs( beat - std::round( beat ) ) < 1e-6;
+    const int  next = free && std::fabs( std::remainder( beat, 2.0 ) ) > 1e-6 ? following( index, r, beat ) : -1;
+    const bool main = index == 1, ground = index <= 1;
+    if ( next < 0 ) return nearest;
+    const int was = scaleSemitones( m_scale, r.m_steps[next].m_degree + move ) + 12 * r.m_steps[next].m_octave;
+    int       to = was;
+    if ( !rests( to ) ) to = nearestOf( core, was );
+    // What it may pass by: itself, or the scale's neighbour of the next tone on its side.
+    int beside = to;
+    for ( int d = 1; d <= 2 && beside == to; ++d )
+    {
+        const int p = plain < was ? to - d : to + d;
+        for ( int k = 0; k < scaleSize( m_scale ); ++k )
+            if ( pitchClass( scaleSemitones( m_scale, k ) - p ) == 0 ) beside = p;
+    }
+    for ( const int p : { plain, beside } )
+    {
+        // (The bass and the main sequence may skip a third from their seventh or their fourth, E G E over A.)
+        const int  d = std::abs( p - to );
+        const bool hard = core.has( p + 1 ) || core.has( p - 1 );
+        if ( d == 0 || d > ( ground && !hard && !on ? 3 : 2 ) || core.has( p ) ) continue;
+        if ( hard && !( main && !on && r.m_divBeats <= 0.25 ) ) continue;
+        bool clash = false;
+        for ( int o = 0; o < Rows && index >= 2; ++o )
+        {
+            const int iv = pitchClass( m_heldPitch[o] - base - p );
+            clash = clash || ( o != index && m_heldUntil[o] > beat + 1e-6 && ( iv == 1 || iv == 6 || iv == 11 ) );
+        }
+        if ( !clash ) return p;
+    }
+    return nearest;
+}
+
 void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &log )
 {
     const double beat = nextStepBeat( r );
@@ -590,16 +706,14 @@ void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &lo
         // A ratchet splits the step into quick triggers, each a little softer.
         const int sub = std::max( 1, s.m_ratchet );
         const int degree = s.m_random ? quantisedDegree( m_scale, r.m_dice ) : s.m_degree;
+        const int base = rootNote( r ) + r.m_transpose + m_shift;
+        const int tone = fitted( index, r, degree, s.m_octave, beat, base, !s.m_random );
         for ( int k = 0; k < sub; ++k )
         {
             NoteEvent e;
             e.m_beat = beat + r.m_divBeats * static_cast<double>( k ) / sub;
             e.m_part = rowPart( index );
-            const int tone = scaleSemitones( m_scale, degree + r.m_chord ) + 12 * s.m_octave;
-            e.m_pitch = std::clamp(
-                rootNote( r ) + r.m_transpose + m_shift +
-                    ( index > 0 ? ledTo( m_scale, m_chordLog.back().second, tone, m_style != StyleE::DOOM ) : tone ),
-                0, 127 );
+            e.m_pitch = std::clamp( base + tone, 0, 127 );
             e.m_accent = accent && k == 0;
             // (The lanes keep drifting against the bar, at less depth: they colour the groove instead of hiding it.)
             e.m_bright = ( 1.0f - 0.6f * depth ) * r.m_mod[r.m_modPos] + 0.6f * laneDepth( m_style ) * tilt;
@@ -615,6 +729,8 @@ void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &lo
                                                    : static_cast<double>( std::clamp( r.m_gate * hold, 0.05f,
                                                                                       std::max( 0.95f, r.m_gate ) ) ) );
             score.m_notes.push_back( e );
+            m_heldPitch[index] = e.m_pitch;
+            m_heldUntil[index] = e.m_beat + e.m_length;
         }
     }
     advance( r, index, beat, log );
