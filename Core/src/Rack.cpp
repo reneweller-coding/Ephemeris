@@ -311,6 +311,7 @@ void Rack::generate( int row, RowRoleE role )
 {
     Row &r = m_rows[row];
     for ( bool &t : r.m_thinned ) t = false;
+    r.m_turn = 0;
     // The modulation lane: a length against the row's (3, 5, 7 or 12, never the row's own), a few bright steps over
     // a darker ground -- accents of timbre that wander against the notes and make the groove. Its depth by style.
     {
@@ -595,6 +596,13 @@ bool Rack::plays( int row, double beat ) const
     return ( ( m_groove.m_air >> k ) & 1u ) == 0 && ( row != 0 || m_groove.bassPlays( k ) );
 }
 
+bool Rack::onTurn( const Row &r, double beat )
+{
+    if ( r.m_turn == 0 ) return true;
+    const double at = std::fmod( beat - r.m_turnFrom + 1e-6, 4.0 * BeatsPerBar );
+    return ( at < 2.0 * BeatsPerBar ) == ( r.m_turn == 1 );
+}
+
 int Rack::following( int index, const Row &r, double beat ) const
 {
     if ( r.m_direction == RowDirectionE::RANDOM_WALK ) return -1;
@@ -693,7 +701,8 @@ void Rack::playStep( int index, Row &r, Score &score, std::vector<RackEvent> &lo
             if ( m_shiftLog.empty() || m_shiftLog.back().second != m_shift ) m_shiftLog.push_back( { beat, m_shift } );
         }
     }
-    else if ( s.m_gate && ( s.m_chance >= 1.0f || r.m_dice.uniform() < s.m_chance ) && plays( index, beat ) )
+    else if ( s.m_gate && ( s.m_chance >= 1.0f || r.m_dice.uniform() < s.m_chance ) && plays( index, beat ) &&
+              onTurn( r, beat ) )
     {
         // The groove: how heavy the note is, how long it holds, how bright it is, by its place in the bar.
         const float depth = m_groove.m_depth;
@@ -903,6 +912,10 @@ void Rack::run( Score &score, double endBeat )
                         r.m_steps[j].m_ratchet = ratchet;
                         if ( r.m_thinned[j] ) r.m_steps[j].m_gate = false;
                     }
+                    break;
+                case RackOpE::TURN:
+                    r.m_turn = std::clamp( e.m_value, 0, 2 );
+                    r.m_turnFrom = e.m_beat;
                     break;
                 default: break;
                 }

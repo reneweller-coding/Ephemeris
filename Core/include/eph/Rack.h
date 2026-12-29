@@ -272,6 +272,8 @@ private:
         int           m_mutations = 0;                        ///< mutations since setup()
         bool          m_transposer = false;                   ///< row.mode = Transposer
         double        m_nextMutation = 64.0;                  ///< the next 16-bar mark a mutation may fall on
+        int           m_turn = 0;         ///< the half of every four bars it plays, 1 or 2; 0: both (RackOp::Turn)
+        double        m_turnFrom = 0.0;   ///< the beat the turns count from
         bool m_thinned[MaxSteps] = {};   ///< steps a thinning silenced (RackOp::Thin), which a Fill may bring back
         // The modulation sequencer (25.09.2026, after Stuertzer's Stepic "8 Modulationssequencer mit
         // unterschiedlichen Laengen"): a lane of cutoff offsets with a length of its own, stepping with the row.
@@ -302,6 +304,13 @@ private:
      * @return true where the row may sound
      */
     bool plays( int row, double beat ) const;
+    /**
+     * @brief Whether it is the row's turn at @p beat (RackOp::Turn): two bars of every four.
+     * @param[in] r     the row
+     * @param[in] beat  the beat of the step
+     * @return true where the row may sound; always where it takes no turns
+     */
+    static bool onTurn( const Row &r, double beat );
     /**
      * @brief The step row @p r plays after the one it is on, within a beat.
      * @param[in] index  the row's index

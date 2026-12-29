@@ -20,6 +20,10 @@ kit, and it comes in earlier. The kick now starts four bars after the second row
 heartbeat that says where the bar begins under rows of unequal lengths; in Cosmic three pieces in four have it. The same
 seeds give other pieces.
 
+**Sequences in conversation** (29.12.2026). In about every eighth piece the two upper rows take turns: one plays two bars,
+the other answers with two, each into its own echo, until the peak brings them together. Where the second row waits for the
+peak, the first leaves its two bars free for the lead and the tapes.
+
 ## 1.5.0 (29.12.2026): one groove for every row
 
 **A groove** (28.12.2026). Every row used to have accents of its own, hardly louder than the notes between them, and at the

@@ -743,6 +743,34 @@ void writeRack( Piece &c )
                 if ( e.m_row == r && e.m_op == RackOpE::STOP && e.m_beat > on && e.m_beat <= b ) return false;
             return true;
         };
+        // The conversation (29.12.2026): the two upper rows take turns of two bars, each into its own echo, up to the
+        // peak, where they play together; where the second one waits for the peak the first leaves its two bars to the
+        // lead and the tapes. In transcribed pieces of Jarre's and Vangelis' time two parts take turns in 8 % of the
+        // passages and every ninth piece has a sequence that leaves whole bars free again and again; here it was 2 % and
+        // none. Its own stream.
+        if ( counters >= 2 )
+        {
+            static const float Talk[] = { 0.3f, 0.15f, 0.35f, 0.3f, 0.15f };   // Cosmic, Doom, Melodic, Modern, Drift
+            Rng                turn;
+            turn.seed( mixSeed( c.m_seedOf( S_ROWS ), 0x7475726Eu + static_cast<uint64_t>( ph ) ) );   // "turn"
+            const auto startOf = [&ev]( int r )
+            {
+                for ( const RackEvent &e : ev )
+                    if ( e.m_row == r && e.m_op == RackOpE::START ) return e.m_beat;
+                return -1.0;
+            };
+            const double to = peak != nullptr ? peak->m_beat : chordsEnd;
+            const double second = startOf( 2 ), third = counters >= 3 ? startOf( 3 ) : -1.0;
+            const bool   both = third >= 0.0 && third <= to - 8.0 * BeatsPerBar;
+            // (Alone it comes in with rests and fills up first.)
+            const double at = both ? third : second + 12.0 * BeatsPerBar;
+            if ( turn.uniform() < Talk[si] && second >= 0.0 && at <= to - 8.0 * BeatsPerBar )
+                for ( int r = 2; r <= ( both ? 3 : 2 ); ++r )
+                {
+                    ev.push_back( { at, r, RackOpE::TURN, r - 1 } );
+                    ev.push_back( { to, r, RackOpE::TURN, 0 } );
+                }
+        }
         // The layer moves of the long sections, before the variations: those leave a silent row alone.
         if ( build0 != nullptr ) planLayerMoves( c, ev, ph, build0->m_beat, chordsEnd, running );
         // The variations (the style guide's 4.3: no sequence runs more than sixteen bars unchanged): every 8 to 16

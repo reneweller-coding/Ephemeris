@@ -146,6 +146,7 @@ enum class RackOpE : uint8_t
     OCTAVE_STEP,   ///< @p value sounding steps move an octave (up mostly; back where they were moved)
     DIRECTION,     ///< the row's direction becomes @p value (RowDirection) from its next step
     THEME,         ///< the row goes back to its pattern as drawn: what gates, octaves and mutations changed is undone
+    TURN,   ///< the row takes turns (29.12.2026): it plays the first (@p value 1) or the last (2) two bars of every four, 0: all
 };
 
 /** @brief One change to the rack. */
