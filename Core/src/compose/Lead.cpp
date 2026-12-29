@@ -662,7 +662,11 @@ Place placeOf( const LeadTheme &theme, const LeadPlan &plan )
     return at;
 }
 
-/** @brief The bars of a phrase. */
+/**
+ * @brief The bars of a phrase.
+ * @param[in] kind  the phrase
+ * @return its length in bars, two for every unit of its form
+ */
 double barsOf( const PhraseKind &kind )
 {
     double units = 0.0;

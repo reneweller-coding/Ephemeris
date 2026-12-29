@@ -2113,6 +2113,25 @@ void writeEvents( Piece &c )
 }
 
 /**
+ * @brief The lowest cutoff knob of row @p r at which its low pass stays over the notes' fundamentals (29.12.2026).
+ *
+ * The knob is the cutoff at C4: with half key tracking the filter of a bass note stands almost an octave under it, and it
+ * passed the fundamental in every note. A low pass falling through a note turns its phase back while it sounds: the
+ * fundamentals of the bass rows were 10 to 50 cents flat by that, each by another amount (a fast envelope leaves some of it). One and a half times the
+ * fundamental of the row's upper notes (E2 the bass, A3 the others), less what the envelope holds open.
+ * @param[in] p  the knobs, the sounds' values on them
+ * @param[in] r  the row
+ * @return the knob's value, Hz
+ */
+float clearOfFundamental( const ParamStore &p, int r )
+{
+    const float over = r == 0 ? 20.0f / 12.0f : 3.0f / 12.0f, hz = r == 0 ? 82.4f : 220.0f;   // (octaves under C4)
+    auto        value = [&]( int k ) { return p.get( p.id( ModuleE::VOICE, r, k ) ); };
+    const float held = std::max( 0.0f, value( voice::ENV_AMOUNT ) * value( voice::FILT_SUSTAIN ) );
+    return 1.5f * hz * std::exp2( value( voice::KEY_TRACK ) * over - held );
+}
+
+/**
  * @brief Step 6, the hands on the knobs of what plays, following the form's energy.
  * @param[in,out] c  the piece
  */
@@ -2124,17 +2143,28 @@ void writeHands( Piece &c )
     // The style's darkness once (23.12.2026): where the composer picked the sounds it chose dark ones already, and taking
     // it off their cutoffs again left Doom's lead at 149 Hz under notes of 440.
     const float dark = p.getBool( p.id( ModuleE::COMPOSE, 0, compose::PICK_SOUNDS ) ) ? 0.0f : prof.m_darkness;
+    // The rows' low passes stay over their notes' fundamentals, the picked sounds' own cutoffs as well (29.12.2026).
+    const bool picked = p.getBool( p.id( ModuleE::COMPOSE, 0, compose::PICK_SOUNDS ) );
+    auto       lowPass = [&]( int r )
+    {
+        return !filterPassesHighs( p.getInt( p.id( ModuleE::VOICE, r, voice::FILTER ) ),
+                                   p.get( p.id( ModuleE::VOICE, r, voice::FILTER_MODE ) ) );
+    };
+    for ( int r = 0; picked && r <= c.m_counters; ++r )
+    {
+        const int id = p.id( ModuleE::VOICE, r, voice::CUTOFF );
+        if ( lowPass( r ) && p.get( id ) < clearOfFundamental( p, r ) )
+            setKnob( c, ModuleE::VOICE, r, id, clearOfFundamental( p, r ) );
+    }
     // No filter comes to rest under its part's fundamental: the lowest offset of a cutoff, by module (or the preset's own
-    // cutoff where that lies lower: its envelope opens it). 29.12.2026: over the notes' upper end, 110 and 260 Hz for
-    // the bass and the rows instead of 75 and 140. A low pass falling through a note's fundamental turns its phase back
-    // while it sounds, and a short note is flat by that: 12 to 32 cents at the rows' entries (measured on the stems,
-    // the same with drift and detune off), another amount in every row.
+    // cutoff where that lies lower: its envelope opens it).
     auto lowest = [&]( ModuleE m, int inst, int index )
     {
         const int   id = p.id( m, inst, index );
         const float hz = m == ModuleE::LEAD    ? 600.0f
                          : m == ModuleE::DRONE ? 90.0f
-                                               : ( inst == 0 ? 110.0f : 260.0f );
+                         : lowPass( inst )     ? clearOfFundamental( p, inst )
+                                               : ( inst == 0 ? 75.0f : 140.0f );
         return std::min( c.m_s.gestureOffset( id, 0.0 ), p.toNormalised( id, hz ) - p.toNormalised( id, p.get( id ) ) );
     };
     // A hand moves a knob around where the settings left it (a preset's cutoff, the main sequence's), not around the
