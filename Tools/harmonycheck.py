@@ -14,6 +14,12 @@ note is one of the chord held over it (LEAST_FIT, the mean over the seeds), and 
 one or two semitones apart, the bass's octave partial counted as a note (MOST_LOW). In 1408 trance kits the bass is in the
 chord 93 % of the time and 1.2 % is low seconds; in psytrance kits 2.1 %.
 
+Since 29.12.2026 three more, because the user still heard voices that did not belong together while all of the above passed: the
+chords had gone down an octave as close as they were, and a third under E3 only beats (MOST_THIRDS; in 191 trance arrangements
+14 % of the time, a tenth of them over 33); how many notes sound at once between C3 and B3 (MOST_CROWD; there 0.9, a tenth over
+1.8); and the lines against each other: seconds, sevenths and tritones while two sound (MOST_APART; there 17 %, a tenth over
+32), and notes outside the chord that are long or on the beat and do not go into it by step (MOST_LOOSE; there 12 %).
+
 The ctest "harmonycheck" (labels sound, slow; cmake/Family.cmake, family_harmonycheck) runs it with the build's
 eph_render. Without numpy it exits 77, which ctest reports as skipped.
 """
@@ -35,7 +41,7 @@ SEEDS = 12
 STYLES = [
     ("Cosmic", ["--minutes", "12", "--score-only", "--set", "compose.style=Cosmic"], 1.5, 3.5, 1.5),
     # (Doom's worst seed 4.5, until 28.12.2026 4: its drone stays on the tonic while the bass stands on bII, as the style means
-    # it -- Rack.cpp, ledTo -- and seed 8 holds that for 80 bars, 4.1 %. The median is 0.8.)
+    # it -- Rack.cpp, fitted -- and seed 8 holds that for 80 bars, 4.1 %. The median is 0.8.)
     ("Doom", ["--minutes", "12", "--score-only", "--set", "compose.style=Doom"], 1.5, 4.5, 2.5),
     ("Melodic", ["--minutes", "12", "--score-only", "--set", "compose.style=Melodic"], 1.5, 4, 2.5),
     ("Modern", ["--minutes", "12", "--score-only", "--set", "compose.style=Modern"], 1.5, 3, 1.5),
@@ -46,6 +52,9 @@ BASS = [("drone",), ("row1",)]
 # (The first row is a sequence that runs through the scale under a held drone, a sixteenth a note: its passing tones make the
 # low seconds. What is held over the drone makes none.)
 LEAST_FIT, MOST_LOW = 78, 12
+# The lines against each other, the thirds in the depth, the notes at once from C3 to B3, the loose notes (the mean over the seeds).
+MOST_APART, MOST_THIRDS, MOST_CROWD, MOST_LOOSE = 25, 25, 2.4, 15
+APART = (1, 2, 6, 10, 11, 13, 14)   # semitones between two lines
 # Parts without a pitch that counts.
 UNPITCHED = {"kick", "ghost", "perc", "drums", "fx", "sfx", "texture", "vocal", "field", "atmo"} | {
     "perc%d" % i for i in range(1, 17)}
@@ -143,9 +152,74 @@ def together(parts, rolls):
     return (inside / there if there >= 4 * FRAMES else None), float(seconds.sum()) / max(1, int(sounding.sum()))
 
 
+def melodic(parts):
+    """The parts that carry a line: neither chords, nor long notes, nor the bass."""
+    lines = {}
+    for k, v in parts.items():
+        onsets = len({round(on * 4) for on, _, _ in v})
+        lengths = sorted(off - on for on, off, _ in v)
+        pitches = sorted(p for _, _, p in v)
+        if len(v) >= 16 and len(v) < 2.2 * onsets and lengths[len(v) // 2] < 3.5 and pitches[len(v) // 2] >= 50:
+            lines[k] = sorted(v)
+    return lines
+
+
+def apart(parts, rolls):
+    """(share of the time two lines sound at once in which they stand a second, a seventh or a tritone apart, or None; share of
+    the lines' time on notes outside the chord held, long or on the beat, and not left by step into it, or None)."""
+    import numpy as np
+    lines = melodic(parts)
+    frames = next(iter(rolls.values())).shape[0]
+    names, both, clash = sorted(lines), 0, 0
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            at = rolls[a].any(1) & rolls[b].any(1)
+            h = np.zeros(frames, bool)
+            for d in APART:
+                h |= (rolls[a][:, :-d] & rolls[b][:, d:]).any(1) | (rolls[b][:, :-d] & rolls[a][:, d:]).any(1)
+            both += int(at.sum())
+            clash += int(h.sum())
+    chord = np.zeros((frames, 12), bool)
+    for k, v in parts.items():
+        if k not in lines:
+            for on, off, pitch in v:
+                if off - on >= 0.4 and pitch >= 45:
+                    chord[int(round(on * FRAMES)):int(round(off * FRAMES)), pitch % 12] = True
+    held = chord.sum(1) >= 3
+    time = loose = 0.0
+    for v in lines.values():
+        for i, (on, off, pitch) in enumerate(v):
+            f = min(int(round(on * FRAMES)) + 1, frames - 1)
+            if not held[f]:
+                continue
+            later = [n for n in v[i + 1:i + 4] if n[0] > on + 0.02]
+            length = min(off - on, 4.0, max(later[0][0] - on, 0.1) if later else 4.0)
+            time += length
+            if chord[f, pitch % 12] or (length < 0.9 and abs(on - round(on)) > 0.1):
+                continue
+            step = later and 0 < abs(later[0][2] - pitch) <= 2 and later[0][0] - off < 1
+            if not (step and chord[min(int(round(later[0][0] * FRAMES)) + 1, frames - 1), later[0][2] % 12]):
+                loose += length
+    return clash / both if both >= 16 * FRAMES else None, loose / time if time >= 16 else None
+
+
+def crowded(rolls):
+    """(share of the sounding time with a third whose lower note lies under E3, where it is roughest; the notes that sound at once
+    between C3 and B3, the mean over that time)."""
+    import numpy as np
+    every = np.zeros_like(next(iter(rolls.values())))
+    for m in rolls.values():
+        every |= m
+    sounding = every.any(1)
+    thirds = np.zeros(len(every), bool)
+    for d in (3, 4):
+        thirds |= (every[:, :52] & every[:, d:52 + d]).any(1)
+    return float(thirds.sum()) / max(1, int(sounding.sum())), float(every[sounding, 48:60].sum(1).mean()) if sounding.any() else 0.0
+
+
 def measure(path):
     """(share of the time that grates, share of the notes off the scale, {pair of parts: its share}, the bass's share in the
-    chord, the share of low seconds) of a score."""
+    chord, the share of low seconds, then what apart() and crowded() tell) of a score."""
     import numpy as np
     parts = {k: v for k, v in read_midi(path).items() if k not in UNPITCHED}
     if not parts:
@@ -176,7 +250,7 @@ def measure(path):
             held[pitch % 12] += min(4.0, max(0.0, min(of, start + 64) - max(on, start)))
         off += held.sum() - max(held[s].sum() for s in scales)
         total += held.sum()
-    return (float(bad.mean()), off / max(total, 1e-9), pairs) + together(parts, rolls)
+    return (float(bad.mean()), off / max(total, 1e-9), pairs) + together(parts, rolls) + apart(parts, rolls) + crowded(rolls)
 
 
 def compose(exe, work, style, args, seed):
@@ -228,10 +302,18 @@ def main():
             fits = [100 * r[3] for _, r in rs if r[3] is not None]
             lows = [100 * r[4] for _, r in rs]
             fit, low = (np.mean(fits) if fits else 100.0), np.mean(lows)
-            apart = fit < LEAST_FIT or low > MOST_LOW
-            broken += apart and ok
+            apart_ = fit < LEAST_FIT or low > MOST_LOW
+            broken += apart_ and ok
             print("%s %-14s the bass in the chord %.0f %% of the time (at least %g), low seconds %.1f %% (at most %g)" % (
-                " FAIL " if apart else "  ok  ", "", fit, LEAST_FIT, low, MOST_LOW))
+                " FAIL " if apart_ else "  ok  ", "", fit, LEAST_FIT, low, MOST_LOW))
+            lines = [100 * r[5] for _, r in rs if r[5] is not None]
+            loose = [100 * r[6] for _, r in rs if r[6] is not None]
+            line, free = np.mean(lines) if lines else 0.0, np.mean(loose) if loose else 0.0
+            third, crowd = 100 * np.mean([r[7] for _, r in rs]), np.mean([r[8] for _, r in rs])
+            muddy = line > MOST_APART or third > MOST_THIRDS or crowd > MOST_CROWD or free > MOST_LOOSE
+            broken += muddy and ok and not apart_
+            print("%s %-14s thirds under E3 %.0f %% (at most %g), %.1f notes in C3-B3 (%g); lines apart %.0f %% (%g), loose notes %.1f %% (%g)" % (
+                " FAIL " if muddy else "  ok  ", "", third, MOST_THIRDS, crowd, MOST_CROWD, line, MOST_APART, free, MOST_LOOSE))
             pairs = collections.Counter()
             for _, r in rs:
                 pairs.update(r[2])
