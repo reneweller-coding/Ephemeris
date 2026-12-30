@@ -485,8 +485,9 @@ void writeUnit( Score &score, const LeadPlan &plan, const RowsUnder &rows, const
                                                                           : 99;
         const bool step = std::abs( next - n.m_step - how.m_steps ) == 1;
         const bool bar = std::fmod( b, BeatsPerBar ) < 1e-6;
-        heavy.push_back( n.m_length >= 2.0 || ( last && how.m_hold > 0.0 ) || next == 99 ||
-                         ( ( bar || n.m_length >= 1.0 ) && !( step && n.m_length <= 1.5 ) ) );
+        // (A half note off the bar may pass by step as well, 30.12.2026: slow tunes had none but chord tones.)
+        const bool passes = step && n.m_length <= ( bar ? 1.5 : 2.0 );
+        heavy.push_back( ( last && how.m_hold > 0.0 ) || next == 99 || ( ( bar || n.m_length >= 1.0 ) && !passes ) );
         if ( heavy[k] == 0 ) continue;
         const bool again = k > 0 && n.m_step == unit[k - 1].m_step;
         pitch[k] = onChord( under[k], want[k], k == 0 || n.m_step >= unit[k - 1].m_step,
@@ -518,14 +519,23 @@ void writeUnit( Score &score, const LeadPlan &plan, const RowsUnder &rows, const
         }
         const int before = k > 0 ? pitch[k - 1] : -1;   // (-1 where that is a light one as well, not placed yet)
         float     least = 1e9f;
+        // An eighth beside the beat may pass a semitone from a tone of the chord, as long as it goes on by step
+        // (30.12.2026): over a minor chord the second and the sixth were missing, and the tunes went in thirds.
+        const double b = how.m_beat + unit[k].m_beat;
+        const bool   brief = unit[k].m_length <= 0.5 + 1e-6 && std::fmod( b, 1.0 ) > 1e-6;
         pitch[k] = onChord( g, want[k], true, -1, false );
         for ( int p = std::max( plan.m_low, want[k] - 5 ); p <= std::min( plan.m_high, want[k] + 5 ); ++p )
         {
             const int pc = pitchClass( p - g.m_root ), to = next - p;
-            if ( !g.m_chord[pc] && ( !g.m_in[pc] || rubsChord( g, pc ) || to == 0 || std::abs( to ) > 2 ) ) continue;
-            const int   wish = nextStep - unit[k].m_step;
-            const float cost = static_cast<float>( std::abs( p - want[k] ) ) + ( to == 0 && wish != 0 ? 3.0f : 0.0f ) +
-                               ( to * wish < 0 ? 1.5f : 0.0f ) +
+            if ( !g.m_chord[pc] && ( !g.m_in[pc] || ( !brief && rubsChord( g, pc ) ) || to == 0 || std::abs( to ) > 2 ) )
+                continue;
+            const int   wish = nextStep - unit[k].m_step, came = k > 0 ? unit[k].m_step - unit[k - 1].m_step : 0;
+            // Where the theme goes on by step, by step (30.12.2026: the chord's next tone, a third away, had taken its
+            // place, and the tunes had half as many steps as those of real pieces).
+            const bool  skips = std::abs( wish ) == 1 && std::abs( to ) > 2;
+            const bool  jumped = std::abs( came ) == 1 && before >= 0 && std::abs( p - before ) > 2;
+            const float cost = static_cast<float>( std::abs( p - want[k] ) ) + ( to == 0 && wish != 0 ? 5.0f : 0.0f ) +
+                               ( to * wish < 0 ? 1.0f : 0.0f ) + ( skips ? 3.5f : 0.0f ) + ( jumped ? 1.0f : 0.0f ) +
                                ( p == before && unit[k].m_step != unit[k - 1].m_step ? 2.5f : 0.0f ) +
                                rows.against( how.m_beat + unit[k].m_beat, unit[k].m_length, p ) -
                                ( known != nullptr && p == known->m_pitch[k] + how.m_octave ? 4.0f : 0.0f );

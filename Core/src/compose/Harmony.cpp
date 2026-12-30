@@ -363,7 +363,9 @@ int underTonic( int scale, int degree, ChordKindE tonic )
             for ( const int low : { root, root + 7 } )
             {
                 const int iv = pitchClass( home.m_tone[k] - low );
-                good = good && iv != 1 && iv != 6;
+                // (Nor a semitone under the bass for the chord's middle tone, 30.12.2026: over III the second of a
+                // suspended bed drew the row down to itself, and the drone stayed a semitone above it.)
+                good = good && iv != 1 && iv != 6 && ( iv != 11 || k != 1 );
             }
         if ( good || d == 0 ) return d;
     }

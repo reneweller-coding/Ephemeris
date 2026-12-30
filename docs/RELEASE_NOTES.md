@@ -10,12 +10,14 @@ well. The rows' filters rest higher, so short low notes sound less flat.
 
 **A bed that stands still** (29.12.2026). In about one piece in four the sequences, the pads and the lead stay on the home
 chord, and only the bass wanders under them, with the drone and the kick. The same notes become the seventh of one chord and
-the ninth of the next. The bass takes the steps the home chord can stand over, and keeps to roots and fifths there.
+the ninth of the next. The bass takes the steps the home chord can stand over, and keeps to roots and fifths there. It never
+stands a semitone over a suspended note of the bed (30.12.2026).
 
 **Solos with a shape** (29.12.2026). The lead played phrases of four or eight bars, each with a rest after it, from one end of
 its section to the other. Now a solo enters with its section or four bars later, starts calm with short phrases and long
 rests, climbs with longer ones, comes to a climax near the end and closes on a long note of the chord. Before it the last
 build may hint at the tune, and a breakdown may remember it. Where the tune comes back over the same chords it is the same.
+The tunes go by step as often as those of real pieces do, 45 intervals in a hundred (30.12.2026).
 
 **Drums in every style** (29.12.2026). Cosmic, the default style, never had more than a soft kick that the bass covered. A
 third of its pieces now has a rhythm box or a drummer in the manner of the seventies, and the kick is as loud as it should
