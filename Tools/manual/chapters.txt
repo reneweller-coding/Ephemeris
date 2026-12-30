@@ -813,6 +813,10 @@ Outputs of their own: besides the main output the plugin has a stereo output for
 begin with; switched on in the DAW (in most hosts: the plugin's output configuration, or its multi-output version),
 each carries its part before the master, while the main output plays on as before.
 
+Sound out (the standalone; Options > Audio/MIDI Settings): as long as nothing is chosen there, the program opens at
+48 kHz and, on Windows, through ASIO: Voicemeeter's output if Voicemeeter runs, else the ASIO driver of the device Windows
+plays through, else Windows' own output. A choice made there stays.
+
 Ableton Link (the standalone; Settings > Ableton Link): with another Link app on the network -- Live, Bitwig, a phone
 app, another generator of the family -- Ephemeris takes the session's tempo, lines its bars up with the session's and
 starts and stops with it; alone in a session it offers its own tempo to whoever joins. In a DAW the

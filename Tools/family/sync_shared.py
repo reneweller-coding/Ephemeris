@@ -182,6 +182,8 @@ SHARED = (
     ("Core/src/synth/Wavetable.cpp", "eph", ("cine", "tot", "idm", "brk")),
     ("Core/src/synth/WavetableData.cpp", "eph", ("cine", "tot", "idm", "brk")),
     ("Core/include/@/synth/WaveSource.h", "brk", ("tot", "idm")),
+    ("Plugin/AudioStart.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
+    ("Plugin/AudioStart.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Plugin/Frame.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Plugin/Frame.cpp", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),
     ("Plugin/Jam.h", "eph", ("parh", "brk", "tot", "rite", "phos", "idm", "cine")),

@@ -1,6 +1,6 @@
 # Ephemeris release notes
 
-## Unreleased
+## 1.6.0 (30.12.2026): every voice in one harmony, drums in every style
 
 **Every voice on the same chord** (29.12.2026). The bass, the pads and the lead followed the chords, the counter rows played
 on in the home key, and the pads added sevenths and ninths of their own on top. Now a piece draws its chords once and all
@@ -27,6 +27,10 @@ seeds give other pieces.
 **Sequences in conversation** (29.12.2026). In about every eighth piece the two upper rows take turns: one plays two bars,
 the other answers with two, each into its own echo, until the peak brings them together. Where the second row waits for the
 peak, the first leaves its two bars free for the lead and the tapes.
+
+**48 kHz and ASIO from the first start** (30.12.2026). The standalone opens at 48 kHz, and on Windows through ASIO:
+Voicemeeter's output if Voicemeeter runs, else the ASIO driver of the device Windows plays through, else Windows' own output
+as before. What you choose in the audio settings stays.
 
 ## 1.5.0 (29.12.2026): one groove for every row
 

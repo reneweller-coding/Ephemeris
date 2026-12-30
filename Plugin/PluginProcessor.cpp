@@ -9,6 +9,7 @@
 #include <cstring>
 #include <map>
 #include <tuple>
+#include "AudioStart.h"
 #include "PluginEditor.h"
 #include "eph/Loudness.h"
 #include "eph/FactorySets.h"
@@ -140,6 +141,7 @@ EphemerisProcessor::EphemerisProcessor() : juce::AudioProcessor( busLayout() ), 
     // EPH_MUTE=1 (and the screenshot mode): silent from the first sample, never unmuted from inside. The house
     // rule for every automated run -- tests, screenshots, the manual -- is that nothing makes a sound.
     m_forceMute = std::getenv( "EPH_MUTE" ) != nullptr || std::getenv( "EPH_SHOT" ) != nullptr;
+    frame::audioStart( m_forceMute );   // 48 kHz and ASIO, as long as nobody has chosen (30.12.2026)
     // EPH_SETS: knobs for an automated run, as eph_render's --set takes them ("compose.concert_minutes=60;...").
     if ( const char *sets = std::getenv( "EPH_SETS" ) ) s.parseText( sets );
     m_mute = m_forceMute;

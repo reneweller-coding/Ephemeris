@@ -9,7 +9,7 @@
 #
 # Built after Phosphene's root CMakeLists.txt at 9a2f615; the rules below are its rules.
 cmake_minimum_required(VERSION 3.22)
-project(Ephemeris VERSION 1.5.0 LANGUAGES C CXX)
+project(Ephemeris VERSION 1.6.0 LANGUAGES C CXX)
 
 # The family's layout (01.10.2026): build/<preset>, bin/<preset>, dist/, work/ -- cmake/Family.cmake,
 # CMakePresets.json and build.ps1, the same in every repository of the family.
@@ -90,7 +90,8 @@ if(EPH_BUILD_PLUGIN)
     # The built VST3 loaded the way a DAW loads it (Tests/vst3test.cpp). Here and not in Tests/, because the
     # plugin's target exists only from this point on.
     if(EPH_BUILD_TOOLS AND TARGET Ephemeris_VST3)
-        add_executable(eph_vst3test Tests/vst3test.cpp)
+        add_executable(eph_vst3test Tests/vst3test.cpp Plugin/AudioStart.cpp)
+        target_include_directories(eph_vst3test PRIVATE Plugin)
         target_link_libraries(eph_vst3test PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
         # A VST3 tells its controller about a restored state through the message queue: the test runs it by hand.
         target_compile_definitions(eph_vst3test PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_PLUGINHOST_VST3=1

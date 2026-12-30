@@ -15,21 +15,21 @@ the room of a tape echo and a long hall. Everything is synthesised; nothing is p
 
 ## Download
 
-**[Ephemeris-1.5.0-Setup.exe](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-Setup.exe)**
+**[Ephemeris-1.6.0-Setup.exe](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-Setup.exe)**
 installs the standalone, the VST3, the offline renderer and the manual. Nothing else has to be installed: the runtime
 is linked in. There is a
-**[portable zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-portable.zip)**
+**[portable zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-portable.zip)**
 for anyone who would rather not run an installer, the
-**[Quest app](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/EphemerisQuest-1.5.0.apk)**
+**[Quest app](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/EphemerisQuest-1.6.0.apk)**
 (installed with `adb install -r`, developer mode), and the
-**[manual](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-Manual.pdf)** -- every
+**[manual](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-Manual.pdf)** -- every
 page of the panel as a picture, what each control does, and why it is built the way it is.
 
-**[macOS zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-macOS.zip)** for Apple Silicon (macOS 12 or newer): the standalone,
+**[macOS zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-macOS.zip)** for Apple Silicon (macOS 12 or newer): the standalone,
 the VST3 and the Audio Unit, built on GitHub's runners and attached to the release within the hour after it; signed ad hoc,
 not notarized (README-macOS.txt inside says how to open it), and not yet tried on a real Mac.
 
-**[Linux archive](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.5.0/Ephemeris-1.5.0-linux-x86_64.tar.gz)** for x86-64 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
+**[Linux archive](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-linux-x86_64.tar.gz)** for x86-64 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
 Fedora 36 and later): the standalone, the VST3, the LV2 and the renderer, built and tested on GitHub's Ubuntu runners
 and tried under WSL; README-Linux.txt inside says where everything goes.
 
@@ -117,6 +117,9 @@ of the tabs, the same keys (Space, Ctrl+Z / Ctrl+Y, F1, F11), the same controlle
 The plan, the musical specification and the literature behind each building block are in
 [docs/PLAN.md](docs/PLAN.md) (German); the manual is built out of the program itself
 ([docs/manual](docs/manual/Ephemeris-Manual.pdf)).
+
+**Sound out:** the standalone starts at 48 kHz and, on Windows, through ASIO: Voicemeeter's output if it runs, else the ASIO
+driver of the device Windows plays through, else Windows' own output. Options > Audio/MIDI Settings changes it for good.
 
 **Around the panel** (15.10.2026): Ctrl+K searches any knob, preset, page or action; an info line says what the control under the mouse is; every synth's presets in a browser, with your own and a star; modulation at the knob (arcs, depths in the menu, Alt-drag); the first steps on the first start; the standalone's window comes back where it was left, and its audio settings offer ASIO (Windows).
 
