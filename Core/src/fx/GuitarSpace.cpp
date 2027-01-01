@@ -47,43 +47,33 @@ void ReverseDelay::reset()
     std::fill( m_line.begin(), m_line.end(), 0.0f );
     m_write = 0;
     m_tone = 0.0;
-    m_window[0] = m_window[1] = m_target;
-    m_age[0] = 0.0;
-    m_age[1] = 0.5 * m_target;
+    m_half = m_before = m_at = 0;
 }
 
 void ReverseDelay::set( double seconds, double feedback )
 {
-    m_target = std::clamp( seconds, 0.05, 2.0 ) * m_sr;
+    m_target = static_cast<int>( std::lround( 0.5 * std::clamp( seconds, 0.05, 2.0 ) * m_sr ) );
     m_feedback = std::clamp( feedback, 0.0, 0.95 );
-}
-
-double ReverseDelay::read( double delay ) const
-{
-    const int    i = static_cast<int>( delay );
-    const double f = delay - i;
-    return ( 1.0 - f ) * m_line[static_cast<size_t>( ( m_write - i ) & m_mask )] +
-           f * m_line[static_cast<size_t>( ( m_write - i - 1 ) & m_mask )];
 }
 
 float ReverseDelay::process( float x )
 {
-    double y = 0.0;
-    for ( int h = 0; h < 2; ++h )
+    if ( m_at >= m_half )
     {
-        if ( m_age[h] >= m_window[h] )
-        {
-            // The head starts again at the write point, silent: here it takes the length set.
-            m_age[h] -= m_window[h];
-            m_window[h] = m_target;
-        }
-        y += std::sin( PiD * m_age[h] / m_window[h] ) * read( 1.0 + 2.0 * m_age[h] );
-        m_age[h] += 1.0;
+        // The heads change places: the one faded out starts again at the write point, silent, and the length set is
+        // taken; the other, at its top, reads on from where it is.
+        m_before = m_half > 0 ? m_half : m_target;
+        m_half = m_target;
+        m_at = 0;
     }
-    m_tone += m_kTone * ( y - m_tone );
+    const double phase = 0.5 * PiD * m_at / m_half, in = std::sin( phase ), out = std::cos( phase );
+    const double young = read( m_at ), old = read( m_before + m_at );
+    ++m_at;
+    // The way back: weights that add to one (GuitarSpace.h), so a round of the loop never gains more than its feedback.
+    m_tone += m_kTone * ( in * in * young + out * out * old - m_tone );
     m_write = ( m_write + 1 ) & m_mask;
     m_line[static_cast<size_t>( m_write )] = static_cast<float>( x + m_feedback * m_tone );
-    return static_cast<float>( y );
+    return static_cast<float>( in * young + out * old );
 }
 
 // ------------------------------------------------------------------------------------------------- the freeze

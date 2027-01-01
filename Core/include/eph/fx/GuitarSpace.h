@@ -7,8 +7,17 @@
  * rate, so a window of T plays the T before its start reversed, its delay growing from nothing to 2T. Each head fades
  * in and out with a sine window; the two read different stretches, uncorrelated, so their powers add -- sin^2 + cos^2,
  * one throughout (the two-head granulation of a delay line, Zölzer, ed., DAFX, 2nd ed. 2011, as the reverse modes of
- * the pedals have it). A head takes a new length only where its window begins, silent. The reversed signal, darkened,
- * can go back into the line: echoes of reversed echoes.
+ * the pedals have it). **One phase drives both heads**: while one fades in the other fades out, and where they change
+ * places -- one silent, the other at its top -- the silent one starts again at the write point and a new length is
+ * taken. The head that sounds reads on without a jump, and the two can not drift onto each other (01.01.2027: each had
+ * counted a window of its own and latched a new length at its own start, so a changing tempo laid them together; they
+ * then read the same samples, twice as strong, and above a feedback of a half the loop grew without bound).
+ *
+ * The reversed signal, darkened, can go back into the line: echoes of reversed echoes. **The loop never gains more than
+ * its feedback**: what two heads read can still be alike -- a held note whose period fits the window -- and sin + cos
+ * reaches 1.41. So the way back weighs the heads with sin^2 and cos^2, which add to one whatever they read; no sample
+ * of it is larger than the largest in the line, and the low pass and the interpolation-free reading add nothing. Every
+ * feedback below one is stable, in any tempo. (Echoes of different stretches come back 1.25 dB weaker for it.)
  *
  * **The spectral freeze** holds the sound of a moment for as long as wanted -- the phase vocoder stretched to
  * infinity. At the moment the level rises from nothing it analyses the last six frames (4096 samples at 48 kHz, a
@@ -43,12 +52,12 @@ public:
      * @param[in] sampleRate  the rate
      */
     void prepare( double sampleRate );
-    /** @brief Silence. */
+    /** @brief Silence; the next sample begins a window of the length set by then. */
     void reset();
     /**
      * @brief The settings.
-     * @param[in] seconds   the window: each plays the stretch before it backwards, 0.05 .. 2 s
-     * @param[in] feedback  the reversed signal back into the line, 0 .. 0.95
+     * @param[in] seconds   the window: each plays the stretch before it backwards, 0.05 .. 2 s; taken at the next half
+     * @param[in] feedback  the reversed signal back into the line, 0 .. 0.95: the most a round of the loop can gain
      */
     void set( double seconds, double feedback );
     /**
@@ -60,22 +69,23 @@ public:
 
 private:
     /**
-     * @brief The line @p delay samples back, linearly interpolated.
-     * @param[in] delay  the delay, samples
+     * @brief What a head reads: a window played backwards moves away from the write point two samples a sample.
+     * @param[in] age  the head's samples since it started at the write point
      * @return the sample
      */
-    double read( double delay ) const;
+    double read( int age ) const { return m_line[static_cast<size_t>( ( m_write - 1 - 2 * age ) & m_mask )]; }
 
-    double             m_sr = 48000.0;               ///< the rate
-    std::vector<float> m_line;                       ///< the line
-    int                m_mask = 0;                   ///< its size less one
-    int                m_write = 0;                  ///< where it writes
-    double             m_target = 24000.0;           ///< the window set, samples
-    double             m_window[2] = { 1.0, 1.0 };   ///< each head's window, latched at its start
-    double             m_age[2] = { 0.0, 0.0 };      ///< each head's samples into its window
-    double             m_feedback = 0.0;             ///< the feedback
-    double             m_tone = 0.0;                 ///< the loop's low pass, its state
-    double             m_kTone = 0.3;                ///< ... its coefficient (4 kHz)
+    double             m_sr = 48000.0;     ///< the rate
+    std::vector<float> m_line;             ///< the line
+    int                m_mask = 0;         ///< its size less one
+    int                m_write = 0;        ///< where it writes
+    int                m_target = 12000;   ///< half the window set, samples
+    int                m_half = 0;         ///< the half window running: one head fades in, the other out; 0 not begun
+    int                m_before = 0;       ///< the half window before it, in which the head fading out faded in
+    int                m_at = 0;           ///< the samples into it, both heads' phase
+    double             m_feedback = 0.0;   ///< the feedback
+    double             m_tone = 0.0;       ///< the loop's low pass, its state
+    double             m_kTone = 0.3;      ///< ... its coefficient (4 kHz)
 };
 
 /** @brief The spectral freeze (see the file comment). Mono in, stereo out. */
