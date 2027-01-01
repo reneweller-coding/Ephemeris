@@ -30,6 +30,10 @@ those that lie farthest from the first 256 and from each other were taken.
 **No drums means no drums** (01.01.2027). A style of your own with Drums at 0, and the quiet piece in the middle of an album,
 still had the soft kick under the sequence. Now they have none.
 
+**The guitar's reverse delay stays under control** (01.01.2027). At lengths other than half a second, and with every change of
+tempo, its two reading heads ran into each other, and with the feedback above a half the loop could grow without a limit. Now
+one phase drives both, and the loop never gains more than its feedback.
+
 ## 1.6.0 (30.12.2026): every voice in one harmony, drums in every style
 
 **Every voice on the same chord** (29.12.2026). The bass, the pads and the lead followed the chords, the counter rows played
