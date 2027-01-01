@@ -668,7 +668,7 @@ Place placeOf( const LeadTheme &theme, const LeadPlan &plan )
     Place at{ plan, tonic, false };
     at.m_plan.m_low = std::min( plan.m_low, tonic + least );
     // The octave above at the climax, while that stays around C5.
-    at.m_lift = plan.m_lift && tonic + 12 + highest <= plan.m_high + 4 && tonic + 12 + mean <= middle + 9.0;
+    at.m_lift = plan.m_lift && tonic + 12 + highest <= plan.m_high + 4 && tonic + 12 + mean <= middle + 7.0;
     return at;
 }
 
@@ -829,6 +829,7 @@ void writeLead( Score &score, const LeadPlan &plan, double from, double to, Rng 
     int    before = -1;       // the phrase before
     double rested = 1e9;      // the beats of rest before the next one
     double run = 0.0;         // the beats since the last rest of two bars
+    double lifted = 0.0;      // the beats played an octave up: sixteen bars at most (01.01.2027, a long peak had minutes)
     while ( t + Least <= to + 1e-6 )
     {
         // A passage: one phrase to three, the later ones after a breath or two bars; then the sequence has the word,
@@ -883,7 +884,9 @@ void writeLead( Score &score, const LeadPlan &plan, double from, double to, Rng 
             const double hold = pause < 1.0 && !over ? 3.0 : std::max( 3.0, std::min( room, drawn ) );
             const bool pickup = rested >= Two && t - 1.0 >= from && rng.uniform() < 0.25f + 0.2f * here;
             // The octave above at the climax.
-            const int octave = at.m_lift && here > 0.72f && before >= 0 ? 12 : 0;
+            const int octave =
+                at.m_lift && here > 0.72f && before >= 0 && lifted + length <= 16.0 * BeatsPerBar + 1e-6 ? 12 : 0;
+            if ( octave != 0 ) lifted += length;
             const bool adorn = here > 0.55f && rng.uniform() < 0.4f;
             writePhrase( score, at, rows, theme, kind, t, to, octave, hold, pickup, adorn, played, rng );
             before = static_cast<int>( pick );

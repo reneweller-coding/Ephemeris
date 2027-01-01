@@ -384,6 +384,7 @@ private:
     std::vector<std::pair<double, int>> m_scaleLog;   ///< every change of the scale, as (beat, scale)
     std::vector<std::pair<double, int>> m_chordLog;   ///< every change of the first row's chord, as (beat, degrees)
     bool                                m_still = false;          ///< the rows over the bass hold the tonic (RackOp::Bed)
+    bool                                m_pedal = false;          ///< the bass holds the tonic under them (RackOp::Bed 2)
     double                              m_position = 0.0;         ///< beat up to which the rack has run
     int                                 m_heldPitch[Rows] = {};   ///< the pitch every row played last
     double                              m_heldUntil[Rows] = {};   ///< and the beat it sounds until

@@ -55,9 +55,10 @@ track's own score cues (the bars, the sections, the drops). `Tools/demo/make_dem
   profile of tempo, form, layers, darkness and loudness. A piece is a seed: the same seed gives the same piece, sample
   for sample. Concerts morph from one style to another along an arc of tension; night sets overlap their pieces as a
   DJ mixes two tracks.
-* **Form and harmony after the modern Berlin School.** Atmosphere, entry, builds that end where the rows meet again,
-  the lead's section, the peak, breaks, bridges and the coda; a chord track the bass follows under the unchanged
-  sequence, sequencer transpositions, parallel changes of mode, eight modes.
+* **Form and harmony after the modern Berlin School.** Six courses, from a slow rise to an arch with a long calm end;
+  atmosphere, entry, builds that end where the rows meet again, the lead's section, the peak, breaks, bridges and the coda;
+  a chord track the bass follows under the unchanged sequence, or chords over a bass that stays, sequencer transpositions,
+  parallel changes of mode, eight modes.
 * **The rack.** Eight rows of different lengths and steps and a transposer row; sequence archetypes, probability
   gates, ratchets, a doubled pulse, a pattern that loses its steps in the breakdown; two modulation lanes per row that
   move the timbre against the notes.

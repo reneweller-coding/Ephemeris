@@ -342,6 +342,17 @@ struct Piece
     std::vector<std::pair<double, int>>    m_chords;   ///< the chord track: degrees of the mode over time (Harmony.h)
     std::vector<std::pair<double, int>>    m_ground;   ///< the bass's own: another only under a bed that stands still
     bool                                   m_still = false;   ///< the bed holds the tonic, only the bass moves
+    bool                                   m_stillLate = false;   ///< ... and that from the peak on, not before
+    bool                                   m_pedal = false;   ///< the bass holds the tonic, the chords move over it
+    /** @brief A row that comes from afar or goes there (row.distance). */
+    struct Travel
+    {
+        int    m_row;            ///< the row
+        double m_beat;           ///< from where
+        double m_end;            ///< to where
+        bool   m_away;           ///< true: it recedes
+    };
+    std::vector<Travel>                    m_travels;  ///< the rows' ways in and out (writeRack)
     ChordBook                              m_book;     ///< the chords' kinds, one for each degree of each mode
     std::vector<std::pair<double, int>>    m_kinds;    ///< the chords' kinds over time (planChordKinds)
     LeadTheme                              m_theme;    ///< the piece's tune (Lead.h)
@@ -597,7 +608,7 @@ void writeRack( Piece &c )
     Rack             rack;
     rack.setup( p, c.m_seedOf( S_RACK ) );
     // The chords' kinds before the first note (29.12.2026): the rows play on the same chords as the pads and the lead.
-    c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
+    c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ), c.m_style );
     rack.setChords( c.m_book );
     // The bed that stands still (29.12.2026, a trial the user agreed to): in some pieces the sequences, the
     // pads and the lead hold the tonic, and only the bass wanders under them, so the same tones become the seventh of one
@@ -607,6 +618,14 @@ void writeRack( Piece &c )
         bed.seed( mixSeed( c.m_seedOf( S_RACK ), 0x626564u ) );   // "bed"
         c.m_still = bed.uniform() < 0.25f;
         if ( c.m_still ) s.m_rack.push_back( { 0.0, 0, RackOpE::BED, 1 } );
+        // (01.01.2027: in half of those the bass stands still as well until the peak, and sets out there: the climax a
+        // reviewer hears in a piece of Quaeschning and Schnauss is the bass beginning to move under sequences that stay.)
+        c.m_stillLate = c.m_still && bed.uniform() < 0.5f;
+        // The other way round, the pedal point (01.01.2027): the bass keeps its figure on the tonic and the chords move
+        // over it, as Quaeschning describes it: first the chords, then sixteen steps on one root that do not follow them.
+        static const float Pedal[] = { 0.35f, 0.35f, 0.3f, 0.4f, 0.35f };   // Cosmic, Doom, Melodic, Modern, Drift
+        c.m_pedal = !c.m_still && bed.uniform() < Pedal[std::clamp( static_cast<int>( c.m_style ), 0, 4 )];
+        if ( c.m_pedal ) s.m_rack.push_back( { 0.0, 0, RackOpE::BED, 2 } );
     }
     std::vector<double> &rowFrom = c.m_rowFrom;
     rowFrom.assign( Rows, -1.0 );
@@ -649,40 +668,84 @@ void writeRack( Piece &c )
             ev.push_back( { entry->m_beat, -1, RackOpE::KEY, form.m_phaseKey[static_cast<size_t>( ph )] } );
             c.m_keys.push_back( { entry->m_beat, form.m_phaseKey[static_cast<size_t>( ph )] } );
         }
-        ev.push_back( { entry->m_beat, 0, RackOpE::START, 0 } );
-        if ( rowFrom[0] < 0.0 ) rowFrom[0] = entry->m_beat;
-        int started = 0;
+        // The order the rows come in (01.01.2027): the bass first and the sequences over it, or the main sequence alone
+        // and the bass under it with the first build.
+        const double spb = form.m_phaseBpm[static_cast<size_t>( ph )] / 60.0;   // beats in a second
+        const bool   mainFirst = counters > 0 && form.m_mainFirst[static_cast<size_t>( ph )];
+        const int    opening = mainFirst ? 1 : 0;
+        std::vector<int> order = { mainFirst ? 0 : 1 };
+        for ( int r = 2; r <= counters; ++r ) order.push_back( r );
+        if ( counters == 0 ) order.clear();
+        ev.push_back( { entry->m_beat, opening, RackOpE::START, 0 } );
+        if ( rowFrom[static_cast<size_t>( opening )] < 0.0 ) rowFrom[static_cast<size_t>( opening )] = entry->m_beat;
+        // It comes from afar, the main sequence slower than the bass: it is heard behind the pads first.
+        c.m_travels.push_back( { opening, entry->m_beat,
+                                 entry->m_beat + std::min( entry->m_length, ( mainFirst ? 75.0 : 45.0 ) * spb ), false } );
+        const Section *glow = form.afterglow();
+        if ( ph != c.m_phases - 1 ) glow = nullptr;
+        size_t started = 0;
         for ( const Section &sec : form.m_sections )
         {
             if ( sec.m_phase != ph ) continue;
-            if ( sec.m_type == SectionTypeE::LEAD )
+            if ( &sec == form.plateau( ph ) )
             {
                 ev.push_back( { sec.m_beat, tr, RackOpE::START, 0 } );
             }
             else if ( sec.m_type == SectionTypeE::BUILD )
             {
-                if ( started < counters )
+                if ( started < order.size() )
                 {
-                    ev.push_back( { sec.m_beat, started + 1, RackOpE::START, 0 } );
-                    // It comes in with rests and fills up, a step every two bars (the style guide's 6.4).
-                    ev.push_back( { sec.m_beat, started + 1, RackOpE::THIN, 6 } );
-                    for ( int f = 1; f <= 6; ++f )
-                        ev.push_back( { sec.m_beat + 8.0 * f, started + 1, RackOpE::FILL, 1 } );
-                    if ( rowFrom[static_cast<size_t>( started + 1 )] < 0.0 )
-                        rowFrom[static_cast<size_t>( started + 1 )] = sec.m_beat;
-                    ++started;
+                    const int r = order[started++];
+                    ev.push_back( { sec.m_beat, r, RackOpE::START, 0 } );
+                    if ( r > 0 )
+                    {
+                        // It comes in with rests and fills up, a step every two bars (the style guide's 6.4).
+                        ev.push_back( { sec.m_beat, r, RackOpE::THIN, 6 } );
+                        for ( int f = 1; f <= 6; ++f )
+                            ev.push_back( { sec.m_beat + 8.0 * f, r, RackOpE::FILL, 1 } );
+                    }
+                    if ( r < 2 )
+                        c.m_travels.push_back(
+                            { r, sec.m_beat, sec.m_beat + std::min( sec.m_length, 40.0 * spb ), false } );
+                    if ( rowFrom[static_cast<size_t>( r )] < 0.0 ) rowFrom[static_cast<size_t>( r )] = sec.m_beat;
                 }
             }
             else if ( sec.m_type == SectionTypeE::PEAK )
             {
-                if ( form.find( SectionTypeE::LEAD, ph ) == nullptr )
-                    ev.push_back( { sec.m_beat, tr, RackOpE::START, 0 } );
-                for ( ; started < counters; ++started )
+                if ( form.plateau( ph ) == nullptr ) ev.push_back( { sec.m_beat, tr, RackOpE::START, 0 } );
+                for ( ; started < order.size(); ++started )
                 {
-                    ev.push_back( { sec.m_beat, started + 1, RackOpE::START, 0 } );
-                    if ( rowFrom[static_cast<size_t>( started + 1 )] < 0.0 )
-                        rowFrom[static_cast<size_t>( started + 1 )] = sec.m_beat;
+                    const int r = order[started];
+                    ev.push_back( { sec.m_beat, r, RackOpE::START, 0 } );
+                    if ( rowFrom[static_cast<size_t>( r )] < 0.0 ) rowFrom[static_cast<size_t>( r )] = sec.m_beat;
                 }
+            }
+            else if ( &sec == glow )
+            {
+                // The afterglow (01.01.2027): one row after the other leaves, the last ones lose their steps and recede;
+                // the main sequence stays longest in most pieces, else the bass.
+                Rng out;
+                out.seed( mixSeed( c.m_seedOf( S_RACK ), 0x676c6f77u ) );   // "glow"
+                const double bars = sec.m_length / BeatsPerBar;
+                const auto   at = [&]( double share )
+                { return sec.m_beat + std::round( share * bars / 4.0 ) * 4.0 * BeatsPerBar; };
+                for ( int r = counters; r >= 2; --r )
+                    ev.push_back( { at( 0.35 * ( counters - r ) / std::max( 1, counters - 1 ) ), r, RackOpE::STOP, 0 } );
+                ev.push_back( { sec.m_beat, tr, RackOpE::STOP, 0 } );
+                const int    last = counters > 0 && out.uniform() < 0.6f ? 1 : 0, before = 1 - last;
+                // (With two rows in all the first of them goes at once.)
+                const double u = out.uniform();
+                const double first = counters > 1 ? at( 0.4 + 0.15 * u ) : sec.m_beat,
+                             gone = ( counters > 1 ? 0.85 : 0.55 ) + 0.15 * out.uniform(), end = at( gone );
+                if ( counters > 0 )
+                {
+                    if ( counters > 1 ) c.m_travels.push_back( { before, at( 0.15 ), first, true } );
+                    ev.push_back( { first, before, RackOpE::STOP, 0 } );
+                }
+                c.m_travels.push_back( { last, at( 0.3 ), end, true } );
+                for ( int k = 1; k <= 5; ++k )
+                    ev.push_back( { at( 0.25 + ( gone - 0.3 ) * k / 5.0 ), last, RackOpE::THIN, 1 } );
+                ev.push_back( { end, last, RackOpE::STOP, 0 } );
             }
             else if ( sec.m_type == SectionTypeE::BREAKDOWN )
             {
@@ -719,7 +782,7 @@ void writeRack( Piece &c )
         // The sequencing of the phase (the style guide's 4.3): ratchets on the plateau and at the peak, the pulse of
         // an eighths row doubled at the peak, the bass losing steps in the breakdown. Their own draws, after the harmony's.
         static const float Ratchets[] = { 0.6f, 0.3f, 0.8f, 0.7f, 0.2f }, Double[] = { 0.5f, 0.3f, 0.6f, 0.5f, 0.0f };
-        const Section     *plateau = form.find( SectionTypeE::LEAD, ph );
+        const Section     *plateau = form.plateau( ph );
         const int          lead = counters > 0 ? 1 : 0;   // the main sequence: the first counter row, else the bass
         if ( harm.uniform() < Ratchets[si] )
         {
@@ -739,7 +802,7 @@ void writeRack( Piece &c )
             ev.push_back( { chordsEnd, 2, RackOpE::DIVISION, static_cast<int>( RowDivisionE::EIGHTH ) } );
             c.m_doubled.push_back( { peak->m_beat, chordsEnd } );
         }
-        if ( breakdown != nullptr )
+        if ( breakdown != nullptr && glow == nullptr )
             for ( double b = breakdown->m_beat + 2 * BeatsPerBar; b < breakdown->m_beat + breakdown->m_length;
                   b += 4 * BeatsPerBar )
                 ev.push_back( { b, 0, RackOpE::THIN, 1 } );
@@ -865,25 +928,69 @@ void writeRack( Piece &c )
                 }
             }
         }
-        auto chordSpan = [&]( double b0, double b1, int scale )
+        auto chordsOn = [&]( const std::vector<std::pair<double, int>> &track, int scale )
         {
-            if ( b1 <= b0 ) return;
-            for ( const auto &ch : drawChordTrack( c.m_style, scale, b0, b1, harm ) )
+            for ( const auto &ch : track )
             {
-                const int degree =
-                    c.m_still ? underTonic( scale, ch.second, c.m_book.of( scale, 0 ) ) : ch.second;
-                ev.push_back( { ch.first, 0, RackOpE::CHORD, bassDegree( scale, degree ) } );
+                // The bass's own chord: the tonic's under a pedal point, one the tonic can stand over under a bed that
+                // stands still. (The row's op names the chord the others go with, Rack::fitted.)
+                const bool pedal = c.m_pedal && overTonic( scale, ch.second, c.m_book.of( scale, ch.second ) );
+                const int  degree = c.m_still ? underTonic( scale, ch.second, c.m_book.of( scale, 0 ) )
+                                              : ( pedal ? 0 : ch.second );
+                ev.push_back( { ch.first, 0, RackOpE::CHORD, bassDegree( scale, pedal ? ch.second : degree ) } );
                 c.m_ground.push_back( { ch.first, degree } );
                 if ( !c.m_still ) c.m_chords.push_back( ch );
             }
         };
+        auto chordSpan = [&]( double b0, double b1, int scale )
+        {
+            std::vector<std::pair<double, int>> track;
+            if ( b1 > b0 ) track = drawChordTrack( c.m_style, scale, b0, b1, harm );
+            chordsOn( track, scale );
+            return track;
+        };
         if ( build0 != nullptr )
         {
-            chordSpan( build0->m_beat, peak != nullptr ? std::min( peak->m_beat, chordsEnd ) : chordsEnd, base );
+            const double to = peak != nullptr ? std::min( peak->m_beat, chordsEnd ) : chordsEnd;
+            auto         track = drawChordTrack( c.m_style, base, build0->m_beat, to, harm );
+            if ( c.m_stillLate && peak != nullptr ) track.assign( 1, { build0->m_beat, 0 } );
+            // Said once more from @p from on, quick ones at half their pace.
+            const auto saidAgain = [&]( double from, double until )
+            {
+                const double by = track.size() > 1 && track[1].first - track[0].first < 8.0 * BeatsPerBar - 1e-6 ? 2.0 : 1.0;
+                std::vector<std::pair<double, int>> out;
+                for ( const auto &ch : track )
+                {
+                    const double b = from + by * ( ch.first - track[0].first );
+                    if ( b < until - 4.0 * BeatsPerBar ) out.push_back( { b, ch.second } );
+                }
+                return out;
+            };
+            // First the chords, then the sequence on one root under them, as Quaeschning makes a piece (01.01.2027): in an
+            // atmosphere of some length the builds' chords go by already, and the sequence enters on the tonic.
+            const Section &atmo = form.m_sections.front();
+            if ( ph == 0 && atmo.m_type == SectionTypeE::ATMO && atmo.m_length >= 20.0 * BeatsPerBar &&
+                 c.m_prof.m_introBars == 0 && !c.m_still && track.size() > 1 )
+            {
+                const double from = atmo.m_beat + std::round( 0.25 * atmo.m_length / BeatsPerBar / 4.0 ) * 4.0 * BeatsPerBar;
+                chordsOn( saidAgain( from, entry->m_beat ), base );
+                ev.push_back( { entry->m_beat, 0, RackOpE::CHORD, 0 } );
+                c.m_ground.push_back( { entry->m_beat, 0 } );
+                c.m_chords.push_back( { entry->m_beat, 0 } );
+            }
+            chordsOn( track, base );
             if ( peak != nullptr ) chordSpan( peak->m_beat, chordsEnd, peakScale );
             ev.push_back( { chordsEnd, 0, RackOpE::CHORD, 0 } );
             c.m_ground.push_back( { chordsEnd, 0 } );
             c.m_chords.push_back( { chordsEnd, 0 } );
+            if ( glow != nullptr && !darkened && track.size() > 1 )
+            {
+                // In the afterglow the builds' chords go by once more: what the piece began with is what it ends with.
+                chordsOn( saidAgain( chordsEnd, end ), base );
+                ev.push_back( { end, 0, RackOpE::CHORD, 0 } );
+                c.m_ground.push_back( { end, 0 } );
+                c.m_chords.push_back( { end, 0 } );
+            }
         }
         // A DJ outro (a night set's piece): the rows play on, whole, for the next piece to come in over them -- the
         // counter rows until its bass comes in, the main sequence and the bass to the end.
@@ -898,7 +1005,8 @@ void writeRack( Piece &c )
         ev.push_back( { end, tr, RackOpE::STOP, 0 } );
         // In the coda the bass row plays on for a third of it, then leaves the atmosphere alone.
         const double bassEnd =
-            outro ? form.m_lengthBeats
+            outro             ? form.m_lengthBeats
+            : glow != nullptr ? end
             : bridge != nullptr
                 ? end
                 : end + std::floor( ( coda != nullptr ? coda->m_length : 0.0 ) / 3.0 / BeatsPerBar ) * BeatsPerBar;
@@ -914,6 +1022,32 @@ void writeRack( Piece &c )
     s.m_rootShifts = rack.shifts();
     s.m_scaleShifts = rack.scales();
     s.m_chordShifts = rack.chords();
+    if ( c.m_pedal )
+    {
+        // Under a pedal point the bass's own chords, which the kick and the toms go with: the tonic, mostly.
+        s.m_chordShifts.assign( 1, { 0.0, 0 } );
+        for ( const auto &g : c.m_ground )
+        {
+            const int degree = bassDegree( rootShiftAt( s.m_scaleShifts, g.first ), g.second );
+            if ( s.m_chordShifts.back().second != degree ) s.m_chordShifts.push_back( { g.first, degree } );
+        }
+    }
+    else if ( const Section *entry = form.find( SectionTypeE::ENTRY, 0 ); entry != nullptr && entry->m_beat > 0.0 )
+    {
+        // The rack tells its chords from its first row on; before it the atmosphere has its own (01.01.2027), which the
+        // drone goes with and the grains ring on.
+        std::vector<std::pair<double, int>> own = { { 0.0, 0 } };
+        for ( const auto &g : c.m_ground )
+            if ( g.first < entry->m_beat - 1e-6 )
+                own.push_back( { g.first, bassDegree( rootShiftAt( s.m_scaleShifts, g.first ), g.second ) } );
+        if ( own.size() > 1 )
+        {
+            own.push_back( { entry->m_beat, rootShiftAt( s.m_chordShifts, entry->m_beat ) } );
+            for ( const auto &e : s.m_chordShifts )
+                if ( e.first > entry->m_beat + 1e-6 ) own.push_back( e );
+            s.m_chordShifts = own;
+        }
+    }
     // The rows' shapes for a display, as the rack read them (Rack::setup).
     for ( int r = 0; r < Rows; ++r )
     {
@@ -986,8 +1120,11 @@ void writeLayers( Piece &c )
     // The drone goes with the bass, over whose degrees it finds plain triads under a bed that stands still.
     auto under = planChordKinds( c.m_scale, s.m_rootShifts, c.m_ground, s.m_scaleShifts, c.m_book );
     for ( auto &k : under )
-        if ( c.m_still && rootShiftAt( c.m_ground, k.first ) != 0 ) k.second = static_cast<int>( ChordKindE::TRIAD );
-    c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_ground, s.m_scaleShifts, under, c.m_scale );
+        if ( c.m_still ? rootShiftAt( c.m_ground, k.first ) != 0
+                       : rootShiftAt( c.m_ground, k.first ) != rootShiftAt( s.m_harmonyShifts, k.first ) )
+            k.second = static_cast<int>( ChordKindE::TRIAD );
+    c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, c.m_ground, s.m_scaleShifts, under, c.m_scale, &s.m_harmonyShifts,
+                           &c.m_kinds );
     writeDrone( s, c.m_key, 0.0, coda != nullptr ? coda->m_beat + coda->m_length * 0.8 : form.m_lengthBeats,
                 &c.m_keys );
 
@@ -1017,6 +1154,15 @@ void writeLayers( Piece &c )
     c.m_theme = drawTheme( c.m_scale, prof.m_leadIntensity, leadRng );
     lp.m_theme = &c.m_theme;
     c.m_lead = lp;
+    // In a long atmosphere the tape keys come before the sequence does, and stay while it enters (01.01.2027): pads, then a
+    // choir or a Mellotron, then the sequence is the order the reviews of the school tell.
+    if ( const Section &atmo = form.m_sections.front();
+         tapeOn && atmo.m_type == SectionTypeE::ATMO && atmo.m_length >= 32.0 * BeatsPerBar && prof.m_introBars == 0 )
+    {
+        const Section *entry = form.find( SectionTypeE::ENTRY, 0 );
+        writeChords( s, pp, atmo.m_beat + std::round( 0.55 * atmo.m_length / BeatsPerBar / 4.0 ) * 4.0 * BeatsPerBar,
+                     entry != nullptr ? entry->m_beat + entry->m_length : atmo.m_beat + atmo.m_length, pads );
+    }
     for ( int ph = 0; ph < c.m_phases; ++ph )
     {
         const Section *peak = form.find( SectionTypeE::PEAK, ph );
@@ -1044,6 +1190,9 @@ void writeLayers( Piece &c )
                          pads );
             if ( c.m_stringsFrom < 0.0 ) c.m_stringsFrom = peak->m_beat;
         }
+        // (In the afterglow the tape keys where the piece has no strings.)
+        else if ( tapeOn && breakdown != nullptr && breakdown == form.afterglow() )
+            writeChords( s, pp, breakdown->m_beat, breakdown->m_beat + breakdown->m_length, pads );
         if ( lead != nullptr )
         {
             // One solo with an arc over its section and the peak (29.12.2026). Before it, once every row stands, the
@@ -1053,7 +1202,8 @@ void writeLayers( Piece &c )
             const float    early = arc.uniform();
             const Section *build = nullptr;
             for ( const Section &sec : form.m_sections )
-                if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD ) build = &sec;
+                if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD && sec.m_beat < lead->m_beat ) build = &sec;
+            if ( form.plateau( ph ) == nullptr ) build = nullptr;   // (an early lead comes unannounced)
             lp.m_intensity = prof.m_leadIntensity;
             lp.m_lift = false;
             double first = lead->m_beat;
@@ -1137,7 +1287,9 @@ void writeLayers( Piece &c )
                 double p0 = std::max( from->m_beat, std::ceil( 0.2 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );
                 if ( early )
                 {
-                    const double bed = c.m_rowFrom.size() > 1 && c.m_rowFrom[1] >= 0.0 ? c.m_rowFrom[1] : from->m_beat;
+                    const double bed = c.m_rowFrom.size() > 1 && c.m_rowFrom[1] >= 0.0
+                                           ? std::max( c.m_rowFrom[0], c.m_rowFrom[1] )
+                                           : from->m_beat;
                     p0 = ph == 0 ? std::ceil( bed / BeatsPerBar + 4.0 ) * BeatsPerBar : from->m_beat;
                 }
                 const double p1 = kitFrom >= 0.0
@@ -1218,6 +1370,15 @@ void writeLayers( Piece &c )
                 if ( breakdown != nullptr ) span( breakdown->m_beat, breakdown->m_beat + breakdown->m_length );
                 if ( bridge != nullptr ) span( bridge->m_beat, bridge->m_beat + bridge->m_length );
             }
+            // The plane the piece began with closes it where neither the strings nor the tape keys do (01.01.2027).
+            if ( coda != nullptr && !stringsOn && !tapeOn )
+            {
+                PadPlan fifth = pl;
+                fifth.m_low = 48;
+                fifth.m_high = 70;
+                fifth.m_openFifth = true;
+                writeChords( s, fifth, coda->m_beat + coda->m_length * 0.1, coda->m_beat + coda->m_length * 0.85, voicing );
+            }
         }
     }
     // The breaks are silent for the drums as well.
@@ -1277,6 +1438,12 @@ void writeAtmosphere( Piece &c )
             break;
         case SectionTypeE::PEAK:
             if ( c.m_bleepsOn ) s.m_gestures.push_back( { bleeps, sec.m_beat, 0.0, 0.2f, 0.0f, GT::STEP, 1 } );
+            break;
+        case SectionTypeE::BREAKDOWN:
+            // In the afterglow the sounds of the beginning come back behind the rows that leave.
+            if ( &sec != c.m_form.afterglow() ) break;
+            grainsTo( sec.m_beat + sec.m_length * 0.3, sec.m_beat + sec.m_length, 0.5f );
+            windTo( sec.m_beat + sec.m_length * 0.4, sec.m_beat + sec.m_length, 0.4f );
             break;
         case SectionTypeE::BRIDGE:
             grainsTo( sec.m_beat, sec.m_beat + sec.m_length * 0.5, 0.6f );
@@ -1931,13 +2098,20 @@ void writeSettings( Piece &c )
     // over up to two minutes, and in the coda before it stops -- level, highs and hall together (row.distance).
     const int   dist = p.id( ModuleE::ROW, 0, row::DISTANCE );
     const float far = offsetTo( p, dist, 0.7f ), near = offsetTo( p, dist, 0.0f );
+    // (01.01.2027: the main sequence too, and both on their way out through the afterglow: writeRack says when.)
+    for ( const Piece::Travel &t : c.m_travels )
+    {
+        const int id = p.id( ModuleE::ROW, t.m_row, row::DISTANCE );
+        if ( t.m_end <= t.m_beat ) continue;
+        c.m_s.m_gestures.push_back( { id, t.m_beat, t.m_end - t.m_beat, offsetTo( p, id, t.m_away ? 0.0f : 0.7f ),
+                                      offsetTo( p, id, t.m_away ? 0.7f : 0.0f ), GT::MINIMUM_JERK, 3 } );
+    }
+    const Section *glow = c.m_form.afterglow();
     for ( int ph = 0; ph < c.m_phases; ++ph )
     {
-        const double bpm = c.m_form.m_phaseBpm[static_cast<size_t>( ph )];
-        if ( const Section *entry = c.m_form.find( SectionTypeE::ENTRY, ph ) )
-            c.m_s.m_gestures.push_back( { dist, entry->m_beat, std::min( entry->m_length, 45.0 * bpm / 60.0 ), far,
-                                          near, GT::MINIMUM_JERK, 3 } );
-        if ( const Section *bd = c.m_form.find( SectionTypeE::BREAKDOWN, ph ) )
+        const double   bpm = c.m_form.m_phaseBpm[static_cast<size_t>( ph )];
+        const Section *bd = c.m_form.find( SectionTypeE::BREAKDOWN, ph );
+        if ( bd != nullptr && bd != glow )
             c.m_s.m_gestures.push_back(
                 { dist, bd->m_beat, std::min( bd->m_length, 120.0 * bpm / 60.0 ), near, far, GT::MINIMUM_JERK, 3 } );
     }
@@ -1970,7 +2144,7 @@ void writeSettings( Piece &c )
                                               offsetTo( p, d1, 0.6f ), GT::MINIMUM_JERK, 3 } );
             }
         }
-        else if ( third > 0.0 )
+        else if ( third > 0.0 && glow == nullptr )
         {
             c.m_s.m_gestures.push_back( { dist, coda->m_beat, third, near, far, GT::MINIMUM_JERK, 3 } );
         }
@@ -2077,15 +2251,22 @@ void writeSettings( Piece &c )
         const Section *lead = c.m_form.find( SectionTypeE::LEAD, ph );
         if ( lead == nullptr ) continue;
         const Section *peak = c.m_form.find( SectionTypeE::PEAK, ph );
-        const double   from = lead->m_beat,
-                       to = peak != nullptr ? peak->m_beat + peak->m_length : lead->m_beat + lead->m_length;
+        // (An early lead's section and the peak are two spans, 01.01.2027: between them the pads have the room.)
+        std::vector<std::pair<double, double>> spans = { { lead->m_beat, lead->m_beat + lead->m_length } };
+        if ( peak != nullptr && c.m_form.plateau( ph ) == lead )
+            spans.front().second = peak->m_beat + peak->m_length;
+        else if ( peak != nullptr )
+            spans.push_back( { peak->m_beat, peak->m_beat + peak->m_length } );
         for ( int id : { p.id( ModuleE::TAPE, 0, tape::LEVEL ), p.id( ModuleE::STRINGS, 0, strings::LEVEL ),
                          p.id( ModuleE::POLY, 0, poly::LEVEL ) } )
         {
             const float at = offsetTo( p, id, p.get( id ) ), down = offsetTo( p, id, p.get( id ) - 3.0f );
-            c.m_s.m_gestures.push_back( { id, from, 2.0 * BeatsPerBar, at, down, GT::MINIMUM_JERK, 3 } );
-            c.m_s.m_gestures.push_back( { id, std::max( from + 2.0 * BeatsPerBar, to - 2.0 * BeatsPerBar ),
-                                          2.0 * BeatsPerBar, down, at, GT::MINIMUM_JERK, 3 } );
+            for ( const auto &[from, to] : spans )
+            {
+                c.m_s.m_gestures.push_back( { id, from, 2.0 * BeatsPerBar, at, down, GT::MINIMUM_JERK, 3 } );
+                c.m_s.m_gestures.push_back( { id, std::max( from + 2.0 * BeatsPerBar, to - 2.0 * BeatsPerBar ),
+                                              2.0 * BeatsPerBar, down, at, GT::MINIMUM_JERK, 3 } );
+            }
         }
     }
     // Timbre drift (the style guide's 4.3, "wave mix, PWM, sync, detune changed slowly -- all the time"; 0zk's one
@@ -2355,6 +2536,7 @@ void writeHands( Piece &c )
 Score composePiece( const ParamStore &params, uint64_t seed, double minutes, int keyShift, const Curation *curation,
                     const std::string &unit, const StyleProfile *profile )
 {
+    // (minutes at 0: as long as the style's pieces are, drawn below.)
     ParamStore p;
     p.copyValuesFrom( params );
     const StyleE style = static_cast<StyleE>( p.getInt( p.id( ModuleE::COMPOSE, 0, compose::STYLE ) ) );
@@ -2388,6 +2570,12 @@ Score composePiece( const ParamStore &params, uint64_t seed, double minutes, int
     {
         Rng t = stream( S_TEMPO );
         bpm = std::round( prof.m_bpmLow + ( prof.m_bpmHigh - prof.m_bpmLow ) * t.uniform() );
+    }
+    if ( minutes <= 0.0 )
+    {
+        Rng length;
+        length.seed( mixSeed( seedOf( S_FORM ), 0x6c656eu ) );   // "len"
+        minutes = prof.m_minutesLow + ( prof.m_minutesHigh - prof.m_minutesLow ) * length.uniform();
     }
     Rng       formRng = stream( S_FORM );
     PieceForm form = drawForm( prof, minutes, bpm, formRng );
@@ -2503,10 +2691,13 @@ Score composeInterlude( const ParamStore &params, uint64_t seed, double minutes,
         pp.m_choir = false;
     }
     const double from = 4.0 * BeatsPerBar;
-    pp.m_chords = drawChordTrack( StyleE::DRIFT, scale, from, atmo.m_beat + atmo.m_length, pads );
+    // (Chords that move: an interlude has nothing else. 01.01.2027, since Drift's pieces stand on one more often.)
+    ChordClassE cls = ChordClassE::STATIC;
+    for ( int tries = 0; tries < 6 && cls == ChordClassE::STATIC; ++tries )
+        pp.m_chords = drawChordTrack( StyleE::DRIFT, scale, from, atmo.m_beat + atmo.m_length, pads, &cls );
     pp.m_chords.push_back( { atmo.m_beat + atmo.m_length, 0 } );
     // One chord for all here as well (29.12.2026): the pads, the drone, the bleeps and the fragments of the tune.
-    c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ) );
+    c.m_book = drawChordBook( mixSeed( c.m_seedOf( S_PADS ), 0x6b696e64u ), StyleE::DRIFT );
     s.m_chordShifts.insert( s.m_chordShifts.end(), pp.m_chords.begin(), pp.m_chords.end() );
     pp.m_kinds = s.m_kindShifts = planChordKinds( scale, s.m_rootShifts, pp.m_chords, s.m_scaleShifts, c.m_book );
     pp.m_drone = c.m_keys = droneRoots( c.m_keys, s.m_rootShifts, pp.m_chords, s.m_scaleShifts, pp.m_kinds, scale );
@@ -2923,7 +3114,11 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
     const int  baseScale = p.getInt( scaleId );
     bool       middleDone = false;
     int        interludes = 0;
-    for ( int i = 0; elapsed < minutes * 60.0 - 90.0 && i < 64; ++i )
+    // A piece of its own has a mode of its own, often (01.01.2027: a concert stayed in the first one's for hours). Drawn
+    // from its style's, out of the three minor ones the chords are at home in; its own draws.
+    Rng modes;
+    modes.seed( mixSeed( seed, 0x6d6f6465u ) );   // "mode"
+    for ( int i = 0; elapsed < minutes * 60.0 - 90.0 && i < 128; ++i )
     {
         if ( shaped )
         {
@@ -2951,10 +3146,12 @@ Score composeConcert( const ParamStore &p, uint64_t seed, double minutes, const 
         m = std::max( 4.0, m );
         const bool   last = m >= left - 1e-9;
         StyleProfile own = prof;
+        const bool   another = modes.uniform() < 0.5f;
+        const int    mode = drawKeyAndScale( static_cast<StyleE>( q.getInt( styleId ) ), modes ).second;
+        if ( baseScale <= 2 ) q.set( scaleId, static_cast<float>( i > 0 && another && mode <= 2 ? mode : baseScale ) );
         if ( album )
         {
             // The darkest piece where the concert's middle falls, an ethereal one at its end.
-            q.set( scaleId, static_cast<float>( baseScale ) );
             const double total = minutes * 60.0;
             if ( !middleDone && !last && elapsed + m * 60.0 >= 0.5 * total )
             {

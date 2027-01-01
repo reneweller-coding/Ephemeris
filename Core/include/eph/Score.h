@@ -147,7 +147,8 @@ enum class RackOpE : uint8_t
     DIRECTION,     ///< the row's direction becomes @p value (RowDirection) from its next step
     THEME,         ///< the row goes back to its pattern as drawn: what gates, octaves and mutations changed is undone
     TURN,   ///< the row takes turns (29.12.2026): it plays the first (@p value 1) or the last (2) two bars of every four, 0: all
-    BED,    ///< @p value 1: the rows over the bass hold the tonic while the bass wanders (29.12.2026); 0: they follow it
+    BED,    ///< @p value 1: the rows over the bass hold the tonic while the bass wanders (29.12.2026); 2: the bass holds it
+            ///< while they go with the chords (a pedal point, 01.01.2027); 0: all go together
 };
 
 /** @brief One change to the rack. */

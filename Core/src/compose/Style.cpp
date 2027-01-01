@@ -37,11 +37,11 @@ const StyleProfile Profiles[] = {
         .m_name = "Cosmic",
         .m_bpmLow = 112.0f,
         .m_bpmHigh = 126.0f,
-        .m_minutesLow = 12.0f,
-        .m_minutesHigh = 22.0f,
+        .m_minutesLow = 8.0f,   // (01.01.2027: 12 to 22; 73 pieces of Syndromeda's last 10:15, half of them 8 to 12:45)
+        .m_minutesHigh = 14.0f,
         .m_phasesLow = 1,
         .m_phasesHigh = 2,
-        .m_introShare = 0.08f,
+        .m_introShare = 0.09f,   // (0.08 when a piece lasted 16 minutes, 01.01.2027)
         .m_codaShare = 0.10f,
         .m_newTempoChance = 0.3f,
         .m_newKeyChance = 0.3f,
@@ -65,14 +65,17 @@ const StyleProfile Profiles[] = {
         .m_peakLufs = -14.5f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
         .m_stillBars = 40.0f,
         .m_evenChance = 0.25f,
+        .m_courses = { 0.20f, 0.32f, 0.10f, 0.25f, 0.0f, 0.13f },
+        .m_earlyLead = 0.2f,
+        .m_mainFirst = 0.25f,
     },
     // Doom: slow, low, dark, dissonant roots; strings tapes; few layers; much dynamics.
     {
         .m_name = "Doom",
         .m_bpmLow = 92.0f,
         .m_bpmHigh = 110.0f,
-        .m_minutesLow = 10.0f,
-        .m_minutesHigh = 18.0f,
+        .m_minutesLow = 7.5f,   // (01.01.2027: 10 to 18; 44 pieces of Stuertzer's sequencer albums last 8:11)
+        .m_minutesHigh = 12.0f,
         .m_phasesLow = 1,
         .m_phasesHigh = 2,
         .m_introShare = 0.09f,
@@ -99,17 +102,20 @@ const StyleProfile Profiles[] = {
         .m_peakLufs = -15.7f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
         .m_stillBars = 40.0f,
         .m_evenChance = 0.2f,
+        .m_courses = { 0.10f, 0.25f, 0.08f, 0.22f, 0.10f, 0.25f },
+        .m_earlyLead = 0.1f,
+        .m_mainFirst = 0.2f,
     },
     // Melodic: brighter, more rows and chord changes, leads, drums later in the piece, shorter pieces.
     {
         .m_name = "Melodic",
         .m_bpmLow = 118.0f,
         .m_bpmHigh = 132.0f,
-        .m_minutesLow = 7.0f,
-        .m_minutesHigh = 12.0f,
+        .m_minutesLow = 6.0f,   // (01.01.2027: 7 to 12; Quaeschning's pieces last 6:20 on the record, 7:38 on stage)
+        .m_minutesHigh = 9.5f,
         .m_phasesLow = 1,
         .m_phasesHigh = 2,
-        .m_introShare = 0.07f,
+        .m_introShare = 0.10f,   // (0.07 of 16 minutes, 01.01.2027)
         .m_codaShare = 0.08f,
         .m_newTempoChance = 0.4f,
         .m_newKeyChance = 0.4f,
@@ -133,17 +139,20 @@ const StyleProfile Profiles[] = {
         .m_peakLufs = -13.4f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
         .m_stillBars = 48.0f,
         .m_evenChance = 0.0f,
+        .m_courses = { 0.30f, 0.32f, 0.28f, 0.05f, 0.0f, 0.05f },
+        .m_earlyLead = 0.5f,
+        .m_mainFirst = 0.35f,
     },
     // Modern: hybrid and polished, cinematic pads, wider moves, sparse drums.
     {
         .m_name = "Modern",
         .m_bpmLow = 118.0f,
         .m_bpmHigh = 130.0f,
-        .m_minutesLow = 6.0f,
-        .m_minutesHigh = 11.0f,
+        .m_minutesLow = 5.5f,
+        .m_minutesHigh = 9.0f,
         .m_phasesLow = 1,
         .m_phasesHigh = 2,
-        .m_introShare = 0.06f,
+        .m_introShare = 0.09f,   // (0.06 of 16 minutes, 01.01.2027)
         .m_codaShare = 0.10f,
         .m_newTempoChance = 0.5f,
         .m_newKeyChance = 0.5f,
@@ -167,16 +176,19 @@ const StyleProfile Profiles[] = {
         .m_peakLufs = -12.8f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
         .m_stillBars = 36.0f,
         .m_evenChance = 0.3f,
+        .m_courses = { 0.25f, 0.27f, 0.38f, 0.05f, 0.0f, 0.05f },
+        .m_earlyLead = 0.45f,
+        .m_mainFirst = 0.4f,
     },
     // Drift: long, improvised, ambient phases between sequence episodes, tempo and key drift.
     {
         .m_name = "Drift",
         .m_bpmLow = 100.0f,
         .m_bpmHigh = 118.0f,
-        .m_minutesLow = 12.0f,
-        .m_minutesHigh = 28.0f,
-        .m_phasesLow = 2,
-        .m_phasesHigh = 3,
+        .m_minutesLow = 9.0f,   // (01.01.2027: 12 to 28 in two or three phases; 21 parts of Stuertzer's concerts last 12:02)
+        .m_minutesHigh = 17.0f,
+        .m_phasesLow = 1,
+        .m_phasesHigh = 2,
         .m_introShare = 0.09f,
         .m_codaShare = 0.12f,
         .m_newTempoChance = 0.7f,
@@ -201,6 +213,9 @@ const StyleProfile Profiles[] = {
         .m_peakLufs = -15.7f,   // the loudest part's target (Leveler.h: the mean of four pieces, 26.09.2026)
         .m_stillBars = 28.0f,
         .m_evenChance = 0.2f,
+        .m_courses = { 0.05f, 0.20f, 0.0f, 0.25f, 0.50f, 0.0f },
+        .m_earlyLead = 0.1f,
+        .m_mainFirst = 0.3f,
     },
 };
 
@@ -252,6 +267,9 @@ StyleProfile morphProfile( const StyleProfile &a, const StyleProfile &b, float t
     m.m_peakLufs = mix( a.m_peakLufs, b.m_peakLufs );
     m.m_stillBars = mix( a.m_stillBars, b.m_stillBars );
     m.m_evenChance = mix( a.m_evenChance, b.m_evenChance );
+    for ( size_t i = 0; i < m.m_courses.size(); ++i ) m.m_courses[i] = mix( a.m_courses[i], b.m_courses[i] );
+    m.m_earlyLead = mix( a.m_earlyLead, b.m_earlyLead );
+    m.m_mainFirst = mix( a.m_mainFirst, b.m_mainFirst );
     return m;
 }
 

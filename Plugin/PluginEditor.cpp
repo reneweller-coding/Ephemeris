@@ -2023,7 +2023,7 @@ void EphemerisEditor::changeListenerCallback( juce::ChangeBroadcaster * )
 
 void EphemerisEditor::showLength( int kind )
 {
-    // A piece: 4 to 40 minutes; a concert or a night set: 20 minutes to 12 hours, its first two hours over most of the way.
+    // A piece: 4 to 40 minutes, or as long as the style's are (0); a concert or a night set: 20 minutes to 12 hours, its first two hours over most of the way.
     const juce::ScopedValueSetter<bool> quiet( m_syncing, true );
     m_lengthKind = kind;
     if ( kind != 0 )
@@ -2036,10 +2036,12 @@ void EphemerisEditor::showLength( int kind )
     }
     else
     {
-        m_length.setRange( 4.0, 40.0, 0.5 );
+        m_length.setRange( 0.0, 40.0, 0.5 );
         m_length.setSkewFactor( 1.0 );
-        m_length.textFromValueFunction = []( double v ) { return juce::String( v, 1 ) + " min"; };
-        m_length.setTooltip( "The piece's length (Compose piece makes it)" );
+        m_length.textFromValueFunction = []( double v )
+        { return v <= 0.0 ? juce::String( "by style" ) : juce::String( std::max( 4.0, v ), 1 ) + " min"; };
+        m_length.setTooltip( "The piece's length (Compose piece makes it); all the way down: as long as the style's "
+                             "pieces are, six to seventeen minutes, another with every seed" );
     }
     m_length.valueFromTextFunction = []( const juce::String &t ) { return t.getDoubleValue(); };
     const ParamStore &st = m_proc.store();

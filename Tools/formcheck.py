@@ -13,6 +13,10 @@ bounds stand around those numbers, and wide enough for a taste:
   runs 41 to 73 %, bass 33 to 54 %);
 - still: the longest stretch of bars in which no voice comes or goes.
 
+Since 01.01.2027 Doom's and Drift's roots may move as seldom as Cosmic's: recordings of Martin Stuertzer change theirs 0.2
+times a minute, and their bass stands on one root for nine tenths of the time. And Drift, whose two rows nothing can relieve at
+the peak, may stand still for 56 bars, twice the 26 or so after which the recordings change on average.
+
 usage: python Tools/formcheck.py [--exe RENDER] [--only STYLE] [--seeds N] [--each] [--jobs N]
 exit:  0 every median inside its bounds, 1 one outside, 2 no render tool, 77 no numpy (the harmony check's)
 """
@@ -31,10 +35,10 @@ SEEDS = 12
 # piece of its track's name.
 BOUNDS = {
     "Cosmic": {"roots": (0.02, 0.4), "row2 new": (20, 92), "lead new": (30, 90), "still": (12, 64)},
-    "Doom": {"roots": (0.1, 0.4), "row2 new": (20, 92), "lead new": (30, 90), "still": (12, 64)},
+    "Doom": {"roots": (0.02, 0.4), "row2 new": (20, 92), "lead new": (30, 90), "still": (12, 64)},
     "Melodic": {"roots": (0.12, 0.5), "row2 new": (20, 92), "lead new": (30, 90), "still": (12, 68)},
     "Modern": {"roots": (0.12, 0.5), "row2 new": (20, 92), "lead new": (30, 90), "still": (12, 60)},
-    "Drift": {"roots": (0.08, 0.45), "still": (12, 48)},
+    "Drift": {"roots": (0.02, 0.45), "still": (12, 56)},
 }
 LOW = ("row1", "drone")   # the voices whose lowest is the root
 UNIT = 4                # bars of a phrase

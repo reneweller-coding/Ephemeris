@@ -65,7 +65,7 @@ void Rack::setup( const ParamStore &p, uint64_t seed )
     m_shiftLog.assign( 1, { 0.0, 0 } );
     m_scaleLog.assign( 1, { 0.0, m_scale } );
     m_chordLog.assign( 1, { 0.0, 0 } );
-    m_still = false;
+    m_still = m_pedal = false;
     for ( int i = 0; i < Rows; ++i )
     {
         Row &r = m_rows[i];
@@ -633,6 +633,23 @@ int Rack::fitted( int index, const Row &r, int degree, int octave, double beat, 
     // is what rubs against the tonic's tones (D under E flat on VII, RackOp::Bed).
     const bool still = m_still && m_chordLog.back().second != 0, alone = still && index == 0;
     const int  chord = still && index > 0 ? 0 : m_chordLog.back().second;
+    // The pedal point: the bass plays its figure on the tonic under every chord that can stand over it, the tonic alone
+    // where the chord has the sixth, a semitone over its fifth.
+    if ( m_pedal && index == 0 && chord != 0 && overTonic( m_scale, chord, m_book.of( m_scale, chord ) ) )
+    {
+        const CoreTones up = coreTones( m_scale, chord, m_book.of( m_scale, chord ) );
+        bool            fifth = true;
+        for ( int k = 0; k < up.m_count; ++k )
+        {
+            const int iv = pitchClass( up.m_tone[k] - 7 );
+            fifth = fifth && iv != 1 && iv != 6 && iv != 11;
+        }
+        CoreTones ground;
+        ground.m_count = fifth ? 2 : 1;
+        ground.m_tone[0] = 0;
+        ground.m_tone[1] = 7;
+        return nearestOf( ground, scaleSemitones( m_scale, degree ) + 12 * octave );
+    }
     CoreTones  core = coreTones( m_scale, chord, alone ? ChordKindE::TRIAD : m_book.of( m_scale, chord ) );
     if ( alone && core.m_count == 3 )
     {
@@ -926,7 +943,10 @@ void Rack::run( Score &score, double endBeat )
                     r.m_turn = std::clamp( e.m_value, 0, 2 );
                     r.m_turnFrom = e.m_beat;
                     break;
-                case RackOpE::BED: m_still = e.m_value != 0; break;
+                case RackOpE::BED:
+                    m_still = e.m_value == 1;
+                    m_pedal = e.m_value == 2;
+                    break;
                 default: break;
                 }
             }

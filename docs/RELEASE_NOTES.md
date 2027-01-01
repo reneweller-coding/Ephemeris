@@ -1,5 +1,26 @@
 # Ephemeris release notes
 
+## Unreleased
+
+**Six courses instead of one form** (01.01.2027). Every piece used to last sixteen minutes, climb to its peak and stay there
+to the end. Now a piece takes one of six courses, weighted by its style: a rise, an arch with a calm end, a sequence that is
+there at once, one that enters late, an episode in a long space, a plateau. In the calm end the rows leave one by one, the
+chords of the beginning go by once more, and its wind and grains return. In a long opening the chords come first, then the
+Mellotron, then the sequence. The main sequence may begin alone with the bass
+entering under it, and the lead may come early, rest, and return at the peak. After recordings of Martin Stürtzer, Syndromeda
+and Thorsten Quaeschning (docs/research).
+
+**Pieces as long as their style** (01.01.2027). Piece Length starts at "by style": six to seventeen minutes, another with
+every seed. The slider still takes 4 to 40 minutes.
+
+**Chords of the school** (01.01.2027). More open fifths and suspended chords, fewer plain minor triads, more progressions, and
+in many pieces none at all. In about every fourth piece the bass holds its root while the chords move over it; in others the
+bass only sets out at the peak. Chords keep their thirds out of the depth in every key, where they sounded muddy.
+
+**Concerts in every key** (01.01.2027). All 256 factory concerts began in A minor. Each now has a key and a mode of its own, a
+concert's pieces change their mode as well as their key, and every third journey leads through all five styles. The same seeds
+give other pieces, and the factory concerts are other ones.
+
 ## 1.6.0 (30.12.2026): every voice in one harmony, drums in every style
 
 **Every voice on the same chord** (29.12.2026). The bass, the pads and the lead followed the chords, the counter rows played

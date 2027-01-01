@@ -141,8 +141,15 @@ int writeChords( Score &score, const PadPlan &plan, double from, double to, Rng 
                 for ( size_t k = 1; k < v.size(); ++k )
                     if ( v[k] - v[k - 1] == 1 ) cost += 12.0;
                 // 27.12.2026: under C3 a third is mud; the chord opens to the root, the fifth and the tenth there.
+                // (Up to E3 as well, and over the drone, 01.01.2027: in D, where the drone is D3, the third stood on it.)
                 for ( size_t k = 1; k < v.size(); ++k )
-                    if ( v[k - 1] < 48 && v[k] - v[k - 1] < 5 ) cost += 6.0;
+                    if ( v[k - 1] < 52 && v[k] - v[k - 1] < 5 ) cost += 6.0;
+                if ( !plan.m_drone.empty() )
+                    for ( int x : v )
+                    {
+                        const int held = droneNote( plan.m_keyRoot, rootShiftAt( plan.m_drone, s0 ) );
+                        if ( std::min( x, held ) < 52 && ( std::abs( x - held ) == 3 || std::abs( x - held ) == 4 ) ) cost += 6.0;
+                    }
                 // 28.12.2026: nor a whole tone under G#3, where it beats: between two voices, or beside the drone or its
                 // octave partial.
                 for ( size_t k = 1; k < v.size(); ++k )

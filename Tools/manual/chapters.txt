@@ -45,7 +45,8 @@ Style, key and scale choose the piece's character: Cosmic, Doom, Melodic, Modern
 style profiles with their own tempi, forms, layers and spaces. Beside them, three buttons choose what is
 composed: Piece -- a single piece; Concert -- pieces strung together into a concert that travels through
 related keys; Night set -- pieces in mixed styles, each mixed into the next as a DJ does it. Length is the
-length of what is chosen: a piece's 4 to 40 minutes, a concert's or a night set's 20 minutes to 12 hours. A
+length of what is chosen: a piece's 4 to 40 minutes -- or, all the way down, as long as the pieces of its
+style are --, a concert's or a night set's 20 minutes to 12 hours. A
 button composes what it names at once if what plays is something else; Compose names what it makes (Compose
 piece, Compose concert, Compose night set) and is lit while what plays is not what the buttons choose. The
 status row says what plays: a single piece, or a concert or a night set of so many pieces. With

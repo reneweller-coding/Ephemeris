@@ -69,11 +69,14 @@ const StyleChords &chordsOf( StyleE style )
         // Tools/ref_harmony.json; six recordings a style, so the measurement is rough and weighs no more than the guide).
         // 25.12.2026: Doom, Modern and Drift moved about half as often as their recordings (2.3, 3.4 and 1.4 changes a
         // minute against 3.5, 5.3 and 4.6); they come towards them, Modern with chords of two bars as well.
-        { { 0.60f, 0.22f, 0.10f, 0.08f }, 8, 16, 0.75f },   // Cosmic: 94 % of the time on i, 5 of 6 static
-        { { 0.25f, 0.43f, 0.27f, 0.05f }, 4, 8, 0.45f },    // Doom: pendulums and loops, chords of about 4.5 bars
-        { { 0.15f, 0.37f, 0.30f, 0.18f }, 4, 8, 0.45f },    // Melodic: mostly pendulums (4 bars at least: hypnosis)
-        { { 0.32f, 0.37f, 0.17f, 0.14f }, 2, 8, 0.50f },    // Modern: a third of the time on i, chords of 2 to 4 bars
-        { { 0.32f, 0.46f, 0.22f, 0.00f }, 4, 8, 0.55f },    // Drift: pendulums, chords of about 4 bars
+        // 01.01.2027, by the living school (docs/research): the bass stands on i for 91 % of the time in 17 pieces of
+        // Stuertzer, for 81 in 23 of Syndromeda, for 64 in 8 of Quaeschning and Schnauss -- here it was 78 in Cosmic, but
+        // 69 in Doom and 55 in Drift, the two still ones. They stand more now; Melodic and Modern have more loops.
+        { { 0.55f, 0.22f, 0.15f, 0.08f }, 8, 16, 0.75f },   // Cosmic: one chord, or two or three in long spans
+        { { 0.45f, 0.35f, 0.17f, 0.03f }, 8, 16, 0.55f },   // Doom: one chord and its relatives, slow
+        { { 0.12f, 0.28f, 0.45f, 0.15f }, 4, 8, 0.45f },    // Melodic: loops, a chord every four to eight bars
+        { { 0.20f, 0.28f, 0.38f, 0.14f }, 2, 8, 0.50f },    // Modern: loops, chords of two bars as well
+        { { 0.50f, 0.34f, 0.16f, 0.00f }, 8, 16, 0.55f },   // Drift: mostly one chord
     };
     return Styles[styleIndex( style )];
 }
@@ -121,14 +124,29 @@ const std::vector<Weighted> &pendulumsOf( int scale )
 const std::vector<Weighted> &loopsOf( int scale )
 {
     static const std::vector<Weighted> Modes[Scales] = {
-        { { { 0, 5, 6 }, 0.25f },
-          { { 0, 6, 5 }, 0.20f },
-          { { 0, 3, 5 }, 0.15f },
-          { { 0, 2, 6 }, 0.10f },
-          { { 0, 5, 2, 6 }, 0.15f },
-          { { 0, 6, 5, 6 }, 0.10f },
-          { { 0, 2, 3, 2 }, 0.05f } },                                                   // Aeolian
-        { { { 0, 3, 6 }, 0.45f }, { { 0, 6, 3 }, 0.30f }, { { 0, 2, 6 }, 0.25f } },      // Dorian
+        // (01.01.2027: seven loops until then, mostly of VI and VII. The chord sets named for Quaeschning and Schnauss are
+        // i, III, iv, v, VI, VII without a major dominant or a leading tone; a degree twice in a row is held longer.)
+        { { { 0, 5, 6 }, 0.10f },
+          { { 0, 6, 5 }, 0.08f },
+          { { 0, 3, 5 }, 0.07f },
+          { { 0, 2, 6 }, 0.05f },
+          { { 0, 5, 2, 6 }, 0.11f },
+          { { 0, 6, 5, 6 }, 0.05f },
+          { { 0, 2, 3, 2 }, 0.03f },
+          { { 0, 5, 3, 6 }, 0.11f },
+          { { 0, 5, 3, 3 }, 0.07f },
+          { { 0, 6, 5, 4 }, 0.06f },
+          { { 0, 4, 3, 6 }, 0.06f },
+          { { 0, 2, 3, 5 }, 0.07f },
+          { { 0, 6, 3, 5 }, 0.06f },
+          { { 0, 3, 2, 0 }, 0.04f },
+          { { 0, 5, 3, 5 }, 0.04f } },   // Aeolian
+        { { { 0, 3, 6 }, 0.25f },
+          { { 0, 6, 3 }, 0.20f },
+          { { 0, 2, 6 }, 0.12f },
+          { { 0, 4, 3, 0 }, 0.15f },
+          { { 0, 2, 3, 3 }, 0.14f },
+          { { 0, 6, 2, 3 }, 0.14f } },                                                   // Dorian
         { { { 0, 1, 0, 6 }, 0.50f }, { { 0, 1, 6 }, 0.30f }, { { 0, 6, 5 }, 0.20f } },   // Phrygian
         { { { 0, 5, 3 }, 0.50f }, { { 0, 3, 5 }, 0.50f } },                              // Harmonic minor
         { { { 0, 4, 2 }, 0.50f }, { { 0, 2, 4 }, 0.30f }, { { 0, 3, 4 }, 0.20f } },      // Pentatonic
@@ -372,13 +390,24 @@ int underTonic( int scale, int degree, ChordKindE tonic )
     return 0;
 }
 
+bool overTonic( int scale, int degree, ChordKindE kind )
+{
+    const CoreTones core = coreTones( scale, degree, kind );
+    for ( int k = 0; k < core.m_count; ++k )
+    {
+        const int iv = pitchClass( core.m_tone[k] );
+        if ( iv == 1 || iv == 6 || iv == 11 ) return false;
+    }
+    return true;
+}
+
 ChordKindE ChordBook::of( int scale, int degree ) const
 {
     const int n = scaleSize( scale );
     return m_kind[std::clamp( scale, 0, Scales - 1 )][( ( degree % n ) + n ) % n];
 }
 
-ChordBook drawChordBook( uint64_t seed )
+ChordBook drawChordBook( uint64_t seed, StyleE style )
 {
     static_assert( Scales == sizeof( ChordBook::m_kind ) / sizeof( ChordBook::m_kind[0] ) );
     ChordBook book;
@@ -387,7 +416,7 @@ ChordBook drawChordBook( uint64_t seed )
         {
             Rng rng;   // (one of its own for every chord: a further mode in a piece moves no other)
             rng.seed( mixSeed( seed, static_cast<uint64_t>( 16 * scale + d + 1 ) ) );
-            book.m_kind[scale][d] = drawChordKind( scale, d, false, rng );
+            book.m_kind[scale][d] = drawChordKind( scale, d, false, rng, style );
         }
     return book;
 }
@@ -480,7 +509,7 @@ std::vector<std::pair<double, int>> drawChordTrack( StyleE style, int scale, dou
     return out;
 }
 
-ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng )
+ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng, StyleE style )
 {
     using KT = ChordKindE;
     static const std::vector<KT> kinds = { KT::FIFTH, KT::TRIAD,   KT::SUS2,  KT::SUS4,
@@ -490,8 +519,19 @@ ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng )
     // 29.12.2026: half the chords plain triads and fewer suspensions, which every row now plays as well (coreTones).
     // With the drone and the rows on top the minor seventh chords and those of four tones were 38 % of the time; in
     // pieces of Jarre and Vangelis they are 9 %.
-    static const std::vector<float> Pads = { 0.12f, 0.46f, 0.07f, 0.04f, 0.11f, 0.02f, 0.05f, 0.13f };
-    std::vector<float>              w = choir ? Choir : Pads;
+    // 01.01.2027: by style, and with the open chords back. In 48 pieces of the living school the plain minor triad is the
+    // rarest of them (3 % of the time at Stuertzer, 9 at Quaeschning, 14 at Syndromeda), the chords are open fifths (32
+    // to 44 %) and suspended ones (39 % at Stuertzer, sus4 before sus2; 18 at Quaeschning, all sus2; 9 at Syndromeda);
+    // here minor triads were 25 to 36 % and suspensions 2 to 7. A little of the triad stays: it is what the ear knows.
+    static const std::vector<float> Pads[] = {
+        // fifth  triad  sus2   sus4   add9   quart. stack  seventh
+        { 0.20f, 0.25f, 0.15f, 0.12f, 0.11f, 0.04f, 0.03f, 0.10f },   // Cosmic
+        { 0.26f, 0.15f, 0.15f, 0.22f, 0.06f, 0.08f, 0.00f, 0.08f },   // Doom
+        { 0.10f, 0.32f, 0.17f, 0.05f, 0.16f, 0.01f, 0.07f, 0.12f },   // Melodic
+        { 0.12f, 0.22f, 0.20f, 0.06f, 0.16f, 0.02f, 0.09f, 0.13f },   // Modern
+        { 0.18f, 0.18f, 0.18f, 0.17f, 0.11f, 0.08f, 0.04f, 0.06f },   // Drift
+    };
+    std::vector<float> w = choir ? Choir : Pads[styleIndex( style )];
     // The seventh as the guide has it: a major seventh held over VI; elsewhere a little less often.
     const int n = scaleSize( scale );
     if ( ( ( degree % n ) + n ) % n != 5 ) w[7] *= 0.4f;
@@ -562,11 +602,14 @@ std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<doub
                                                 const std::vector<std::pair<double, int>> &shifts,
                                                 const std::vector<std::pair<double, int>> &chords,
                                                 const std::vector<std::pair<double, int>> &scales,
-                                                const std::vector<std::pair<double, int>> &kinds, int scale )
+                                                const std::vector<std::pair<double, int>> &kinds, int scale,
+                                                const std::vector<std::pair<double, int>> *bed,
+                                                const std::vector<std::pair<double, int>> *above )
 {
     std::vector<double> at;
-    for ( const auto *list : { &keys, &shifts, &chords, &scales } )
-        for ( const auto &e : *list ) at.push_back( std::max( 0.0, e.first ) );
+    for ( const auto *list : { &keys, &shifts, &chords, &scales, bed } )
+        if ( list != nullptr )
+            for ( const auto &e : *list ) at.push_back( std::max( 0.0, e.first ) );
     std::sort( at.begin(), at.end() );
     std::vector<std::pair<double, int>> out;
     for ( double b : at )
@@ -577,8 +620,14 @@ std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<doub
         const CoreTones core =
             coreTones( mode, degree,
                        kinds.empty() ? ChordKindE::TRIAD : static_cast<ChordKindE>( rootShiftAt( kinds, b ) ) );
-        const int above = pitchClass( shift + core.m_tone[0] - key );
-        const int root = key + ( core.has( key - shift ) ? 0 : ( above > 6 ? above - 12 : above ) );
+        bool rubs = false;
+        if ( bed != nullptr && above != nullptr )
+        {
+            const CoreTones over = coreTones( mode, rootShiftAt( *bed, b ), static_cast<ChordKindE>( rootShiftAt( *above, b ) ) );
+            rubs = over.has( key - shift + 1 ) || over.has( key - shift - 1 );
+        }
+        const int up = pitchClass( shift + core.m_tone[0] - key );
+        const int root = key + ( core.has( key - shift ) && !rubs ? 0 : ( up > 6 ? up - 12 : up ) );
         if ( out.empty() || out.back().second != root ) out.push_back( { b, root } );
     }
     return out;

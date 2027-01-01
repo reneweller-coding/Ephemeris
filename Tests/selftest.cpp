@@ -609,6 +609,46 @@ void testForm()
         }
     }
     check( bad == 0, "every form follows the grammar", fmt( "%d of %d bad %s", bad, pieces, why.c_str() ) );
+
+    // The courses (01.01.2027): every style takes at least four of them, as its weights have it; the sequence enters at
+    // many places; an afterglow lies between the last peak and the coda, and an early lead comes back at the peak.
+    int         least = Courses, strays = 0, misplaced = 0, glows = 0, early = 0;
+    double      soonest = 1.0, latest = 0.0;
+    std::string text;
+    for ( int st = 0; st < static_cast<int>( StyleE::COUNT ); ++st )
+    {
+        const StyleProfile &prof = styleProfile( static_cast<StyleE>( st ) );
+        int                 seen[Courses] = {};
+        for ( uint64_t seed = 1; seed <= 200; ++seed )
+        {
+            Rng rng;
+            rng.seed( 7919 * seed );
+            const PieceForm f = drawForm( prof, 0.5 * ( prof.m_minutesLow + prof.m_minutesHigh ), 110.0, rng );
+            ++seen[static_cast<int>( f.m_course )];
+            strays += prof.m_courses[static_cast<size_t>( f.m_course )] <= 0.0f;
+            const double enters = f.find( SectionTypeE::ENTRY, 0 )->m_beat / f.m_lengthBeats;
+            soonest = std::min( soonest, enters );
+            latest = std::max( latest, enters );
+            const size_t n = f.m_sections.size();
+            if ( const Section *glow = f.afterglow() )
+            {
+                ++glows;
+                misplaced += n < 3 || glow != &f.m_sections[n - 2] || f.m_sections[n - 3].m_type != SectionTypeE::PEAK;
+            }
+            for ( int ph = 0; ph < static_cast<int>( f.m_phaseBpm.size() ); ++ph )
+                early += f.find( SectionTypeE::LEAD, ph ) != nullptr && f.plateau( ph ) == nullptr;
+        }
+        int kinds = 0;
+        for ( int k : seen ) kinds += k > 0;
+        least = std::min( least, kinds );
+        text += fmt( "%s%d", st ? "/" : "", kinds );
+    }
+    check( least >= 4 && strays == 0, "every style takes several courses, and only its own",
+           fmt( "%s courses, %d others", text.c_str(), strays ) );
+    check( soonest < 0.03 && latest > 0.2, "the sequence enters at once in one piece and late in another",
+           fmt( "%.0f .. %.0f %% of the piece", 100.0 * soonest, 100.0 * latest ) );
+    check( glows > 300 && misplaced == 0 && early > 50, "afterglows before the coda, leads before the peak",
+           fmt( "%d afterglows of 1000, %d misplaced, %d early leads", glows, misplaced, early ) );
 }
 
 /** Conjunctions as form boundaries (Form.h): builds end where their row meets the bass row, the grammar holds. */
@@ -897,14 +937,17 @@ void testPerform()
     base.parseText( "compose.style=Melodic compose.pick_sounds=0 drone.level=-60 tape.level=-60 strings.level=-60 "
                     "lead.level=-60 atmos.level=-60 drums.level=-60 poly.level=-60" );
     const Score score = composePiece( base, 5, 4.0 );
-    auto        render = [&]( const char *setting )
+    double      peak = 96.0;   // in the last build
+    for ( const Marker &m : score.m_markers )
+        if ( m.m_text.rfind( "Aufbau", 0 ) == 0 ) peak = m.m_beat + 16.0;
+    auto render = [&]( const char *setting )
     {
         Engine e;
         e.params().copyValuesFrom( base );
         e.params().parseText( setting );
         e.prepare( 48000.0, 256 );
         e.load( score );
-        e.seek( 96.0 );
+        e.seek( peak );
         std::vector<float> out;
         std::vector<float> L( 256 ), R( 256 );
         for ( int done = 0; done < 48000 * 10; done += 256 )
@@ -1716,7 +1759,8 @@ void testHarmony()
     }
 
     // Pieces: the bass follows the chord, the transposer only moves by +7, +5, -3, the drone stays, the end is open.
-    int badMoves = 0, droneOff = 0, shifted = 0, fifthEnds = 0, ends = 0;
+    int         badMoves = 0, droneOff = 0, shifted = 0, fifthEnds = 0, ends = 0;
+    std::string droneAt;
     for ( int seed = 1; seed <= 10; ++seed )
     {
         ParamStore p;
@@ -1740,11 +1784,23 @@ void testHarmony()
                 // On the centre while that is a tone of the chord, else on the chord's root (droneRoots, 29.12.2026).
                 const int       off = pitchClass( n.m_pitch - sc.m_keyRoot - keyAt( n.m_beat ) );
                 const int       shift = sc.rootAt( n.m_beat ) - keyAt( n.m_beat );
+                const int       apart = sc.chordAt( n.m_beat ) - sc.harmonyAt( n.m_beat );   // (the bass's an octave down)
                 const CoreTones core = coreTones( sc.scaleAt( n.m_beat, 0 ), sc.chordAt( n.m_beat ),
-                                                  sc.chordAt( n.m_beat ) != sc.harmonyAt( n.m_beat )
-                                                      ? ChordKindE::TRIAD   // a bed that stands still
+                                                  apart % scaleSize( sc.scaleAt( n.m_beat, 0 ) ) != 0
+                                                      ? ChordKindE::TRIAD   // a bed that stands still, a pedal point
                                                       : static_cast<ChordKindE>( sc.kindAt( n.m_beat ) ) );
-                if ( off != ( core.has( -shift ) ? 0 : pitchClass( shift + core.m_tone[0] ) ) ) ++droneOff;
+                // (Nor a semitone beside a tone of the chords that go over a pedal point, 01.01.2027.)
+                const CoreTones over = coreTones( sc.scaleAt( n.m_beat, 0 ), sc.harmonyAt( n.m_beat ),
+                                                  static_cast<ChordKindE>( sc.kindAt( n.m_beat ) ) );
+                const bool      stays = core.has( -shift ) && !over.has( 1 - shift ) && !over.has( -1 - shift );
+                if ( off != ( stays ? 0 : pitchClass( shift + core.m_tone[0] ) ) )
+                {
+                    if ( droneOff++ == 0 )
+                        droneAt = fmt( "the first at beat %.0f: %d over the key, shift %d, the bass's degree %d, the "
+                                       "chords' %d, kind %d, mode %d",
+                                       n.m_beat, off, shift, sc.chordAt( n.m_beat ), sc.harmonyAt( n.m_beat ),
+                                       sc.kindAt( n.m_beat ), sc.scaleAt( n.m_beat, 0 ) );
+                }
             }
         for ( const auto &e : sc.m_scaleShifts ) shifted += e.second != sc.m_scaleShifts.front().second ? 1 : 0;
         // The last chord of the piece: the open fifth on the centre.
@@ -1767,7 +1823,7 @@ void testHarmony()
     check( badMoves == 0, "the transposer moves only by a fifth up, a fourth up or a minor third down",
            fmt( "%d other moves", badMoves ) );
     check( droneOff == 0, "the drone stays on the centre while the chord has it, else it goes along with the root",
-           fmt( "%d drone notes elsewhere", droneOff ) );
+           fmt( "%d drone notes elsewhere; %s", droneOff, droneAt.c_str() ) );
     check( ends >= 3 && fifthEnds == ends, "the piece ends on the open fifth", fmt( "%d of %d", fifthEnds, ends ) );
     check( shifted > 0, "a parallel change of mode at some peak", fmt( "%d changes of mode in ten pieces", shifted ) );
 }
@@ -2287,8 +2343,11 @@ void testLayerMoves()
                     }
                     if ( r.m_op != RackOpE::STOP || !on[static_cast<size_t>( r.m_row )] ) continue;
                     on[static_cast<size_t>( r.m_row )] = false;
-                    // (In the coda they go for good, one after the other.)
-                    if ( border( r.m_beat ) || sectionAt( r.m_beat ).rfind( "Ausklang", 0 ) == 0 ) continue;
+                    // (In the coda and in the afterglow before it they go for good, one after the other.)
+                    if ( border( r.m_beat ) || sectionAt( r.m_beat ).rfind( "Ausklang", 0 ) == 0 ||
+                         ( s.m_markers.size() > 1 && sectionAt( r.m_beat ).rfind( "Abbau", 0 ) == 0 &&
+                           r.m_beat >= s.m_markers[s.m_markers.size() - 2].m_beat ) )
+                        continue;
                     double back = -1.0;
                     for ( const RackEvent &later : s.m_rack )
                         if ( back < 0.0 && later.m_row == r.m_row && later.m_op == RackOpE::START &&
@@ -2793,12 +2852,22 @@ void testAddon()
     // In a piece: the bass comes in from afar, and events sound in the stages without a sequence.
     ParamStore p;
     p.parseText( "compose.style=Cosmic" );
-    const Score sc = composePiece( p, 21, 14.0 );
-    double      entry = -1.0, atmoEnd = -1.0;
-    for ( size_t m = 0; m + 1 < sc.m_markers.size(); ++m )
+    Score  sc;
+    double entry = -1.0, atmoEnd = -1.0;
+    // (A piece with an atmosphere of a minute and the bass in first: since 01.01.2027 not every one has them.)
+    for ( uint64_t seed = 21; seed < 60; ++seed )
     {
-        if ( sc.m_markers[m].m_text.rfind( "Einsatz", 0 ) == 0 && entry < 0.0 ) entry = sc.m_markers[m].m_beat;
-        if ( sc.m_markers[m].m_text.rfind( "Atmo", 0 ) == 0 ) atmoEnd = sc.m_markers[m + 1].m_beat;
+        sc = composePiece( p, seed, 14.0 );
+        entry = atmoEnd = -1.0;
+        for ( size_t m = 0; m + 1 < sc.m_markers.size(); ++m )
+        {
+            if ( sc.m_markers[m].m_text.rfind( "Einsatz", 0 ) == 0 && entry < 0.0 ) entry = sc.m_markers[m].m_beat;
+            if ( sc.m_markers[m].m_text.rfind( "Atmo", 0 ) == 0 ) atmoEnd = sc.m_markers[m + 1].m_beat;
+        }
+        bool bassFirst = false;
+        for ( const RackEvent &e : sc.m_rack )
+            bassFirst = bassFirst || ( e.m_row == 0 && e.m_op == RackOpE::START && std::fabs( e.m_beat - entry ) < 1e-6 );
+        if ( bassFirst && atmoEnd >= 128.0 ) break;
     }
     const int dist = p.id( ModuleE::ROW, 0, row::DISTANCE );
     auto      distAt = [&]( double b )
@@ -3698,7 +3767,8 @@ void testSounds()
     {
         // Within a piece no two rows from one group (23.12.2026).
         int    pieces = 0, twice = 0;
-        double highest = 0.0;   // of the pieces' leads and guitars, each one's mean
+        double      highest = 0.0;   // of the pieces' leads and guitars, each one's mean
+        std::string where;
         for ( const char *style : { "Cosmic", "Doom", "Melodic", "Modern", "Drift" } )
             for ( uint64_t seed = 1; seed <= 12; ++seed )
             {
@@ -3710,9 +3780,14 @@ void testSounds()
                 for ( const PartE part : { PartE::LEAD, PartE::GUITAR } )
                 {
                     double sum = 0.0, length = 0.0;
+                    int    notes = 0;
                     for ( const NoteEvent &n : made.m_notes )
-                        if ( n.m_part == part ) sum += n.m_length * n.m_pitch, length += n.m_length;
-                    if ( length > 0.0 ) highest = std::max( highest, sum / length );
+                        if ( n.m_part == part ) sum += n.m_length * n.m_pitch, length += n.m_length, ++notes;
+                    // (Two calls of two notes before the sequence are no line with a register of its own.)
+                    if ( notes < 8 || sum / length <= highest ) continue;
+                    highest = sum / length;
+                    where = fmt( "%s, seed %d, %s", style, static_cast<int>( seed ),
+                                 part == PartE::LEAD ? "lead" : "guitar" );
                 }
                 for ( const SoundPick &k : made.m_sounds )
                     if ( k.m_module == static_cast<int>( ModuleE::VOICE ) )
@@ -3723,7 +3798,8 @@ void testSounds()
                 ++pieces;
                 twice += std::adjacent_find( groups.begin(), groups.end() ) != groups.end();
             }
-        check( highest <= 68.0, "no piece's lead or guitar lies over G#4 on average", fmt( "at most %.1f", highest ) );
+        check( highest <= 68.0, "no piece's lead or guitar lies over G#4 on average",
+               fmt( "at most %.1f (%s)", highest, where.c_str() ) );
         check( twice == 0, "every row of a piece from a group of its own", fmt( "%d of %d pieces", twice, pieces ) );
     }
     check( synths == 6 && bassFits && main >= 0, "a preset for every synth, the bass from a bass group",

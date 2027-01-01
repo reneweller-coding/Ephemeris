@@ -46,6 +46,9 @@ STYLES = [
     ("Melodic", ["--minutes", "12", "--score-only", "--set", "compose.style=Melodic"], 1.5, 4, 2.5),
     ("Modern", ["--minutes", "12", "--score-only", "--set", "compose.style=Modern"], 1.5, 3, 1.5),
     ("Drift", ["--minutes", "12", "--score-only", "--set", "compose.style=Drift"], 1.5, 3, 1.5),
+    # Other keys and modes (01.01.2027: until then every check began in A Aeolian, and in D the thirds lay too low).
+    ("Modern in D", ["--score-only", "--set", "compose.style=Modern; compose.scale=Phrygian; compose.key=D"], 1.5, 3, 1.5),
+    ("Melodic in F", ["--score-only", "--set", "compose.style=Melodic; compose.scale=Harmonic Minor; compose.key=F"], 1.5, 4, 2.5),
 ]
 # The bass: the first group of parts of which the score has one. And the limits of the two shares, in per cent.
 BASS = [("drone",), ("row1",)]

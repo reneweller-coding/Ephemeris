@@ -18,10 +18,30 @@
 #include "eph/compose/GestureEngine.h"
 #include "eph/Params.h"
 #include "eph/synth/TapeKeys.h"
+#include <array>
 #include <vector>
 
 namespace eph
 {
+
+/**
+ * @brief The courses a piece can take (Form.h, 01.01.2027). Until then every piece of every style had the one course of
+ *        the Rise: the atmosphere, the bass, the rows, the lead, the peak and the coda behind it. Of 27 endings of
+ *        pieces of the living school that reviewers describe two thirds are calm, and the calm is 18 to 36 % of the
+ *        piece; its first sequence comes at once in every ninth piece and after a quarter of it in half of them
+ *        (docs/research/Arrangement-und-Akkorde-2027-01-01.md).
+ */
+enum class CourseE : uint8_t
+{
+    RISE,      ///< growing to the end: the peak runs into the coda
+    ARCH,      ///< growing, and a long way down: after the peak the rows leave one by one
+    AT_ONCE,   ///< the sequence from the first bars
+    LATE,      ///< a quarter of the piece and more without a row, then one long sequence
+    EPISODE,   ///< the sequence an episode between two calm parts
+    PLATEAU,   ///< early at its height, long there, longer still on the way down
+    COUNT
+};
+constexpr int Courses = static_cast<int>( CourseE::COUNT );   ///< how many courses there are
 
 /** @brief One style profile. */
 struct StyleProfile
@@ -57,6 +77,9 @@ struct StyleProfile
     float            m_peakLufs = -12.0f;    ///< what a piece's loudest part should measure (26.09.2026, Leveler.h)
     float            m_stillBars = 40.0f;    ///< how long the same layers may play on before one moves (25.12.2026)
     float            m_evenChance = 0.0f;    ///< chance that all rows are as long as the bar (25.12.2026)
+    std::array<float, Courses> m_courses = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };   ///< the courses' weights (Course)
+    float                      m_earlyLead = 0.0f;   ///< chance that the lead comes after the first build already
+    float m_mainFirst = 0.0f;   ///< chance that a phase begins with its main sequence, the bass joining it
     // The night sets (25.09.2026, composeNightSet): a piece that overlaps its neighbours as a DJ mixes two tracks.
     int  m_introBars = 0;      ///< the atmosphere before the first phase in bars (0: introShare)
     int  m_entryBars = 0;      ///< the first phase's entry (the bass alone) in bars (0: its share)

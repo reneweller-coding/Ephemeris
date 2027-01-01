@@ -36,8 +36,8 @@ constexpr double Tail = 20.0;         ///< s after the end, for the rooms (eph_r
 constexpr int    Singers = 6;         ///< the tape choir's singers per key (eph_render's)
 /** @brief The panel's "What": a piece, or a concert of so many minutes. */
 const double ConcertMinutes[] = { 0.0, 30.0, 60.0, 90.0, 120.0, 180.0 };
-/** @brief The panel's piece lengths, minutes (compose.piece_minutes). */
-const double PieceMinutes[] = { 10.0, 16.0, 20.0, 25.0, 30.0, 40.0 };
+/** @brief The panel's piece lengths, minutes (compose.piece_minutes); 0: as long as the style's pieces are. */
+const double PieceMinutes[] = { 0.0, 10.0, 16.0, 20.0, 25.0, 30.0, 40.0 };
 
 /** @brief A saved set as the table shows it. */
 struct Saved
@@ -61,7 +61,7 @@ struct Row
 struct Setup
 {
     std::uint64_t m_seed = 1;             ///< the seed
-    double        m_minutes = 16.0;       ///< a piece's length
+    double        m_minutes = 0.0;        ///< a piece's length (0: the style's)
     double        m_concert = 0.0;        ///< a concert's length (0: a piece)
     eph::Curation m_curation;             ///< the rerolls
     bool          m_soundsKept = false;   ///< the knobs hold the composer's sounds (a saved set)
@@ -85,7 +85,7 @@ bool knobsOf( eph::ParamStore &p, const Row &row, const renderkit::Request &r, s
     {
         p.set( p.id( ModuleE::COMPOSE, 0, compose::STYLE ), static_cast<float>( row.m_style ) );
         out.m_seed = seed;
-        out.m_minutes = PieceMinutes[std::clamp( r.option( "piece", 1 ), 0, 5 )];
+        out.m_minutes = PieceMinutes[std::clamp( r.option( "piece", 0 ), 0, 6 )];
         out.m_concert = ConcertMinutes[std::clamp( r.option( "what" ), 0, 5 )];
         if ( row.m_mix )
         {
@@ -390,8 +390,8 @@ public:
                  { "piece",
                    "Piece",
                    "A single piece's length (compose.piece_minutes); a concert's pieces take their own.",
-                   { "10 min", "16 min", "20 min", "25 min", "30 min", "40 min" },
-                   1,
+                   { "By style", "10 min", "16 min", "20 min", "25 min", "30 min", "40 min" },
+                   0,
                    true } };
     }
     bool applies( const renderkit::Item &item, const juce::String &key ) const override
@@ -439,8 +439,11 @@ public:
         const int                what = std::clamp( r.option( "what" ), 0, 5 );
         juce::String s = juce::String( eph::StyleNames[rw->m_style] ) + ", " + juce::String( prof.m_bpmLow, 0 ) +
                          " .. " + juce::String( prof.m_bpmHigh, 0 ) + " BPM\n";
+        const double minutes = PieceMinutes[std::clamp( r.option( "piece", 0 ), 0, 6 )];
         if ( what == 0 )
-            s << "A piece of about " << juce::String( PieceMinutes[std::clamp( r.option( "piece", 1 ), 0, 5 )], 0 )
+            s << "A piece of "
+              << ( minutes > 0.0 ? "about " + juce::String( minutes, 0 )
+                                 : juce::String( prof.m_minutesLow, 0 ) + " to " + juce::String( prof.m_minutesHigh, 0 ) )
               << " minutes, twenty seconds of its rooms after it";
         else
             s << "A concert of " << juce::String( ConcertMinutes[what], 0 ) << " minutes, from "

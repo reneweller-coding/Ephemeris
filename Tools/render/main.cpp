@@ -43,7 +43,7 @@ void usage()
 {
     std::printf(
         "eph_render %s\n"
-        "  --bars N         length in bars (default: compose.piece_minutes)\n"
+        "  --bars N         length in bars (default: compose.piece_minutes, 0: the style's)\n"
         "  --minutes M      length in minutes\n"
         "  --bpm B          tempo (sets compose.bpm)\n"
         "  --seed S         seed of everything drawn (default 1)\n"
@@ -328,7 +328,8 @@ int main( int argc, char **argv )
         score.m_keyRoot = p.getInt( p.id( ModuleE::COMPOSE, 0, compose::KEY ) );
         if ( bars <= 0.0 )
         {
-            const double mins = minutes > 0.0 ? minutes : p.get( p.id( ModuleE::COMPOSE, 0, compose::PIECE_MINUTES ) );
+            const double knob = p.get( p.id( ModuleE::COMPOSE, 0, compose::PIECE_MINUTES ) );
+            const double mins = minutes > 0.0 ? minutes : ( knob > 0.0 ? knob : 16.0 );
             // Bars from minutes at the mean tempo, so a ramp does not change the length much.
             const double meanBpm = rampTo > 0.0 ? 0.5 * ( bpm + rampTo ) : bpm;
             bars = std::max( 1.0, std::floor( mins * meanBpm / BeatsPerBar + 0.5 ) );

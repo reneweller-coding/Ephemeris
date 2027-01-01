@@ -88,7 +88,8 @@ const ParamDesc ComposeParams[compose::COUNT] = {
     { "key", "Key", "", 0.0f, 11.0f, 9.0f, CurveE::CHOICE, KeyNames },
     { "scale", "Scale", "", 0.0f, 7.0f, 0.0f, CurveE::CHOICE, ScaleNames },
     { "style", "Style", "", 0.0f, 4.0f, 0.0f, CurveE::CHOICE, StyleNames },
-    { "piece_minutes", "Piece Length", "min", 4.0f, 40.0f, 16.0f, CurveE::LINEAR },
+    { "piece_minutes", "Piece Length", "min", 0.0f, 40.0f, 0.0f,
+      CurveE::LINEAR },   // 0: as long as the style's pieces are (01.01.2027; 16 minutes for every style until then)
     { "style_tempo", "Style Tempo", "", 0.0f, 1.0f, 1.0f, CurveE::TOGGLE },
     { "concert_minutes", "Concert Length", "min", 0.0f, 720.0f, 0.0f,
       CurveE::LINEAR },   // up to a night of twelve hours

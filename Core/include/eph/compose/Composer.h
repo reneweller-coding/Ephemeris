@@ -7,8 +7,8 @@
  * 1. the form (Form.h): sections, lengths, energy, the tempo and key of every sequence phase;
  * 2. the rack: a bass row, counter rows of the profile's lengths, a transposer row; every phase draws
  *    new patterns; rows come in one by one through the builds (the instrumentation matrix of PLAN 6.3),
- *    all play at the peak, the counters leave in the breakdown, everything stops in the bridge and the
- *    coda;
+ *    all play at the peak, the counters leave in the breakdown -- one by one in the afterglow behind the last
+ *    peak --, everything stops in the bridge and the coda;
  * 3. what follows the rack's roots: the drone throughout, the tape keys' chords from the second build,
  *    the string machine at the peak and in the breakdown, the lead in its section and at the peak, all
  *    with the profile's chances;
@@ -42,7 +42,7 @@ struct StyleProfile;
  * @brief Writes one piece.
  * @param[in] p         parameters (compose.style, key, scale, bpm or the profile's tempo, the voices)
  * @param[in] seed      the piece's seed
- * @param[in] minutes   its length
+ * @param[in] minutes   its length; 0: drawn from the profile's range, as in a concert
  * @param[in] keyShift  semitones from compose.key (a concert moves from piece to piece)
  * @param[in] curation  rerolls, or null
  * @param[in] unit      prefix of this piece's units in @p curation ("" alone, "piece2." in a concert)

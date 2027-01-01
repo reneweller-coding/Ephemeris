@@ -183,10 +183,11 @@ struct ChordBook
 
 /**
  * @brief Draws a piece's chord kinds.
- * @param[in] seed  the seed of the pads' unit
+ * @param[in] seed   the seed of the pads' unit
+ * @param[in] style  the style whose chords they are
  * @return the table
  */
-ChordBook drawChordBook( uint64_t seed );
+ChordBook drawChordBook( uint64_t seed, StyleE style );
 
 /**
  * @brief Draws a kind for a chord on @p degree: plain triads for a choir (@p choir), the whole vocabulary otherwise.
@@ -194,9 +195,20 @@ ChordBook drawChordBook( uint64_t seed );
  * @param[in]     degree  the chord's degree
  * @param[in]     choir   true for a choir
  * @param[in,out] rng     the random stream
+ * @param[in]     style   the style, whose pads have chords of their own (01.01.2027)
  * @return the kind drawn
  */
-ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng );
+ChordKindE drawChordKind( int scale, int degree, bool choir, Rng &rng, StyleE style = StyleE::COSMIC );
+
+/**
+ * @brief Whether the chord on @p degree can stand over the tonic in the bass (a pedal point, RackOpE::BED 2): none of its
+ *        tones a semitone or a tritone from it.
+ * @param[in] scale   the mode
+ * @param[in] degree  the chord's degree
+ * @param[in] kind    the chord's kind
+ * @return true when it can
+ */
+bool overTonic( int scale, int degree, ChordKindE kind );
 
 /**
  * @brief The tones of a chord in semitones above the centre (may pass the octave; the open fifth doubles its
@@ -257,13 +269,18 @@ std::pair<int, int> drawKeyAndScale( StyleE style, Rng &rng );
  * @param[in] scales  the scale over time
  * @param[in] kinds   the chords' kinds over time (planChordKinds; empty: triads)
  * @param[in] scale   the scale where @p scales is empty
+ * @param[in] bed     the degrees of the chords above it where they are others than @p chords (a pedal point, 01.01.2027):
+ *                    the drone leaves a key's tone a semitone beside one of theirs as well; null: the same chords
+ * @param[in] above   their kinds
  * @return (beat, semitones) at every change
  */
 std::vector<std::pair<double, int>> droneRoots( const std::vector<std::pair<double, int>> &keys,
                                                 const std::vector<std::pair<double, int>> &shifts,
                                                 const std::vector<std::pair<double, int>> &chords,
                                                 const std::vector<std::pair<double, int>> &scales,
-                                                const std::vector<std::pair<double, int>> &kinds, int scale );
+                                                const std::vector<std::pair<double, int>> &kinds, int scale,
+                                                const std::vector<std::pair<double, int>> *bed = nullptr,
+                                                const std::vector<std::pair<double, int>> *above = nullptr );
 
 /**
  * @brief Moves the notes of the rows and the lead that stand a semitone (in any of the near octaves) from a held chord

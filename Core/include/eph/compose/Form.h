@@ -5,8 +5,16 @@
  * The grammar of PLAN 6.2, drawn with the numbers of a style profile:
  * @code
  *   Piece      -> Atmo SeqPhase (Bridge SeqPhase)* Coda
- *   SeqPhase   -> Entry Build{1..3} Lead? Peak Breakdown?     (Breakdown only before a Bridge)
+ *   SeqPhase   -> Entry Build Lead? Build{0..2} Lead? Peak Breakdown?
  * @endcode
+ * (one Lead at most: before the peak, or after the first build, and then the peak brings it back). A breakdown stands
+ * before every bridge; after the last peak it is the **afterglow** of the courses that end calm: the rows leave one by
+ * one while the harmony of the builds goes by once more.
+ *
+ * **The course** (CourseE, 01.01.2027) says how long the atmosphere lasts, whether there is an afterglow, how heavy the
+ * peak is and how many builds lead there; every style draws it with weights of its own. In a night set's piece, whose
+ * ends belong to the mix, it is always the Rise.
+ *
  * Lengths are drawn in seconds -- a share of the piece for the intro and the coda (the profile's), a
  * little for each bridge, the rest split between the phases and, inside a phase, by weights per section
  * -- and rounded to whole bars at the tempo of their phase, never under a floor per section type (a
@@ -43,6 +51,13 @@ enum class SectionTypeE : uint8_t
     CODA
 };
 /**
+ * @brief The name of a course, for the tools ("Rise", "Arch", ...).
+ * @param[in] c  the course
+ * @return its name
+ */
+const char *courseName( CourseE c );
+
+/**
  * @brief German names for the markers ("Atmo", "Einsatz", "Aufbau", ...).
  * @param[in] t  the section type
  * @return its marker's name
@@ -68,6 +83,8 @@ struct PieceForm
     std::vector<double>  m_phaseBpm;            ///< tempo of each phase
     std::vector<int>     m_phaseKey;            ///< semitones of each phase's key from the piece's
     double               m_lengthBeats = 0.0;   ///< the piece's length
+    CourseE              m_course = CourseE::RISE;   ///< the course the piece takes
+    std::vector<bool>    m_mainFirst;   ///< per phase: the main sequence has the entry, the bass joins with the first build
     /**
      * @brief The energy at @p beat, interpolated inside its section.
      * @param[in] beat  the position in beats
@@ -81,6 +98,17 @@ struct PieceForm
      * @return the section, null when there is none
      */
     const Section *find( SectionTypeE type, int phase ) const;
+    /**
+     * @brief The lead's section of @p phase where it stands right before the peak, or null (an early lead's is none).
+     * @param[in] phase  the phase
+     * @return the plateau, null when there is none
+     */
+    const Section *plateau( int phase ) const;
+    /**
+     * @brief The afterglow: the breakdown after the last peak, or null.
+     * @return the section, null when the piece has none
+     */
+    const Section *afterglow() const;
 };
 
 /**
