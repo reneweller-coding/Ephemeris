@@ -1281,7 +1281,9 @@ void writeLayers( Piece &c )
                 if ( sec.m_phase == ph && sec.m_type == SectionTypeE::BUILD &&
                      ( from == nullptr || ( sec.m_index == 1 && !early ) ) )
                     from = &sec;
-            if ( from != nullptr && peak != nullptr &&
+            // (01.01.2027: a style without drums -- Drums at 0 on the Style page, an album's quiet piece -- has no pulse
+            // either.)
+            if ( from != nullptr && peak != nullptr && prof.m_drumsChance > 0.0f &&
                  pr.uniform() < Pulse[std::clamp( static_cast<int>( c.m_style ), 0, 4 )] )
             {
                 double p0 = std::max( from->m_beat, std::ceil( 0.2 * form.m_lengthBeats / BeatsPerBar ) * BeatsPerBar );

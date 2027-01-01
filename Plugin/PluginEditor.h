@@ -521,7 +521,7 @@ public:
      */
     void browsePresets( eph::ModuleE m, int instance, std::function<void( int )> chosen );
     /**
-     * @brief Opens the preset browser on the concerts: the factory's 256 (eph/FactorySets.h, by their style and form,
+     * @brief Opens the preset browser on the concerts: the factory's 512 (eph/FactorySets.h, by their style and form,
      *        and the night sets) and the player's own (.ephset in Documents/Ephemeris). The one taken is composed.
      */
     void browseSets();

@@ -24,12 +24,15 @@
 #include "eph/Sketch.h"
 #include "eph/Study.h"
 #include "eph/WavWriter.h"
+#include "../sets/Describe.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -74,8 +77,63 @@ void usage()
         "  --list           print every parameter and exit\n"
         "  --dump-params F  write every parameter's description as JSON (for the manual) and exit\n"
         "  --quality Q      desktop (default) or quest: the headset's level (3 singers per choir key)\n"
+        "  --describe FILE  a line of JSON for each concert of a list: its voices, tempi, tones (Tools/sets)\n"
         "  --version        print the version and exit\n",
         EPH_VERSION );
+}
+
+/**
+ * @brief The sets of a list, one after the other (Tools/sets/make_sets.py writes them so).
+ * @param[in] path   the list
+ * @param[in] first  how a set's first line begins
+ * @return their texts
+ */
+std::vector<std::string> readSetList( const char *path, const std::string &first )
+{
+    std::vector<std::string> sets;
+    std::ifstream            f( path );
+    std::string              line;
+    while ( std::getline( f, line ) )
+    {
+        if ( line.rfind( first, 0 ) == 0 ) sets.emplace_back();
+        if ( !sets.empty() ) sets.back() += line + "\n";
+    }
+    return sets;
+}
+
+/**
+ * @brief --describe: a line of JSON for each concert of a list (Describe.h), null for one that cannot be read.
+ * @param[in] path  the list
+ * @return the exit code
+ */
+int describeSets( const char *path )
+{
+    for ( const std::string &text : readSetList( path, "# Ephemeris set" ) )
+    {
+        auto    p = std::make_unique<ParamStore>();
+        SetFile sf;
+        if ( !loadSetText( text, sf, *p ) || sf.m_concert <= 0.0 )
+        {
+            std::printf( "null\n" );
+            continue;
+        }
+        const Score  s = composeConcert( *p, sf.m_seed, sf.m_concert, &sf.m_curation );
+        SetDescriber d( NumParts, static_cast<int>( s.m_lengthBeats / 4.0 ),
+                        p->getInt( p->id( ModuleE::COMPOSE, 0, compose::KEY ) ) );
+        for ( const NoteEvent &n : s.m_notes )
+            d.note( n.m_beat, n.m_length, static_cast<int>( n.m_part ), n.m_pitch,
+                    n.m_part != PartE::DRUMS && n.m_part != PartE::ATMOS );
+        int pieces = 0;
+        for ( const Marker &m : s.m_markers )
+        {
+            int k = 0;
+            if ( std::sscanf( m.m_text.c_str(), "Stueck %d", &k ) == 1 ) pieces = std::max( pieces, k );
+        }
+        std::printf( "{%s,\"pieces\":%d}\n",
+                     d.json( s.m_tempo.secondsAt( s.m_lengthBeats ), [&]( double b ) { return s.m_tempo.bpmAt( b ); } ).c_str(),
+                     pieces );
+    }
+    return 0;
 }
 
 }   // namespace
@@ -172,6 +230,8 @@ int main( int argc, char **argv )
             tail = std::atof( next( "--tail" ) );
         else if ( a == "--archive" )
             archive = true;
+        else if ( a == "--describe" )
+            return describeSets( next( "--describe" ) );
         else if ( a == "--version" )
         {
             std::printf( "%s\n", EPH_VERSION );

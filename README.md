@@ -15,21 +15,21 @@ the room of a tape echo and a long hall. Everything is synthesised; nothing is p
 
 ## Download
 
-**[Ephemeris-1.6.0-Setup.exe](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-Setup.exe)**
+**[Ephemeris-1.7.0-Setup.exe](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.7.0/Ephemeris-1.7.0-Setup.exe)**
 installs the standalone, the VST3, the offline renderer and the manual. Nothing else has to be installed: the runtime
 is linked in. There is a
-**[portable zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-portable.zip)**
+**[portable zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.7.0/Ephemeris-1.7.0-portable.zip)**
 for anyone who would rather not run an installer, the
-**[Quest app](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/EphemerisQuest-1.6.0.apk)**
+**[Quest app](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.7.0/EphemerisQuest-1.7.0.apk)**
 (installed with `adb install -r`, developer mode), and the
-**[manual](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-Manual.pdf)** -- every
+**[manual](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.7.0/Ephemeris-Manual.pdf)** -- every
 page of the panel as a picture, what each control does, and why it is built the way it is.
 
-**[macOS zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-macOS.zip)** for Apple Silicon (macOS 12 or newer): the standalone,
+**[macOS zip](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.7.0/Ephemeris-1.7.0-macOS.zip)** for Apple Silicon (macOS 12 or newer): the standalone,
 the VST3 and the Audio Unit, built on GitHub's runners and attached to the release within the hour after it; signed ad hoc,
 not notarized (README-macOS.txt inside says how to open it), and not yet tried on a real Mac.
 
-**[Linux archive](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.6.0/Ephemeris-1.6.0-linux-x86_64.tar.gz)** for x86-64 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
+**[Linux archive](https://github.com/reneweller-coding/Ephemeris/releases/download/v1.7.0/Ephemeris-1.7.0-linux-x86_64.tar.gz)** for x86-64 (glibc 2.35 or newer: Ubuntu 22.04, Debian 12,
 Fedora 36 and later): the standalone, the VST3, the LV2 and the renderer, built and tested on GitHub's Ubuntu runners
 and tried under WSL; README-Linux.txt inside says where everything goes.
 
@@ -75,9 +75,10 @@ track's own score cues (the bars, the sections, the drops). `Tools/demo/make_dem
   the piece already plays, the correction gliding in.
 * **Reroll any part on its own** -- form, tempo, rows, rack, layers, lead, pads, moves, sounds -- save a piece as a
   small set file, export WAV (with stems) and MIDI.
-* **256 concerts to begin with:** the Concerts button opens the factory's concerts -- each style as a concert, along
-  an arc, as an album, on a journey, through a long night, and the night sets -- and your own; the one taken is composed
-  and plays.
+* **512 concerts to begin with:** the Concerts button opens the factory's concerts -- each style as a concert, along
+  an arc, as an album, on a journey, through a long night, in ten characters of its own (short pieces or half hours, drums
+  throughout or none, one solo voice or choir and strings, the night side or the day's), and the night sets -- and your
+  own; the one taken is composed and plays.
 
 ## The instruments
 
@@ -173,7 +174,7 @@ bin/msvc/eph_render.exe --list
 ```
 
 **Ephemeris Sets** (`EphemerisSets.exe`, in the Start menu) renders with a small window of its own: the five styles,
-the factory's 256 concerts and the sets you saved (`.ephset` in Documents/Ephemeris), each listed with the length of
+the factory's 512 concerts and the sets you saved (`.ephset` in Documents/Ephemeris), each listed with the length of
 its rendering, as a piece or a
 concert of half an hour to three hours, written as WAV or FLAC (24 bit), Ogg Vorbis or MP3 (320 kbit/s), faster than
 real time; `EphemerisSets --render Drift --what "Concert, 1 hour" --format flac` without the window.

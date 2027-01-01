@@ -1,6 +1,6 @@
 # Ephemeris release notes
 
-## Unreleased
+## 1.7.0 (01.01.2027): six courses, chords of the school, 256 more concerts
 
 **Six courses instead of one form** (01.01.2027). Every piece used to last sixteen minutes, climb to its peak and stay there
 to the end. Now a piece takes one of six courses, weighted by its style: a rise, an arch with a calm end, a sequence that is
@@ -17,9 +17,18 @@ every seed. The slider still takes 4 to 40 minutes.
 in many pieces none at all. In about every fourth piece the bass holds its root while the chords move over it; in others the
 bass only sets out at the peak. Chords keep their thirds out of the depth in every key, where they sounded muddy.
 
-**Concerts in every key** (01.01.2027). All 256 factory concerts began in A minor. Each now has a key and a mode of its own, a
+**Concerts in every key** (01.01.2027). All factory concerts began in A minor. Each now has a key and a mode of its own, a
 concert's pieces change their mode as well as their key, and every third journey leads through all five styles. The same seeds
 give other pieces, and the factory concerts are other ones.
+
+**256 more concerts** (01.01.2027), 512 in all. The new ones go to the edges of what the instrument can do. Each style comes in
+ten characters: Miniatures, Long forms, Pulse and drums, Beatless, Solo voices, Choir and strings, Hypnosis, Metamorphosis,
+Night side and Daylight, each with a style of its own on the Style page. Beside them stand journeys through all five styles and
+night sets that begin in each of them. 1440 candidates were composed and described by their tempi, voices, tones and course, and
+those that lie farthest from the first 256 and from each other were taken.
+
+**No drums means no drums** (01.01.2027). A style of your own with Drums at 0, and the quiet piece in the middle of an album,
+still had the soft kick under the sequence. Now they have none.
 
 ## 1.6.0 (30.12.2026): every voice in one harmony, drums in every style
 

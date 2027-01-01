@@ -2186,6 +2186,17 @@ void testFormAndSpace()
     }
     check( drumPieces > 0 && drumsOutside == 0, "the pulse and the drums from four bars after the second row to 90 % of the piece",
            fmt( "%d pieces with drums, %d hits outside", drumPieces, drumsOutside ) );
+    // (01.01.2027: a style of one's own with Drums at 0 had the pulse all the same.)
+    int kicks = 0;
+    for ( int seed = 1; seed <= 10; ++seed )
+    {
+        ParamStore p;
+        copyToCustom( styleProfile( static_cast<StyleE>( seed % 5 ) ), p );
+        p.parseText( fmt( "compose.style=%s; custom.use=1; custom.drums=0", StyleNames[seed % 5] ) );
+        const Score sc = composePiece( p, static_cast<uint64_t>( seed ), 10.0 );
+        for ( const NoteEvent &n : sc.m_notes ) kicks += n.m_part == PartE::DRUMS ? 1 : 0;
+    }
+    check( kicks == 0, "a style with Drums at 0 has neither a kit nor a pulse", fmt( "%d hits in ten pieces", kicks ) );
     check( dryBass == pieces, "the bass without echo", fmt( "%d of %d", dryBass, pieces ) );
     check( hallShrinks == pieces, "the hall shorter at the peak than in the atmosphere",
            fmt( "%d of %d", hallShrinks, pieces ) );
@@ -5709,13 +5720,13 @@ void testKeySplit()
            fmt( "%.3g against %.3g", named, plain ) );
 }
 
-/** The factory's concerts (FactorySets.h, 17.10.2026): 256, every name unique, every one a set that reads and is a
- *  concert, in its style or a night set; every eighth composed -- about as long as it says. */
+/** The factory's concerts (FactorySets.h, 17.10.2026): 512, every name unique, every one a set that reads and is a
+ *  concert, in its style or a night set; every sixteenth composed -- about as long as it says. */
 void testFactorySets()
 {
     section( "the factory's concerts" );
     std::set<std::string> names;
-    int                   unread = 0, unknown = 0;
+    int                   unread = 0, unknown = 0, own = 0;
     std::string           firstError;
     for ( int i = 0; i < numFactorySets(); ++i )
     {
@@ -5736,16 +5747,18 @@ void testFactorySets()
                                p->getInt( p->id( ModuleE::COMPOSE, 0, compose::STYLE ) ) == k &&
                                !p->getBool( p->id( ModuleE::COMPOSE, 0, compose::NIGHT_SET ) ) );
         if ( !style ) ++unknown;
+        own += p->getBool( p->id( ModuleE::CUSTOM, 0, custom::USE ) ) ? 1 : 0;
     }
-    check( numFactorySets() == 256 && static_cast<int>( names.size() ) == numFactorySets() && unread == 0 &&
-               unknown == 0,
-           "256 factory concerts, every name its own, every one a concert in its style or a night set",
-           fmt( "%d concerts, %zu names, %d unread, %d not what their section says %s", numFactorySets(), names.size(),
-                unread, unknown, firstError.c_str() ) );
+    check( numFactorySets() == 512 && static_cast<int>( names.size() ) == numFactorySets() && unread == 0 &&
+               unknown == 0 && own == 200,
+           "512 factory concerts, every name its own, every one a concert in its style or a night set, 200 with a style "
+           "of their own",
+           fmt( "%d concerts, %zu names, %d unread, %d not what their section says, %d with their own style %s",
+                numFactorySets(), names.size(), unread, unknown, own, firstError.c_str() ) );
     int         composed = 0, offLength = 0;
     std::string worst;
     double      worstRatio = 1.0;
-    for ( int i = 0; i < numFactorySets(); i += 8 )
+    for ( int i = 0; i < numFactorySets(); i += 16 )
     {
         const FactorySet &f = factorySet( i );
         auto              p = std::make_unique<ParamStore>();
@@ -5765,7 +5778,7 @@ void testFactorySets()
             worst = fmt( "%s: %.0f of %.0f min", f.m_name, minutes, sf.m_concert );
         }
     }
-    check( composed == 32 && offLength == 0, "every eighth factory concert composed, as long as it says",
+    check( composed == 32 && offLength == 0, "every sixteenth factory concert composed, as long as it says",
            fmt( "%d composed, %d off their length (the farthest %s)", composed, offLength, worst.c_str() ) );
 }
 
