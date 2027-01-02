@@ -4125,6 +4125,43 @@ void writePadPool( const char *path )
 }
 
 /**
+ * A change of the pads' motion while they sound (02.01.2027): every pair, at every place between two control points,
+ * stays finite and bounded. Until then the new motion ran on the old one's numbers up to the next control point -- a
+ * delay in samples as an all-pass coefficient --, and the pad was not a number from there on (found in Phosphene).
+ */
+void testMotionChange()
+{
+    section( "PadLayer: the motion changes while the pad sounds" );
+    int         bad = 0, pairs = 0;
+    std::string first;
+    for ( int from = 0; from < PadMotionCount; ++from )
+        for ( int to = 0; to < PadMotionCount; ++to )
+            for ( const int at : { 16, 48, 4801, 4815 } )
+            {
+                PadLayer p;
+                p.prepare( 48000.0, 7 );
+                PadLayerSettings s;
+                s.m_motion = from;
+                s.m_depth = s.m_tint = 1.0f;
+                p.set( s );
+                std::vector<float> l( 9600 ), r( l.size() );
+                for ( size_t i = 0; i < l.size(); ++i )
+                    l[i] = r[i] = 0.5f * static_cast<float>( std::sin( 2.0 * 3.14159265358979 * 220.0 * static_cast<double>( i ) / 48000.0 ) );
+                p.process( l.data(), r.data(), at );
+                s.m_motion = to;
+                p.set( s );
+                p.process( l.data() + at, r.data() + at, static_cast<int>( l.size() ) - at );
+                bool ok = true;
+                for ( size_t i = 0; i < l.size(); ++i ) ok = ok && std::fabs( l[i] ) < 8.0f && std::fabs( r[i] ) < 8.0f;
+                ++pairs;
+                if ( !ok && bad++ == 0 )
+                    first = fmt( "; first %s to %s after %d samples", PadMotionNames[from], PadMotionNames[to], at );
+            }
+    check( bad == 0, "from every motion to every other the pad stays finite and bounded",
+           fmt( "%d of %d changes bad", bad, pairs ) + first );
+}
+
+/**
  * The pads' second body and their motion (PadLayer.h): every spectrum in tune although it is wide, none far over its key,
  * all equally loud; every motion keeps the pitch and the level; the same sound however the blocks are cut.
  */
@@ -5869,6 +5906,7 @@ const TestSection Sections[] = {
     { "testVariations", testVariations },
     { "testSounds", testSounds },
     { "testPadLayer", testPadLayer },
+    { "testMotionChange", testMotionChange },
     { "testPoly", testPoly },
     { "testRowTables", testRowTables },
     { "testTimbreDrift", testTimbreDrift },

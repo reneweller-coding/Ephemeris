@@ -502,10 +502,18 @@ void PadLayer::prepare( double sampleRate, uint64_t seed )
 
 void PadLayer::set( const PadLayerSettings &s )
 {
-    if ( s.m_motion != m_s.m_motion ) clearMotion();
+    const bool other = s.m_motion != m_s.m_motion;
+    if ( other ) clearMotion();
     m_s = s;
     m_s.m_tone = std::clamp( s.m_tone, 0, PadToneCount - 1 );
     m_s.m_motion = std::clamp( s.m_motion, 0, PadMotionCount - 1 );
+    if ( other )
+    {
+        // The new motion's numbers at once, not at the next control point (02.01.2027): up to 32 samples it ran on the old
+        // one's, and a delay in samples as an all-pass coefficient blew up for good.
+        motionPoint( m_now );
+        std::fill( std::begin( m_by ), std::end( m_by ), 0.0f );
+    }
     // The attack aims a little over the top and arrives in its time; the release is 40 dB down after its own.
     m_attack = 1.0f - std::exp( static_cast<float>( -1.466 / ( std::max( 0.005f, s.m_attackS ) * m_sr ) ) );
     m_release = 1.0f - std::exp( static_cast<float>( -4.6 / ( std::max( 0.03f, s.m_releaseS ) * m_sr ) ) );
