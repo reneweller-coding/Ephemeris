@@ -1,5 +1,10 @@
 # Ephemeris release notes
 
+## 1.7.1 (02.01.2027): a set no longer falls silent
+
+**A set that fell silent** (02.01.2027). When one piece's pad moved by a delay and the next one's by the phaser, the pad could blow up
+at the change and take the whole mix with it until the program was started again. It no longer does.
+
 ## 1.7.0 (01.01.2027): six courses, chords of the school, 256 more concerts
 
 **Six courses instead of one form** (01.01.2027). Every piece used to last sixteen minutes, climb to its peak and stay there
